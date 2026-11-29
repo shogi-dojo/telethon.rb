@@ -10,13 +10,16 @@ module Telethon
     def from_int(value, length)
       raise ArgumentError, "negative" if value.negative?
 
-      bytes = +"".b
+      # Built from an Array: under Spinel, String#reverse and Integer#chr treat bytes past 127 as UTF-8.
+      out = Array.new(length, 0)
       v = value
-      length.times do
-        bytes << (v & 0xff).chr
+      i = length - 1
+      while i >= 0
+        out[i] = v & 0xff
         v >>= 8
+        i -= 1
       end
-      bytes.reverse
+      out.pack("C*")
     end
 
     # The value of a short byte string (at most 8 bytes).

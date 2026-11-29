@@ -92,3 +92,10 @@ A.test("SRP check against a fixed a") do
   A.assert_equal 256, a.bytesize
   puts "srp #{hex(C.sha256(a))} #{hex(m1)}"
 end
+
+A.test("bytes past 127 survive from_int and reversal (Spinel's String#reverse is UTF-8 aware)") do
+  A.assert_equal "d0bf01ffe282ac7f", hex(N.from_int(0xd0bf01ffe282ac7f, 8))
+  A.assert_equal "00ff80", hex(N.from_int(0xff80, 3))
+  header = unhex("d0bf01ffe282ac7f")
+  A.assert_equal "7fac82e2ff01bfd0", hex(header.unpack("C*").reverse.pack("C*"))
+end

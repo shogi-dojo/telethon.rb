@@ -28,6 +28,9 @@ line a test prints is a parity check. Print what the native code computes.
 - **Integers are 64-bit.** `spin` has no way to pass `--int-overflow=promote`, so never make an Integer
   past 2**63. Big numbers (DH, RSA, SRP) are big-endian byte strings in `Telethon::Num`, which runs on
   `native/bignum.c` under Spinel and on Integer under CRuby.
+- **Never `String#reverse` or `Integer#chr` on binary data.** Under Spinel both treat bytes past 127 as
+  UTF-8, `.b` or not: `reverse` keeps multi-byte sequences in order and gives the wrong bytes. Go through
+  `unpack("C*")` / `pack("C*")`.
 - **No enumerator chains or symbol procs over bytes** (`each_byte.all?(&:zero?)`, `unpack(...).each_with_index.sum`).
   They compile, and then fail at run time once the program grows (`undefined method '[]' for Array`).
   Write the loop.
@@ -45,3 +48,13 @@ failed. So the schema is embedded as data and one `TL::Object` holds a construct
 ## Updating the layer
 
 Copy `telethon_generator/data/api.tl` from Telethon's v1 branch into `data/`, then `rake tl:generate`.
+
+## Checked against Telethon
+
+`test/telethon_parity_test.rb` compares the port with Telethon itself. `rake oracle` runs Telethon (the
+exact commit `data/api.tl` came from, pinned in the Rakefile, through `uv`) on fixed inputs: TL
+encodings of every request the client sends, a decoded message, the auth-key derivations, RSA,
+MTProto 2.0 encryption and the SRP 2FA check. Its randomness is replaced by a fixed stream, and the
+bytes it drew go into `test/fixtures/telethon_fixtures.rb` so the Ruby side can use the same ones.
+The tests themselves need no Python. Rerun `rake oracle` after updating the layer, and add a case to
+both files when the client starts sending something new.

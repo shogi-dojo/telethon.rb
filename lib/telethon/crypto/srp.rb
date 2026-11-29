@@ -90,7 +90,7 @@ module Telethon
         key = sha256(for_hash(s))
         hp = sha256(p_for_hash)
         hg = sha256(g_for_hash)
-        xored = (0...32).map { |i| (hp.getbyte(i) ^ hg.getbyte(i)).chr }.join.b
+        xored = Array.new(32) { |i| hp.getbyte(i) ^ hg.getbyte(i) }.pack("C*")
         m1 = sha256(xored, sha256(salt1), sha256(salt2), a_for_hash, b, key)
         [a_for_hash, m1]
       end

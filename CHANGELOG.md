@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - MTProto crypto: AES-256-IGE and CTR, SHA-512 and PBKDF2-HMAC-SHA512, big-integer math on byte
   strings, Pollard-Brent pq factorization, Telegram's RSA keys and the SRP 2FA check. CRuby uses
+  openssl and Integer; the Spinel build uses the C in `native/`, checked byte for byte against them.
 - TL: the whole layer-234 schema embedded as data, `TL::Object` values, and a codec for flags, vectors,
   bare types, gzip_packed and typed function results.
-  openssl and Integer; the Spinel build uses the C in `native/`, checked byte for byte against them.
+- Network: the obfuscated intermediate transport, the auth-key exchange and a synchronous MTProto 2.0
+  sender (salts, clock, acks, containers, gzip, rpc errors). Works against Telegram from CRuby and
+  from the native binary.
+- `rake oracle` and `test/telethon_parity_test.rb`: the port checked byte for byte against Telethon.

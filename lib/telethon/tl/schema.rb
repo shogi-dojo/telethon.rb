@@ -44,6 +44,7 @@ module Telethon
         @layer = layer
         @by_name = {}
         @by_id = {}
+        @functions_by_id = {}
         function = false
         text.each_line do |raw|
           line = raw.strip
@@ -61,7 +62,11 @@ module Telethon
           next unless ctor
 
           @by_name[ctor.name] = ctor
-          @by_id[ctor.id] = ctor unless function
+          if function
+            @functions_by_id[ctor.id] = ctor
+          else
+            @by_id[ctor.id] = ctor
+          end
         end
       end
 
@@ -75,6 +80,10 @@ module Telethon
 
       def with_id(id)
         @by_id[id]
+      end
+
+      def function_with_id(id)
+        @functions_by_id[id]
       end
 
       private
