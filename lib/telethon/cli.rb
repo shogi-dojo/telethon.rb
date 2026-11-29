@@ -67,7 +67,11 @@ module Telethon
         out.puts "tg #{VERSION} (telethon.rb, a port of #{UPSTREAM}, layer #{TL::LAYER})"
         return 0
       end
-      Commands.new(home, client_factory, input, out, err).dispatch(command, args)
+      begin
+        Commands.new(home, client_factory, input, out, err).dispatch(command, args)
+      ensure
+        out.flush # what a command printed comes before its failure on stderr, even when piped
+      end
       0
     rescue Failure => e
       err.puts e.message
