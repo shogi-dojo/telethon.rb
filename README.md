@@ -75,6 +75,7 @@ Or build the native binary from a checkout (needs Spinel, see [DEVELOPING.md](DE
 
 ```sh
 rake build_native     # -> build/bin/tg
+rake build_linux      # -> build/linux-amd64/tg, for a Debian trixie x86_64 server (needs podman)
 ```
 
 ## License

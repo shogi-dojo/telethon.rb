@@ -10,6 +10,7 @@ They follow `tools/jd/DEVELOPING.md` in japan_dojo_games, which learned them fir
 ruby bin/test.rb          # every test, CRuby, well under a second
 spin test                 # the gate: each test compiled, its output diffed against CRuby
 rake build_native         # build/bin/tg
+rake build_linux          # build/linux-amd64/tg: spin pack here, the C compiled in debian:trixie
 ```
 
 A green CRuby run says nothing about the binary. Run `spin test` before you push.

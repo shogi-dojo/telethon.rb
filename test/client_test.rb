@@ -172,6 +172,8 @@ A.test("uploads in parts with an md5, downloads in chunks, named as Telethon nam
     "document", "id" => 1, "access_hash" => 2, "file_reference" => "".b, "date" => 0, "mime_type" => "x", "size" => 1,
                 "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "notes.txt")]
   ))))
+  A.assert_equal nil, CL.file_name(message(10)) # tg.py's media_name: no media, no name
+  A.assert_equal nil, CL.file_name(message(11, media: make("messageMediaGeo", "geo" => make("geoPointEmpty"))))
   A.assert_equal ["upload.getFile"] * 2, sender.requests.select { |r| r.name == "upload.getFile" }.first(2).map(&:name)
 end
 
