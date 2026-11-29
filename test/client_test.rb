@@ -174,3 +174,16 @@ A.test("uploads in parts with an md5, downloads in chunks, named as Telethon nam
   ))))
   A.assert_equal ["upload.getFile"] * 2, sender.requests.select { |r| r.name == "upload.getFile" }.first(2).map(&:name)
 end
+
+A.test("a link preview downloads its page's photo, as Telethon does") do
+  client, = client_with do |_request|
+    make("upload.file", "type" => make("storage.fileJpeg"), "mtime" => 0, "bytes" => "jpeg".b)
+  end
+  photo = make("photo", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0, "dc_id" => 2,
+                        "sizes" => [make("photoSize", "type" => "m", "w" => 1, "h" => 1, "size" => 4)])
+  page = make("webPage", "id" => 1, "url" => "u", "display_url" => "u", "hash" => 0, "photo" => photo)
+  dir = Dir.mktmpdir
+  path = client.download_media(message(5, media: make("messageMediaWebPage", "webpage" => page)), dir)
+  A.assert_equal File.join(dir, "photo_2026-11-29_12-00-00.jpg"), path
+  A.assert_equal "jpeg", File.read(path)
+end

@@ -148,10 +148,6 @@ module Telethon
       else
         call(TL.make("channels.getChannels", "id" => [input_channel(peer)]))["chats"][0]
       end
-    rescue RPCError => e
-      raise unless %w[CHANNEL_INVALID PEER_ID_INVALID CHAT_ID_INVALID USER_ID_INVALID CHANNEL_PRIVATE].include?(e.name)
-
-      nil
     end
   end
 end

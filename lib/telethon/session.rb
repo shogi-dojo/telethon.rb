@@ -97,7 +97,7 @@ module Telethon
 
     def load
       if File.exist?(session_path)
-        data = JSON.parse(File.read(session_path))
+        data = JSON.parse(File.read(session_path, encoding: "UTF-8"))
         @dc_id = data["dc_id"]
         @address = data["address"]
         @port = data["port"]
@@ -106,7 +106,7 @@ module Telethon
         @user_id = data["user_id"]
         @test = data["test"] == true
       end
-      @entities = JSON.parse(File.read(entities_path)) if File.exist?(entities_path)
+      @entities = JSON.parse(File.read(entities_path, encoding: "UTF-8")) if File.exist?(entities_path)
     end
   end
 

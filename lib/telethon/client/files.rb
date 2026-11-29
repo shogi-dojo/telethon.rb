@@ -132,6 +132,15 @@ module Telethon
 
     # [location, dc_id, kind, extension, possible names, date, inline bytes or nil] for downloadable media.
     def download_plan(media, date)
+      # As Telethon: a link preview downloads its page's document, else its photo.
+      if media.is?("messageMediaWebPage") && media["webpage"]&.is?("webPage")
+        page = media["webpage"]
+        if page["document"]
+          media = TL.make("messageMediaDocument", "document" => page["document"])
+        elsif page["photo"]
+          media = TL.make("messageMediaPhoto", "photo" => page["photo"])
+        end
+      end
       if media.is?("messageMediaPhoto") && media["photo"]&.is?("photo")
         photo = media["photo"]
         size = photo["sizes"].max_by { |s| photo_size_bytes(s) }

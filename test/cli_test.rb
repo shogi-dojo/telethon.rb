@@ -1,0 +1,189 @@
+# tg's commands end to end against a scripted Telegram: the cases of tg.py's tests/test_export.py and
+# tests/test_download.py, and the refusals.
+require_relative "../lib/telethon"
+require_relative "../lib/telethon/assertions"
+require "tmpdir"
+require "stringio"
+
+A = Telethon::Assertions unless defined?(A)
+TL = Telethon::TL unless defined?(TL)
+
+def make(name, fields = {}) = TL.make(name, fields)
+
+FORUM = make("channel", "id" => 123, "access_hash" => 7, "title" => "Group", "forum" => true,
+                        "photo" => make("chatPhotoEmpty"), "date" => 0)
+TESTER = make("user", "id" => 7, "access_hash" => 1, "first_name" => "Test", "username" => "test")
+
+# stdin with a say over whether it is a terminal.
+class FakeInput
+  def initialize(text, tty)
+    @lines = text.lines
+    @tty = tty
+  end
+
+  def tty?
+    @tty
+  end
+
+  def gets
+    @lines.shift
+  end
+end
+
+class ScriptedSender
+  attr_reader :requests
+
+  def initialize(answers)
+    @answers = answers
+    @requests = []
+  end
+
+  def call(request)
+    @requests << request
+    answer = @answers[request.name]
+    raise "unscripted #{request.name}" unless answer
+
+    answer.respond_to?(:call) ? answer.call(request) : answer
+  end
+
+  def transport = self
+  def close; end
+end
+
+# Runs tg in a fresh $TG_HOME with a logged-in session and the given answers. Answers [status, out, err, sender, home].
+def tg(argv, answers = {}, tty = false, input = "")
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 1, "api_hash": "h"}')
+  session = Telethon::Session.new(home)
+  session.auth_key = ("k" * 256).b
+  session.user_id = 1
+  session.save
+  session.remember(-1_000_000_000_123, 7, nil, "Group")
+  session.save_entities
+  all = { "updates.getState" => make("updates.state", "pts" => 0, "qts" => 0, "date" => 0, "seq" => 0,
+                                                      "unread_count" => 0),
+          "channels.getChannels" => make("messages.chats", "chats" => [FORUM]) }.merge(answers)
+  sender = ScriptedSender.new(all)
+  factory = lambda do |config|
+    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"])
+    client.use_sender(sender)
+    client
+  end
+  stdin = FakeInput.new(input, tty)
+  out = StringIO.new
+  err = StringIO.new
+  saved = ENV.fetch("TG_HOME", nil)
+  ENV["TG_HOME"] = home
+  status = Telethon::CLI.run(argv, client_factory: factory, input: stdin, out: out, err: err)
+  ENV["TG_HOME"] = saved
+  [status, out.string, err.string, sender, home]
+end
+
+def history(*messages)
+  make("messages.channelMessages", "pts" => 0, "count" => 2, "messages" => messages, "topics" => [],
+                                   "chats" => [FORUM], "users" => [TESTER])
+end
+
+def text_message(id, text = "hello", media: nil)
+  make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => 123),
+                  "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600, "message" => text,
+                  "media" => media)
+end
+
+SERVICE = make("messageService", "id" => 48, "peer_id" => make("peerChannel", "channel_id" => 123), "date" => 0,
+                                 "action" => make("messageActionPinMessage"))
+
+A.test("export: the cursor counts skipped service messages; owner-only file; General topic links") do
+  home = Dir.mktmpdir
+  out_file = File.join(home, "export.json")
+  status, _out, err, sender = tg(["export", "-1000000000123", "--limit", "2", "--before", "50", "--out", out_file],
+                                 "messages.getHistory" => history(text_message(49), SERVICE))
+  A.assert_equal 0, status
+  result = JSON.parse(File.read(out_file))
+  A.assert_equal 48, result["next_before"]
+  A.assert_equal false, result["complete"]
+  A.assert_equal 2, result["fetched"]
+  A.assert_equal 1, result["messages"].size
+  m = result["messages"][0]
+  A.assert_equal "https://t.me/c/123/1/49", m["link"]
+  A.assert_equal "2026-11-29T12:00:00+00:00", m["date"]
+  A.assert_equal ["test", "Test", 7, 1], [m["from_username"], m["from_name"], m["from_id"], m["topic_id"]]
+  A.assert_equal(-1_000_000_000_123, result["chat_id"])
+  A.assert_equal 50, sender.requests.find { |r| r.name == "messages.getHistory" }["offset_id"]
+  A.assert_equal "600", (File.stat(out_file).mode & 0o777).to_s(8)
+  A.assert_equal "1 messages -> #{out_file}\n", err
+end
+
+A.test("export options: --all, the default limit, positive ids, and --limit with --all refused") do
+  status, out, = tg(%w[export -1000000000123 --all], "messages.getHistory" => history(text_message(5)))
+  A.assert_equal 0, status
+  A.assert_equal true, JSON.parse(out)["complete"]
+  _s, _o, _e, sender = tg(%w[export -1000000000123], "messages.getHistory" => history)
+  A.assert_equal 100, sender.requests.find { |r| r.name == "messages.getHistory" }["limit"]
+  A.assert_equal 2, tg(%w[export -1000000000123 --before 0])[0]
+  A.assert_equal 2, tg(%w[export -1000000000123 --limit 5 --all])[0]
+end
+
+A.test("message_topic: a topic's top id, General, none outside forums, or the one asked for") do
+  message = make("message", "reply_to" => make("messageReplyHeader", "forum_topic" => true, "reply_to_top_id" => 2599,
+                                                                     "reply_to_msg_id" => 10))
+  A.assert_equal 2599, Telethon::CLI.message_topic(FORUM, message, nil)
+  plain = make("message", "reply_to" => nil)
+  A.assert_equal 1, Telethon::CLI.message_topic(FORUM, plain, nil)
+  A.assert_equal nil, Telethon::CLI.message_topic(make("channel", "forum" => false), plain, nil)
+  A.assert_equal 20, Telethon::CLI.message_topic(FORUM, message, 20)
+end
+
+DOC = make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0, "mime_type" => "text/plain",
+                       "size" => 5, "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "a.txt")])
+
+A.test("download saves attachments owner-only and skips text") do
+  target = File.join(Dir.mktmpdir, "files")
+  answers = { "channels.getMessages" => history(text_message(10, "x", media: make("messageMediaDocument", "document" => DOC)),
+                                                text_message(11)),
+              "upload.getFile" => make("upload.file", "type" => make("storage.fileUnknown"), "mtime" => 0, "bytes" => "hello".b) }
+  status, out, err = tg(["download", "-1000000000123", "10", "11", "12", "--out", target], answers)
+  A.assert_equal 0, status
+  A.assert_equal "10\t#{File.join(target, 'a.txt')}\n", out
+  A.assert_equal "11\tno media\n12\tno such message\n", err
+  A.assert_equal "hello", File.read(File.join(target, "a.txt"))
+  A.assert_equal "700", (File.stat(target).mode & 0o777).to_s(8)
+  A.assert_equal "600", (File.stat(File.join(target, "a.txt")).mode & 0o777).to_s(8)
+end
+
+A.test("download fails when nothing was saved, and ids must be positive") do
+  status, _out, err = tg(%w[download -1000000000123 11], "channels.getMessages" => history(text_message(11)))
+  A.assert_equal 1, status
+  A.assert err.end_with?("Nothing downloaded.\n"), err
+  A.assert_equal 2, tg(%w[download -1000000000123 0])[0]
+end
+
+A.test("delete lists what it would delete and refuses without a terminal or --yes") do
+  answers = { "channels.getMessages" => history(text_message(10, "line one\nline two")) }
+  status, out, err, sender = tg(%w[delete -1000000000123 10], answers)
+  A.assert_equal 1, status
+  A.assert_equal "10\tTest\tline one line two\n", out
+  A.assert err.include?("pass --yes"), err
+  A.assert sender.requests.none? { |r| r.name == "channels.deleteMessages" }
+  answers["channels.deleteMessages"] = make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
+  status, out, = tg(%w[delete -1000000000123 10], answers, true, "yes\n")
+  A.assert_equal 0, status
+  A.assert out.end_with?("Deleted 1 messages.\n"), out
+end
+
+A.test("send refuses a missing file; forward sends from Saved without the header and deletes the source") do
+  status, _out, err = tg(["send", "-1000000000123", "hi", "--file", "/nonexistent/file.pdf"])
+  A.assert_equal 1, status
+  A.assert_equal "no such file: /nonexistent/file.pdf\n", err
+  me = make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me")
+  forward = lambda do |request|
+    make("updates", "updates" => [make("updateMessageID", "id" => 900, "random_id" => request["random_id"][0])],
+                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  answers = { "users.getUsers" => [me], "messages.forwardMessages" => forward,
+              "messages.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1) }
+  status, out, _err, sender = tg(%w[forward -1000000000123 5 --delete-source], answers)
+  A.assert_equal 0, status
+  A.assert_equal "Forwarded as message 900.\nDeleted 1 source messages.\n", out
+  A.assert_equal true, sender.requests.find { |r| r.name == "messages.forwardMessages" }["drop_author"]
+end

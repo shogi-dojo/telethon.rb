@@ -1,0 +1,339 @@
+# frozen_string_literal: true
+
+module Telethon
+  module CLI
+    # One run of a command. Holds the streams and the config directory.
+    class Commands
+      CODE_PROMPT = "Code (or empty to resend): "
+
+      def initialize(home, client_factory, input, out, err)
+        @home = home
+        @client_factory = client_factory
+        @input = input
+        @out = out
+        @err = err
+      end
+
+      def dispatch(command, args)
+        case command
+        when "login" then login(args)
+        when "import-session" then import_session(args)
+        when "whoami" then whoami(args)
+        when "topics" then topics(args)
+        when "export" then export(args)
+        when "download" then download(args)
+        when "delete" then delete(args)
+        when "send" then send_command(args)
+        when "edit" then edit(args)
+        when "forward" then forward(args)
+        else raise Failure, "tg: unknown command #{command} (see tg --help)"
+        end
+      end
+
+      private
+
+      def fail!(message)
+        raise Failure, message
+      end
+
+      def config_path
+        File.join(@home, "config.json")
+      end
+
+      def load_config
+        fail!("Not set up: run `tg login` first (#{config_path} is missing).") unless File.exist?(config_path)
+        JSON.parse(File.read(config_path, encoding: "UTF-8"))
+      end
+
+      def save_config(config)
+        PrivateFiles.directory(@home)
+        PrivateFiles.write(config_path, JSON.pretty_generate(config))
+      end
+
+      def new_client(config)
+        return @client_factory.call(config) if @client_factory
+
+        Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s)
+      end
+
+      # A connected, logged-in client, or a failure: nothing here may prompt.
+      def connected
+        client = new_client(load_config)
+        fail!("The session is not logged in: run `tg login` in an interactive terminal.") unless client.session.exists?
+        client.connect
+        unless client.authorized?
+          client.disconnect
+          fail!("The session is not logged in: run `tg login` in an interactive terminal.")
+        end
+        client
+      end
+
+      def with_client
+        client = connected
+        yield client
+      ensure
+        client&.disconnect
+      end
+
+      def parse(args, usage, positional, spec = {})
+        Args.parse(args, usage, positional, spec)
+      end
+      def tty?
+        @input.respond_to?(:tty?) && @input.tty?
+      end
+
+      def ask(prompt)
+        @out.print prompt
+        @out.flush
+        line = @input.gets
+        fail!("No answer given.") if line.nil?
+        line.strip
+      end
+
+      def ask_hidden(prompt)
+        @out.print prompt
+        @out.flush
+        line = @input.respond_to?(:noecho) && tty? ? @input.noecho(&:gets) : @input.gets
+        @out.puts
+        fail!("No answer given.") if line.nil?
+        line.strip
+      end
+
+      def name_of(entity)
+        Client.display_name(entity)
+      end
+
+      # ---- login ----
+
+      def login(args)
+        _rest, options = parse(args, "login [--qr]", [], "--qr" => :flag)
+        fail!("login needs an interactive terminal: ssh -t ...") unless tty?
+        config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
+        unless config["api_id"]
+          @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
+          config["api_id"] = Integer(ask("API id: "), 10)
+          config["api_hash"] = ask_hidden("API hash (hidden): ")
+          save_config(config)
+        end
+        PrivateFiles.directory(@home)
+        client = new_client(config)
+        client.connect
+        unless client.session.exists? && client.authorized?
+          options["--qr"] ? login_with_qr(client) : login_with_code(client)
+        end
+        me = client.get_me
+        config["account"] = me["username"]
+        save_config(config)
+        @out.puts "Logged in as @#{me['username']} (#{me['id']}). Session: #{client.session.session_path}"
+      ensure
+        client&.disconnect
+      end
+
+      def login_with_code(client)
+        phone = ask("Phone, international format (+380...): ")
+        sent = client.send_code(phone)
+        @out.puts "Code sent via #{Client.code_delivery(sent)}."
+        code = ask(CODE_PROMPT)
+        if code.empty?
+          sent = client.resend_code(phone, sent["phone_code_hash"])
+          @out.puts "Resent via #{Client.code_delivery(sent)}."
+          code = ask("Code: ")
+        end
+        begin
+          client.sign_in(phone, code, sent["phone_code_hash"])
+        rescue RPCError => e
+          raise unless e.name == "SESSION_PASSWORD_NEEDED"
+
+          client.check_password(ask_hidden("2FA password (hidden): "))
+        end
+      end
+
+      def login_with_qr(client)
+        qr = client.qr_login
+        loop do
+          @out.print QR.new(qr.url).to_terminal
+          @out.puts "Scan with the account's phone: Settings > Devices > Link Desktop Device. Waiting 60s..."
+          begin
+            return if qr.wait(60)
+          rescue RPCError => e
+            raise unless e.name == "SESSION_PASSWORD_NEEDED"
+
+            client.check_password(ask_hidden("2FA password (hidden): "))
+            return
+          end
+          qr.recreate
+        end
+      end
+
+      def import_session(args)
+        rest, = parse(args, "import-session [FILE]", [])
+        file = rest[0] || File.join(@home, "manager.session")
+        session = Session.new(@home)
+        fail!("#{session.session_path} exists already; remove it to import again.") if session.exists?
+        count = SessionImport.run(file, session)
+        @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+      rescue SessionImport::Error => e
+        fail!(e.message)
+      end
+
+      def whoami(args)
+        parse(args, "whoami", [])
+        with_client do |client|
+          me = client.get_me
+          @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
+        end
+      end
+
+      def topics(args)
+        rest, = parse(args, "topics CHAT", ["CHAT"])
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          client.forum_topics(chat).each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
+        end
+      end
+
+      def export(args)
+        rest, opts = parse(args, "export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]", ["CHAT"],
+                           "--topic" => :value, "--limit" => :value, "--all" => :flag, "--before" => :value,
+                           "--out" => :value)
+        raise UsageError, "--limit and --all cannot go together" if opts["--limit"] && opts["--all"]
+
+        options = { topic: opts["--topic"] && Args.integer(opts["--topic"], "--topic"),
+                    limit: opts["--all"] ? nil : Args.positive_int(opts["--limit"] || "100", "--limit"),
+                    before: opts["--before"] ? Args.positive_int(opts["--before"], "--before") : 0,
+                    out: opts["--out"] }
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          messages = []
+          last_id = nil
+          fetched = 0
+          client.iter_messages(chat, limit: options[:limit], reply_to: options[:topic], offset_id: options[:before]) do |m, sender|
+            last_id = m["id"]
+            fetched += 1
+            @err.puts "Read #{fetched} messages, oldest id so far: #{last_id}" if (fetched % 1000).zero?
+            next if m.is?("messageService") # joins, pins, topic edits
+
+            topic = CLI.message_topic(chat, m, options[:topic])
+            messages << {
+              "id" => m["id"], "date" => CLI.iso_date(m["date"]), "from_id" => Client.sender_id(m),
+              "from_username" => sender && sender["username"], "from_name" => name_of(sender),
+              "text" => m["message"] || "", "media" => !m["media"].nil?, "file_name" => Client.file_name(m),
+              "topic_id" => topic, "link" => CLI.link_for(chat, topic, m["id"])
+            }
+          end
+          export = { "chat_id" => Client.peer_id(chat), "chat_title" => chat["title"], "topic_id" => options[:topic],
+                     "messages" => messages, "next_before" => last_id, "fetched" => fetched,
+                     "complete" => options[:limit].nil? || fetched < options[:limit] }
+          payload = JSON.pretty_generate(export)
+          if options[:out]
+            PrivateFiles.write(options[:out], payload)
+            @err.puts "#{messages.size} messages -> #{options[:out]}"
+          else
+            @out.puts payload
+          end
+        end
+      end
+
+      def message_ids(values)
+        values.map { |v| Args.positive_int(v, "message id") }
+      end
+
+      def download(args)
+        rest, opts = parse(args, "download CHAT ID... [--out DIR]", %w[CHAT ID], "--out" => :value)
+        options = { out: opts["--out"] || "." }
+        ids = message_ids(rest[1..])
+        saved = 0
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          target = private_target(options[:out])
+          found = client.get_messages(chat, ids)
+          ids.each_with_index do |id, i|
+            pair = found[i]
+            unless pair && pair[0]["media"]
+              @err.puts "#{id}\t#{pair ? 'no media' : 'no such message'}"
+              next
+            end
+            path = client.download_media(pair[0], target)
+            unless path
+              @err.puts "#{id}\tno media"
+              next
+            end
+            saved += 1
+            @out.puts "#{id}\t#{path}"
+          end
+        end
+        fail!("Nothing downloaded.") if saved.zero?
+      end
+
+      def private_target(directory)
+        FileUtils.mkdir_p(directory, mode: 0o700) unless Dir.exist?(directory)
+        directory
+      end
+
+      def delete(args)
+        rest, opts = parse(args, "delete CHAT ID... [--yes]", %w[CHAT ID], "--yes" => :flag)
+        options = { yes: opts["--yes"] }
+        ids = rest[1..].map { |v| Args.integer(v, "message id") }
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          found = client.get_messages(chat, ids).compact
+          fail!("None of those messages exist.") if found.empty?
+          found.each do |message, sender|
+            text = message["message"].to_s
+            preview = (text.empty? ? "<media>" : text).tr("\n", " ")[0, 80]
+            @out.puts "#{message['id']}\t#{name_of(sender)}\t#{preview}"
+          end
+          unless options[:yes]
+            fail!("Refusing to delete without a terminal to confirm in; pass --yes to skip the prompt.") unless tty?
+            answer = ask("Delete these #{found.size} messages for everyone? Type yes: ")
+            fail!("Nothing deleted.") unless answer == "yes"
+          end
+          client.delete_messages(chat, found.map { |m, _| m["id"] }, revoke: true)
+          @out.puts "Deleted #{found.size} messages."
+        end
+      end
+
+      def send_command(args)
+        rest, opts = parse(args, "send CHAT TEXT [--topic ID] [--file PATH]...", %w[CHAT TEXT],
+                           "--topic" => :value, "--file" => :list)
+        options = { topic: opts["--topic"] && Args.integer(opts["--topic"], "--topic") }
+        files = opts["--file"] || []
+        files.each { |path| fail!("no such file: #{path}") unless File.file?(path) }
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          if files.empty?
+            @out.puts "Sent message #{client.send_message(chat, rest[1], reply_to: options[:topic])}."
+          else
+            ids = client.send_file(chat, files, caption: rest[1], reply_to: options[:topic], force_document: true)
+            @out.puts "Sent message #{ids.join(', ')}."
+          end
+        end
+      end
+
+      def edit(args)
+        rest, = parse(args, "edit CHAT ID TEXT", %w[CHAT ID TEXT])
+        id = Args.positive_int(rest[1], "message id")
+        with_client do |client|
+          @out.puts "Edited message #{client.edit_message(client.get_entity(rest[0]), id, rest[2])}."
+        end
+      end
+
+      def forward(args)
+        rest, opts = parse(args, "forward CHAT ID... [--from CHAT] [--delete-source]", %w[CHAT ID],
+                           "--from" => :value, "--delete-source" => :flag)
+        options = { from: opts["--from"] || "me", delete_source: opts["--delete-source"] }
+        ids = message_ids(rest[1..])
+        with_client do |client|
+          source = client.get_entity(options[:from])
+          target = client.get_entity(rest[0])
+          sent = client.forward_messages(target, ids, source, drop_author: true)
+          @out.puts "Forwarded as message #{sent.join(', ')}."
+          if options[:delete_source]
+            client.delete_messages(source, ids)
+            @out.puts "Deleted #{ids.size} source messages."
+          end
+        end
+      end
+    end
+  end
+end

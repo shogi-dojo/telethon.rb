@@ -58,3 +58,12 @@ MTProto 2.0 encryption and the SRP 2FA check. Its randomness is replaced by a fi
 bytes it drew go into `test/fixtures/telethon_fixtures.rb` so the Ruby side can use the same ones.
 The tests themselves need no Python. Rerun `rake oracle` after updating the layer, and add a case to
 both files when the client starts sending something new.
+
+## More that Spinel does differently
+
+- **`optparse` does not compile into this program** (a C type error inside Spinel's optparse.rb), so
+  `lib/telethon/cli/args.rb` parses the command line. It also takes negative numbers as positionals,
+  which chat ids need and OptionParser would read as flags.
+- **No `define_singleton_method`**, even in tests: write a small class instead.
+- **Read text files with `encoding: "UTF-8"`.** Under a C or empty locale CRuby reads them as US-ASCII,
+  and JSON.parse then fails on the first non-ASCII name.

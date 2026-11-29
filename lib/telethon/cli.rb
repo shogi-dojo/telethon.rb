@@ -1,17 +1,110 @@
 # frozen_string_literal: true
 
+require "json"
+require "io/console"
+require "fileutils"
+
 module Telethon
-  # The tg command. Answers an exit status.
+  # The tg command: a Telegram user account from the command line. A port of tg.py, the Telethon
+  # script it replaces, with the same commands, output and refusals.
+  #
+  #   tg login [--qr]                       once, interactively: phone + code + 2FA, or a QR scan
+  #   tg import-session [FILE]              once: take over a Telethon .session instead of logging in
+  #   tg whoami
+  #   tg topics  CHAT
+  #   tg export  CHAT [--topic ID] [--limit 100 | --all] [--before ID] [--out FILE]
+  #   tg download CHAT ID [ID ...] [--out DIR]
+  #   tg delete  CHAT ID [ID ...] [--yes]
+  #   tg send    CHAT TEXT [--topic ID] [--file PATH ...]
+  #   tg edit    CHAT ID TEXT
+  #   tg forward CHAT ID [ID ...] [--from CHAT] [--delete-source]
+  #
+  # CHAT is a numeric id (-1001874396477), a @username, or "me". The session is the whole account, so
+  # it is kept readable by its owner only, in $TG_HOME (else $DOJO_TG_HOME, else ~/.config/tg). Every
+  # command but login refuses to prompt, so it can run over a non-interactive ssh.
   module CLI
+    class Failure < StandardError
+    end
+
+    USAGE = <<~TEXT
+      usage: tg COMMAND [ARGS]
+
+      commands:
+        login [--qr]                     log in once, interactively
+        import-session [FILE]            take over a Telethon .session (default: $TG_HOME/manager.session)
+        whoami                           show the logged-in account
+        topics CHAT                      list a forum's topics
+        export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]
+                                         newest messages as JSON
+        download CHAT ID... [--out DIR]  save messages' attachments (owner-only files)
+        delete CHAT ID... [--yes]        delete messages for everyone
+        send CHAT TEXT [--topic ID] [--file PATH]...
+                                         send a message; with --file, documents with TEXT as caption
+        edit CHAT ID TEXT                replace the text (or caption) of a message you sent
+        forward CHAT ID... [--from CHAT] [--delete-source]
+                                         forward without the "Forwarded from" header (default from: me)
+        --version
+    TEXT
+
     module_function
 
-    def run(argv)
-      if argv.first == "--version" || argv.first == "-v"
-        puts "tg #{VERSION} (telethon.rb, a port of #{UPSTREAM})"
+    def home
+      dir = ENV.fetch("TG_HOME", "")
+      dir = ENV.fetch("DOJO_TG_HOME", "") if dir.empty?
+      dir = File.join(Dir.home, ".config", "tg") if dir.empty?
+      dir
+    end
+
+    # Answers the exit status. client_factory makes the connected client from the config; tests replace it.
+    def run(argv, client_factory: nil, input: $stdin, out: $stdout, err: $stderr)
+      args = argv.dup
+      command = args.shift
+      if command.nil? || %w[-h --help help].include?(command)
+        out.print USAGE
+        return command.nil? ? 2 : 0
+      end
+      if %w[--version -v].include?(command)
+        out.puts "tg #{VERSION} (telethon.rb, a port of #{UPSTREAM}, layer #{TL::LAYER})"
         return 0
       end
-      warn "usage: tg --version"
+      Commands.new(home, client_factory, input, out, err).dispatch(command, args)
+      0
+    rescue Failure => e
+      err.puts e.message
+      1
+    rescue UsageError => e
+      err.puts "tg: #{e.message}"
       2
+    rescue RPCError => e
+      err.puts "Telegram refused: #{e.message}"
+      1
+    rescue TransportError => e
+      err.puts "Connection failed: #{e.message}"
+      1
+    rescue Error => e
+      err.puts e.message
+      1
     end
+
+    # The pure parts of export, as in tg.py, so that tests can reach them.
+    def message_topic(chat, message, requested_topic)
+      return requested_topic if requested_topic
+      return nil unless chat["forum"]
+
+      reply = message["reply_to"]
+      return reply["reply_to_top_id"] || reply["reply_to_msg_id"] if reply && reply["forum_topic"]
+
+      1 # General
+    end
+
+    def link_for(chat, topic, message_id)
+      internal = chat["id"]
+      topic ? "https://t.me/c/#{internal}/#{topic}/#{message_id}" : "https://t.me/c/#{internal}/#{message_id}"
+    end
+
+    def iso_date(unix)
+      Time.at(unix).utc.strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    end
+
   end
 end

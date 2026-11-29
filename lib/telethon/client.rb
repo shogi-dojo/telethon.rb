@@ -28,6 +28,8 @@ module Telethon
     end
 
     def connect
+      return self if @sender
+
       @sender = open_sender(@session.address, @session.port, @session.auth_key) do |key|
         @session.auth_key = key.key
         @session.save
