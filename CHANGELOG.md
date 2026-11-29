@@ -17,5 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Network: the obfuscated intermediate transport, the auth-key exchange and a synchronous MTProto 2.0
   sender (salts, clock, acks, containers, gzip, rpc errors). Works against Telegram from CRuby and
   from the native binary.
+- Sessions: `session.json` and `entities.json`, owner-only, and a one-time import from a Telethon
+  `.session` (through the sqlite3 command).
+- `Telethon::Client`: connects, creates the auth key, follows *_MIGRATE errors, sleeps through short
+  FLOOD_WAITs, and exports the authorization to other data centers. Login by code, 2FA (SRP) and QR.
 - `Telethon::QR`: a QR encoder for the login URL, module for module the same as Python's qrcode.
 - `rake oracle` and `test/telethon_parity_test.rb`: the port checked byte for byte against Telethon.

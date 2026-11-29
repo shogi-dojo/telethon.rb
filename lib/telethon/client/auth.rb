@@ -1,0 +1,145 @@
+# frozen_string_literal: true
+
+require "base64"
+
+module Telethon
+  class Client
+    # Where Telegram sent a login code, in words, by auth.SentCodeType. It is rarely an SMS.
+    CODE_DELIVERY = {
+      "auth.sentCodeTypeApp" => 'the "Telegram" service chat on a device already logged into the account',
+      "auth.sentCodeTypeSms" => "SMS",
+      "auth.sentCodeTypeCall" => "a phone call",
+      "auth.sentCodeTypeFlashCall" => "a missed call (the code is the last digits of the number)",
+      "auth.sentCodeTypeEmailCode" => "the account's login email",
+      "auth.sentCodeTypeFragmentSms" => "an SMS through Fragment",
+      "auth.sentCodeTypeFirebaseSms" => "SMS"
+    }.freeze
+
+    def self.code_delivery(sent_code)
+      type = sent_code["type"]
+      CODE_DELIVERY.fetch(type.name, type.name)
+    end
+
+    # Answers auth.sentCode; phone_code_hash is in it.
+    def send_code(phone)
+      call(TL.make("auth.sendCode", "phone_number" => phone, "api_id" => @api_id, "api_hash" => @api_hash,
+                                    "settings" => TL.make("codeSettings")))
+    end
+
+    def resend_code(phone, phone_code_hash)
+      call(TL.make("auth.resendCode", "phone_number" => phone, "phone_code_hash" => phone_code_hash))
+    end
+
+    # Answers the user. Raises RPCError SESSION_PASSWORD_NEEDED when the account has 2FA: then call
+    # check_password.
+    def sign_in(phone, code, phone_code_hash)
+      logged_in(call(TL.make("auth.signIn", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
+                                            "phone_code" => code)))
+    end
+
+    def check_password(password)
+      info = call(TL.make("account.getPassword"))
+      algo = info["current_algo"]
+      raise Error, "the account has no 2FA password" unless algo
+
+      a, m1 = Crypto::SRP.compute(salt1: algo["salt1"], salt2: algo["salt2"], g: algo["g"], p: algo["p"],
+                                  srp_b: info["srp_B"], password: password)
+      srp = TL.make("inputCheckPasswordSRP", "srp_id" => info["srp_id"], "A" => a, "M1" => m1)
+      logged_in(call(TL.make("auth.checkPassword", "password" => srp)))
+    end
+
+    # Starts a QR login: show qr.url as a QR code, then qr.wait.
+    def qr_login(except_ids = [])
+      QRLogin.new(self, except_ids).recreate
+    end
+
+    def get_me
+      call(TL.make("users.getUsers", "id" => [TL.make("inputUserSelf")]))[0]
+    end
+
+    # An auth.authorization, as signIn, checkPassword and a QR login answer: remembers the user.
+    def logged_in(authorization)
+      if authorization.is?("auth.authorizationSignUpRequired")
+        raise Error, "this phone number has no Telegram account"
+      end
+
+      user = authorization["user"]
+      @session.user_id = user["id"]
+      @session.save
+      user
+    end
+
+    # Telethon's QRLogin: the token to show, and the wait for another device to accept it.
+    class QRLogin
+      attr_reader :response
+
+      def initialize(client, except_ids)
+        @client = client
+        @except_ids = except_ids
+        @response = nil
+      end
+
+      def recreate
+        @response = @client.call(export_request)
+        self
+      end
+
+      def url
+        "tg://login?token=#{Base64.urlsafe_encode64(@response['token']).delete('=')}"
+      end
+
+      def expires
+        @response["expires"]
+      end
+
+      # Waits up to timeout seconds for the token to be accepted. Answers the user, or nil on timeout.
+      # Raises RPCError SESSION_PASSWORD_NEEDED for an account with 2FA.
+      def wait(timeout)
+        deadline = Time.now.to_f + timeout
+        loop do
+          left = deadline - Time.now.to_f
+          return nil if left <= 0
+
+          break if @client.poll_updates([left, 1.0].min).any? { |update| login_token?(update) }
+        end
+        finish(@client.call(export_request))
+      end
+
+      private
+
+      def export_request
+        TL.make("auth.exportLoginToken", "api_id" => @client.api_id, "api_hash" => @client.api_hash,
+                                         "except_ids" => @except_ids)
+      end
+
+      def finish(answer)
+        if answer.is?("auth.loginTokenMigrateTo")
+          @client.switch_dc(answer["dc_id"])
+          answer = @client.call(TL.make("auth.importLoginToken", "token" => answer["token"]))
+        end
+        raise Error, "unexpected answer to a QR login: #{answer.name}" unless answer.is?("auth.loginTokenSuccess")
+
+        @client.logged_in(answer["authorization"])
+      end
+
+      def login_token?(update)
+        return false unless update.is_a?(TL::Object)
+        return true if update.is?("updateLoginToken")
+        return login_token?(update["update"]) if update.is?("updateShort")
+
+        update.is?("updates") && update["updates"].any? { |u| login_token?(u) }
+      end
+    end
+  end
+end
+
+module Telethon
+  class Client
+    # Creates the account for a phone number that has none (auth.authorizationSignUpRequired), which
+    # only the test data centers' numbers are expected to need here.
+    def sign_up(phone, phone_code_hash, first_name, last_name = "")
+      logged_in(call(TL.make("auth.signUp", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
+                                            "first_name" => first_name, "last_name" => last_name)))
+    end
+  end
+end

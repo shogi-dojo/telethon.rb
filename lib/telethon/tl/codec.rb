@@ -106,7 +106,8 @@ module Telethon
 
     # A bare type is written without its constructor id: lowercase names other than the primitives.
     def bare?(type)
-      first = type[0]
+      dot = type.rindex(".")
+      first = dot ? type[dot + 1] : type[0]
       first == first.downcase && first != "!" && !PRIMITIVES.include?(type) && type != "X"
     end
 

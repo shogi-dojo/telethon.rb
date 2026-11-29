@@ -3,5 +3,6 @@
 require_relative "../test/crypto_test"
 require_relative "../test/meta_test"
 require_relative "../test/network_test"
+require_relative "../test/session_test"
 require_relative "../test/telethon_parity_test"
 require_relative "../test/tl_test"

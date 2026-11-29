@@ -64,3 +64,12 @@ A.test("bare vectors of bare constructors (future_salts)") do
   A.assert_equal 4 + 8 + 4 + 4 + (4 + 4 + 8), bytes.bytesize
   A.assert_equal 5, TL.decode(bytes)["salts"][0]["salt"]
 end
+
+A.test("namespaced boxed types are not bare (auth.SentCode, messages.Messages)") do
+  A.assert !TL.bare?("auth.SentCode")
+  A.assert !TL.bare?("messages.Messages")
+  A.assert TL.bare?("future_salt")
+  sent = TL.make("auth.sentCode", "type" => TL.make("auth.sentCodeTypeApp", "length" => 5), "phone_code_hash" => "h")
+  back = TL.read_result(TL::Reader.new(TL.encode(sent)), "auth.sendCode")
+  A.assert_equal "auth.sentCodeTypeApp", back["type"].name
+end

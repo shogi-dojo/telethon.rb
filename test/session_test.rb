@@ -1,0 +1,72 @@
+# Sessions on disk, and the import from a Telethon .session, against a throwaway SQLite file made with
+# Telethon's own schema (needs the sqlite3 command, as the import does).
+require_relative "../lib/telethon"
+require_relative "../lib/telethon/assertions"
+require "tmpdir"
+require "open3"
+
+A = Telethon::Assertions unless defined?(A)
+
+TELETHON_SCHEMA = <<~SQL
+  CREATE TABLE version (version integer primary key);
+  CREATE TABLE sessions (dc_id integer primary key, server_address text, port integer, auth_key blob,
+                         takeout_id integer, tmp_auth_key blob);
+  CREATE TABLE entities (id integer primary key, hash integer not null, username text, phone integer,
+                         name text, date integer);
+  INSERT INTO version VALUES (8);
+  INSERT INTO sessions VALUES (4, '149.154.167.91', 443, X'#{'ab' * 256}', NULL, NULL);
+  INSERT INTO entities VALUES (5708114400, -42, 'Japan_Dojo_Sensei', NULL, 'Sensei', 0);
+  INSERT INTO entities VALUES (-1001874396477, 9223372036854775807, NULL, NULL, 'Japan Dojo
+  (two lines)', 0);
+SQL
+
+A.test("a Telethon session imports, with its entities") do
+  Dir.mktmpdir do |dir|
+    file = File.join(dir, "manager.session")
+    _out, err, status = Open3.capture3("sqlite3", file, stdin_data: TELETHON_SCHEMA)
+    A.assert status.success?, err
+    home = File.join(dir, "home")
+    session = Telethon::Session.new(home)
+    A.assert_equal 2, Telethon::SessionImport.run(file, session)
+
+    again = Telethon::Session.new(home)
+    A.assert_equal 4, again.dc_id
+    A.assert_equal "149.154.167.91", again.address
+    A.assert_equal ("\xab" * 256).b, again.auth_key
+    A.assert_equal [-42, "Japan_Dojo_Sensei", "Sensei"], again.entity(5_708_114_400)
+    A.assert_equal 9_223_372_036_854_775_807, again.entity(-1_001_874_396_477)[0]
+    A.assert_equal "Japan Dojo\n(two lines)", again.entity(-1_001_874_396_477)[2]
+    A.assert_equal 5_708_114_400, again.find_username("japan_dojo_sensei")[0]
+    A.assert_equal "700", (File.stat(home).mode & 0o777).to_s(8)
+    A.assert_equal "600", (File.stat(again.session_path).mode & 0o777).to_s(8)
+    A.assert_equal "600", (File.stat(again.entities_path).mode & 0o777).to_s(8)
+    puts "imported"
+  end
+end
+
+A.test("a new session starts at DC 2 with no key, and switching DC drops the key") do
+  Dir.mktmpdir do |dir|
+    session = Telethon::Session.new(File.join(dir, "s"))
+    A.assert !session.exists?
+    A.assert_equal 2, session.dc_id
+    A.assert session.auth_key.nil?
+    session.auth_key = ("k" * 256).b
+    session.set_dc(4, "149.154.167.91", 443)
+    A.assert session.auth_key.nil?
+  end
+end
+
+A.test("a session that is not a Telethon one is refused") do
+  error = nil
+  begin
+    Telethon::SessionImport.run("/nonexistent.session", Telethon::Session.new(Dir.tmpdir + "/never"))
+  rescue Telethon::SessionImport::Error => e
+    error = e
+  end
+  A.assert !error.nil?
+end
+
+A.test("the login code delivery, in words") do
+  sent = Telethon::TL.make("auth.sentCode", "type" => Telethon::TL.make("auth.sentCodeTypeApp", "length" => 5))
+  A.assert Telethon::Client.code_delivery(sent).include?("Telegram")
+end
