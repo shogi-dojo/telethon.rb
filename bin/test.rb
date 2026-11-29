@@ -2,3 +2,4 @@
 # on its own and diffs it against CRuby; that is the gate. Files are listed, not globbed: see meta_test.
 require_relative "../test/crypto_test"
 require_relative "../test/meta_test"
+require_relative "../test/tl_test"

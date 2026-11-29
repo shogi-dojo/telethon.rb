@@ -21,7 +21,9 @@ module Telethon
 
     # The value of a short byte string (at most 8 bytes).
     def to_small(bytes)
-      bytes.bytes.reduce(0) { |acc, b| (acc << 8) | b }
+      value = 0
+      bytes.each_byte { |b| value = (value << 8) | b }
+      value
     end
 
     def pad(bytes, length)
@@ -42,7 +44,13 @@ module Telethon
     end
 
     def zero?(bytes)
-      bytes.each_byte.all?(&:zero?)
+      i = 0
+      while i < bytes.bytesize
+        return false unless bytes.getbyte(i).zero?
+
+        i += 1
+      end
+      true
     end
 
     def mod(value, modulus)

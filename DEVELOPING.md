@@ -28,6 +28,9 @@ line a test prints is a parity check. Print what the native code computes.
 - **Integers are 64-bit.** `spin` has no way to pass `--int-overflow=promote`, so never make an Integer
   past 2**63. Big numbers (DH, RSA, SRP) are big-endian byte strings in `Telethon::Num`, which runs on
   `native/bignum.c` under Spinel and on Integer under CRuby.
+- **No enumerator chains or symbol procs over bytes** (`each_byte.all?(&:zero?)`, `unpack(...).each_with_index.sum`).
+  They compile, and then fail at run time once the program grows (`undefined method '[]' for Array`).
+  Write the loop.
 - **Native code goes behind `RUBY_ENGINE == "spinel"`.** Spinel drops the branch that the condition
   rules out before it analyses anything, so `require "openssl"` and the `ffi_func` module never meet
   the wrong runtime. Spinel's openssl package has AES-GCM only and links libssl, so AES-IGE/CTR and
