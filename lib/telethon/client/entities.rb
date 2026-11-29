@@ -1,0 +1,157 @@
+# frozen_string_literal: true
+
+module Telethon
+  class Client
+    CHANNEL_BASE = 1_000_000_000_000
+
+    # Telethon's marked peer id: users as they are, basic groups negative, channels -100… .
+    def self.peer_id(object)
+      case object.name
+      when "user", "userEmpty", "peerUser", "inputPeerUser" then object["user_id"] || object["id"]
+      when "chat", "chatForbidden", "chatEmpty", "peerChat", "inputPeerChat" then -(object["chat_id"] || object["id"])
+      when "channel", "channelForbidden", "peerChannel", "inputPeerChannel"
+        -(CHANNEL_BASE + (object["channel_id"] || object["id"]))
+      else raise Error, "#{object.name} has no peer id"
+      end
+    end
+
+    def self.display_name(entity)
+      return nil if entity.nil?
+
+      if entity.name.start_with?("user")
+        full = [entity["first_name"], entity["last_name"]].compact.reject(&:empty?).join(" ")
+        full.empty? ? nil : full
+      else
+        entity["title"]
+      end
+    end
+
+    # The input peer for a marked id, from the entity cache. nil when it was never seen.
+    def input_peer(id)
+      return TL.make("inputPeerSelf") if id == @session.user_id
+
+      if id.positive?
+        cached = @session.entity(id)
+        cached && TL.make("inputPeerUser", "user_id" => id, "access_hash" => cached[0])
+      elsif id <= -CHANNEL_BASE
+        cached = @session.entity(id)
+        cached && TL.make("inputPeerChannel", "channel_id" => -id - CHANNEL_BASE, "access_hash" => cached[0])
+      else
+        TL.make("inputPeerChat", "chat_id" => -id)
+      end
+    end
+
+    def input_peer_for(entity)
+      id = Client.peer_id(entity)
+      return TL.make("inputPeerSelf") if entity.name == "user" && entity["self"]
+
+      remember(entity)
+      input_peer(id)
+    end
+
+    def input_channel(peer)
+      TL.make("inputChannel", "channel_id" => peer["channel_id"], "access_hash" => peer["access_hash"])
+    end
+
+    def channel?(peer)
+      peer.is?("inputPeerChannel")
+    end
+
+    # Remembers the users and chats of an answer, as Telethon does with every result.
+    def remember_entities(result)
+      return unless result.is_a?(TL::Object)
+
+      users = result["users"]
+      users&.each { |user| remember(user) }
+      chats = result["chats"]
+      chats&.each { |chat| remember(chat) }
+    end
+
+    def remember(entity)
+      return unless entity.is_a?(TL::Object)
+      return if entity["min"] && @session.entity(Client.peer_id(entity)) # a min entity's hash is not usable
+
+      case entity.name
+      when "user", "channel"
+        return if entity["access_hash"].nil?
+
+        @session.remember(Client.peer_id(entity), entity["access_hash"], entity["username"], Client.display_name(entity))
+      when "chat"
+        @session.remember(Client.peer_id(entity), 0, nil, entity["title"])
+      end
+    end
+
+    # The user, chat or channel for a CLI reference: "me", a marked id, or a @username. A numeric id
+    # the session has not seen yet loads the dialog list once, as tg.py did.
+    def get_entity(reference)
+      ref = reference.to_s.strip
+      return get_me if %w[me self].include?(ref)
+
+      if ref.match?(/\A-?\d+\z/)
+        id = ref.to_i
+        found = fetch_entity(id)
+        return found if found
+
+        load_dialogs
+        found = fetch_entity(id)
+        raise Error, "no chat or user #{id} among this account's dialogs" unless found
+
+        return found
+      end
+
+      username = ref.delete_prefix("@").sub(%r{\Ahttps?://t\.me/}, "")
+      resolved = call(TL.make("contacts.resolveUsername", "username" => username))
+      peer_id = Client.peer_id(resolved["peer"])
+      (resolved["users"] + resolved["chats"]).find { |e| Client.peer_id(e) == peer_id } ||
+        raise(Error, "@#{username} did not resolve")
+    end
+
+    # Every dialog, paged, which fills the entity cache with what this account can see.
+    def load_dialogs
+      offset_date = 0
+      offset_id = 0
+      offset_peer = TL.make("inputPeerEmpty")
+      seen = 0
+      loop do
+        page = call(TL.make("messages.getDialogs", "offset_date" => offset_date, "offset_id" => offset_id,
+                                                   "offset_peer" => offset_peer, "limit" => 100, "hash" => 0))
+        dialogs = page["dialogs"] || []
+        seen += dialogs.size
+        break if dialogs.empty? || page.is?("messages.dialogs") || seen >= page["count"].to_i
+
+        last = dialogs[-1]
+        last_peer = Client.peer_id(last["peer"])
+        message = page["messages"].find { |m| m["id"] == last["top_message"] && Client.peer_id(m["peer_id"]) == last_peer }
+        break unless message
+
+        offset_date = message["date"]
+        offset_id = message["id"]
+        offset_peer = input_peer(last_peer) || TL.make("inputPeerEmpty")
+      end
+      @session.save_entities
+      seen
+    end
+
+    private
+
+    def fetch_entity(id)
+      peer = input_peer(id)
+      return nil unless peer
+
+      case peer.name
+      when "inputPeerSelf" then get_me
+      when "inputPeerUser"
+        call(TL.make("users.getUsers", "id" => [TL.make("inputUser", "user_id" => peer["user_id"],
+                                                                     "access_hash" => peer["access_hash"])]))[0]
+      when "inputPeerChat"
+        call(TL.make("messages.getChats", "id" => [peer["chat_id"]]))["chats"][0]
+      else
+        call(TL.make("channels.getChannels", "id" => [input_channel(peer)]))["chats"][0]
+      end
+    rescue RPCError => e
+      raise unless %w[CHANNEL_INVALID PEER_ID_INVALID CHAT_ID_INVALID USER_ID_INVALID CHANNEL_PRIVATE].include?(e.name)
+
+      nil
+    end
+  end
+end

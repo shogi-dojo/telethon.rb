@@ -1,0 +1,176 @@
+# The client's methods against a scripted Telegram: a fake sender that answers by request name and
+# records what was asked.
+require_relative "../lib/telethon"
+require_relative "../lib/telethon/assertions"
+require "tmpdir"
+
+A = Telethon::Assertions unless defined?(A)
+TL = Telethon::TL unless defined?(TL)
+CL = Telethon::Client
+
+def make(name, fields = {}) = TL.make(name, fields)
+
+CHANNEL_ID = 1_874_396_477
+CHANNEL = make("channel", "id" => CHANNEL_ID, "access_hash" => 99, "title" => "Japan Dojo", "forum" => true,
+                          "photo" => make("chatPhotoEmpty"), "date" => 0)
+ALICE = make("user", "id" => 11, "access_hash" => 5, "first_name" => "Alice", "last_name" => "K", "username" => "alice")
+
+# Answers requests from a block, records their names, and fakes the transport a client closes.
+class FakeSender
+  attr_reader :requests
+
+  def initialize(&answer)
+    @answer = answer
+    @requests = []
+  end
+
+  def call(request)
+    @requests << request
+    @answer.call(request)
+  end
+
+  def transport
+    self
+  end
+
+  def close; end
+end
+
+def message(id, from: 11, text: "m#{id}", media: nil)
+  make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => CHANNEL_ID),
+                  "from_id" => from && make("peerUser", "user_id" => from), "date" => 1_795_953_600, "message" => text,
+                  "media" => media)
+end
+
+def client_with(&answer)
+  dir = Dir.mktmpdir
+  session = Telethon::Session.new(File.join(dir, "s"))
+  session.user_id = 1
+  client = CL.new(session, api_id: 1, api_hash: "h")
+  sender = FakeSender.new(&answer)
+  client.use_sender(sender)
+  [client, sender, dir]
+end
+
+A.test("marked peer ids and sender ids, as Telethon computes them") do
+  A.assert_equal(-1_001_874_396_477, CL.peer_id(CHANNEL))
+  A.assert_equal 11, CL.peer_id(make("peerUser", "user_id" => 11))
+  A.assert_equal(-42, CL.peer_id(make("peerChat", "chat_id" => 42)))
+  A.assert_equal 11, CL.sender_id(message(1))
+  post = make("message", "id" => 2, "peer_id" => make("peerChannel", "channel_id" => 5), "post" => true, "date" => 0,
+                         "message" => "")
+  A.assert_equal(-1_000_000_000_005, CL.sender_id(post))
+  dm = make("message", "id" => 3, "peer_id" => make("peerUser", "user_id" => 7), "date" => 0, "message" => "")
+  A.assert_equal 7, CL.sender_id(dm)
+  A.assert_equal "Alice K", CL.display_name(ALICE)
+end
+
+A.test("history pages by offset_id, yields senders, and stops at the limit") do
+  client, sender, = client_with do |request|
+    offset = request["offset_id"]
+    top = offset.zero? ? 250 : offset - 1
+    ids = (0...request["limit"]).map { |i| top - i }.select(&:positive?)
+    make("messages.channelMessages", "pts" => 0, "count" => 250, "messages" => ids.map { |id| message(id) },
+                                     "topics" => [], "chats" => [CHANNEL], "users" => [ALICE])
+  end
+  seen = []
+  client.iter_messages(CHANNEL, limit: 230) { |m, s| seen << [m["id"], s && s["first_name"]] }
+  A.assert_equal 230, seen.size
+  A.assert_equal [250, "Alice"], seen[0]
+  A.assert_equal 21, seen[-1][0]
+  A.assert_equal [0, 151, 51], sender.requests.map { |r| r["offset_id"] }
+  A.assert_equal [100, 100, 30], sender.requests.map { |r| r["limit"] }
+  A.assert_equal [99, nil, "Japan Dojo"], client.session.entity(-1_001_874_396_477)
+  A.assert_equal [5, "alice", "Alice K"], client.session.entity(11)
+end
+
+A.test("a topic's history is messages.getReplies, and all of it stops at the oldest message") do
+  client, sender, = client_with do |request|
+    ids = request["offset_id"].zero? ? [5, 4, 3] : []
+    make("messages.channelMessages", "pts" => 0, "count" => 3, "messages" => ids.map { |id| message(id) },
+                                     "topics" => [], "chats" => [], "users" => [])
+  end
+  seen = []
+  client.iter_messages(CHANNEL, reply_to: 77) { |m, _s| seen << m["id"] }
+  A.assert_equal [5, 4, 3], seen
+  A.assert_equal ["messages.getReplies"], sender.requests.map(&:name)
+  A.assert_equal 77, sender.requests[0]["msg_id"]
+end
+
+A.test("a numeric id the session has not seen loads the dialogs once") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "channels.getChannels" then make("messages.chats", "chats" => [CHANNEL])
+    when "messages.getDialogs"
+      make("messages.dialogs", "dialogs" => [], "messages" => [], "chats" => [CHANNEL], "users" => [])
+    end
+  end
+  found = client.get_entity("-1001874396477")
+  A.assert_equal "Japan Dojo", found["title"]
+  A.assert_equal ["messages.getDialogs", "channels.getChannels"], sender.requests.map(&:name)
+  A.assert_equal 99, sender.requests[1]["id"][0]["access_hash"]
+end
+
+A.test("sending finds the new message id by its random_id; channels delete through channels.*") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "messages.sendMessage"
+      make("updates", "updates" => [make("updateMessageID", "id" => 501, "random_id" => request["random_id"])],
+                      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+    when "channels.deleteMessages" then make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
+    when "messages.forwardMessages"
+      ups = []
+      request["random_id"].each { |r| ups << make("updateMessageID", "id" => 600 + ups.size, "random_id" => r) }
+      make("updates", "updates" => ups.reverse, "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+    end
+  end
+  client.remember(CHANNEL)
+  A.assert_equal 501, client.send_message(CHANNEL, "hi", reply_to: 77)
+  A.assert_equal 77, sender.requests[0]["reply_to"]["reply_to_msg_id"]
+  client.delete_messages(CHANNEL, [1, 2])
+  A.assert_equal "channels.deleteMessages", sender.requests[1].name
+  A.assert_equal [600, 601], client.forward_messages(CHANNEL, [7, 8], make("user", "id" => 1, "self" => true), drop_author: true)
+  A.assert_equal "inputPeerSelf", sender.requests[2]["from_peer"].name
+  A.assert_equal true, sender.requests[2]["drop_author"]
+end
+
+A.test("uploads in parts with an md5, downloads in chunks, named as Telethon names them") do
+  data = (0...700_000).map { |i| (i % 251).chr }.join.b
+  stored = nil
+  client, sender, dir = client_with do |request|
+    case request.name
+    when "upload.saveFilePart"
+      stored = (stored || "".b) + request["bytes"]
+      true
+    when "upload.getFile"
+      make("upload.file", "type" => make("storage.filePartial"), "mtime" => 0,
+                          "bytes" => data.byteslice(request["offset"], request["limit"]) || "".b)
+    end
+  end
+  path = File.join(dir, "notes.txt")
+  File.binwrite(path, data)
+  file = client.upload_file(path)
+  A.assert_equal 2, file["parts"]
+  A.assert_equal Digest::MD5.hexdigest(data), file["md5_checksum"]
+  A.assert_equal data, stored
+
+  doc = make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0,
+                         "mime_type" => "text/plain", "size" => data.bytesize, "dc_id" => 2,
+                         "attributes" => [make("documentAttributeFilename", "file_name" => "../notes.txt")])
+  out = File.join(dir, "out")
+  Telethon::PrivateFiles.directory(out)
+  with_name = message(9, media: make("messageMediaDocument", "document" => doc))
+  first = client.download_media(with_name, out)
+  second = client.download_media(with_name, out)
+  A.assert_equal File.join(out, "notes.txt"), first
+  A.assert_equal File.join(out, "notes (1).txt"), second
+  A.assert_equal data, File.binread(first)
+  A.assert_equal "600", (File.stat(first).mode & 0o777).to_s(8)
+  doc["attributes"] = []
+  A.assert_equal File.join(out, "document_2026-11-29_12-00-00.txt"), client.download_media(with_name, out)
+  A.assert_equal "notes.txt", CL.file_name(message(9, media: make("messageMediaDocument", "document" => make(
+    "document", "id" => 1, "access_hash" => 2, "file_reference" => "".b, "date" => 0, "mime_type" => "x", "size" => 1,
+                "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "notes.txt")]
+  ))))
+  A.assert_equal ["upload.getFile"] * 2, sender.requests.select { |r| r.name == "upload.getFile" }.first(2).map(&:name)
+end

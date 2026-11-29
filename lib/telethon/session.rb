@@ -83,6 +83,10 @@ module Telethon
       save_entities if @entities_changed
     end
 
+    def entities_changed?
+      @entities_changed
+    end
+
     def save_entities
       PrivateFiles.directory(@directory)
       PrivateFiles.write(entities_path, JSON.generate(@entities))

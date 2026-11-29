@@ -35,11 +35,17 @@ module Telethon
       self
     end
 
+    # Replaces the connection, for tests that script Telegram's answers.
+    def use_sender(sender)
+      @sender = sender
+    end
+
     def connected?
       !@sender.nil?
     end
 
     def disconnect
+      @session.save_entities if @session.entities_changed?
       @sender&.transport&.close
       @sender = nil
       @exported.each_value { |sender| sender.transport.close }
@@ -51,7 +57,13 @@ module Telethon
       connect unless @sender
       attempts = 0
       begin
-        @sender.call(request)
+        result = @sender.call(request)
+        if result.is_a?(Array)
+          result.each { |item| remember(item) }
+        else
+          remember_entities(result)
+        end
+        result
       rescue RPCError => e
         attempts += 1
         raise if attempts > 5
