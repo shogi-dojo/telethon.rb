@@ -1,0 +1,32 @@
+# frozen_string_literal: true
+
+require "bundler/gem_tasks"
+
+SPIN = ENV.fetch("SPIN", "spin")
+
+desc "Run every test under CRuby"
+task :test do
+  ruby "bin/test.rb"
+end
+
+desc "The parity gate: compile each test with Spinel and diff it against CRuby"
+task :spin_test do
+  sh "#{SPIN} test"
+end
+
+desc "Compile the native tg binary into build/bin/tg"
+task :build_native do
+  # spin only rebuilds when files in the package change, and a bare `spin build` also emits bin/test,
+  # which shadows the shell builtin: so remove the old binaries and build by name.
+  rm_f %w[build/bin/tg build/bin/test]
+  sh "#{SPIN} build tg"
+end
+
+namespace :tl do
+  desc "Regenerate lib/telethon/tl/schema_data.rb from data/*.tl"
+  task :generate do
+    ruby "tools/generate_tl.rb"
+  end
+end
+
+task default: :test
