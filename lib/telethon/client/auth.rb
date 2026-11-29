@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "base64"
-
 module Telethon
   class Client
     # Where Telegram sent a login code, in words, by auth.SentCodeType. It is rarely an SMS.
@@ -14,6 +12,12 @@ module Telethon
       "auth.sentCodeTypeFragmentSms" => "an SMS through Fragment",
       "auth.sentCodeTypeFirebaseSms" => "SMS"
     }.freeze
+
+    # The tg://login URL of a QR login token: base64url without padding. Not with the base64 library,
+    # which is no default gem since Ruby 3.4.
+    def self.login_url(token)
+      "tg://login?token=#{[token].pack("m0").tr("+/", "-_").delete("=")}"
+    end
 
     def self.code_delivery(sent_code)
       type = sent_code["type"]
@@ -85,7 +89,7 @@ module Telethon
       end
 
       def url
-        "tg://login?token=#{Base64.urlsafe_encode64(@response['token']).delete('=')}"
+        Client.login_url(@response["token"])
       end
 
       def expires

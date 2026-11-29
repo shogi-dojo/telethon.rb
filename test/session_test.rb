@@ -70,3 +70,8 @@ A.test("the login code delivery, in words") do
   sent = Telethon::TL.make("auth.sentCode", "type" => Telethon::TL.make("auth.sentCodeTypeApp", "length" => 5))
   A.assert Telethon::Client.code_delivery(sent).include?("Telegram")
 end
+
+A.test("QR login URLs are base64url without padding, as Telethon makes them") do
+  A.assert_equal "tg://login?token=-_8", Telethon::Client.login_url("\xfb\xff".b)
+  A.assert_equal "tg://login?token=AQID", Telethon::Client.login_url("\x01\x02\x03".b)
+end
