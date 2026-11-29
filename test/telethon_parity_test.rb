@@ -129,3 +129,21 @@ A.test("SRP 2FA check") do
   check = make("auth.checkPassword", "password" => make("inputCheckPasswordSRP", "srp_id" => 42, "A" => a, "M1" => m1))
   A.assert_equal F.fetch("tl_check_password"), hex(TL.encode(check))
 end
+
+QR_URL = "tg://login?token=AQJxk3Vb9pZ0sT4mQwErTyUi8OpAsDfGhJkLzXcVbNm-_0aZ"
+
+A.test("QR codes match qrcode module for module, for every mask") do
+  8.times do |mask|
+    code = Telethon::QR.new(QR_URL, mask: mask)
+    flat = code.rows.map(&:join).join
+    A.assert_equal fx("qr_mask#{mask}"), flat
+  end
+end
+
+A.test("QR version, chosen mask and terminal drawing match qrcode") do
+  code = Telethon::QR.new(QR_URL)
+  A.assert_equal fx("qr_version"), code.version.to_s
+  A.assert_equal fx("qr_best_mask"), code.mask.to_s
+  drawn = fx("qr_terminal").dup.force_encoding(Encoding::UTF_8)
+  A.assert_equal drawn, code.to_terminal
+end
