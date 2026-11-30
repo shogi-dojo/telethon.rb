@@ -30,7 +30,7 @@ end
 # The Telethon commit data/api.tl was copied from; the oracle runs that exact Telethon.
 TELETHON_COMMIT = "6eee46295bc3de278277fdbfdd6ed73bfccfb0ce"
 
-desc "Regenerate test/fixtures/telethon_{fixtures,updates,objects}.rb by running Telethon itself (needs uv)"
+desc "Regenerate test/fixtures/telethon_{fixtures,updates,objects,chats}.rb by running Telethon itself (needs uv)"
 task :oracle do
   sh "uv run --no-project --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "--with qrcode==8.2 python -I tools/oracle/telethon_fixtures.py #{TELETHON_COMMIT}"
@@ -40,6 +40,8 @@ task :oracle do
   # from CPython 3.15.
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_objects.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_chats.py #{TELETHON_COMMIT}"
 end
 
 namespace :tl do

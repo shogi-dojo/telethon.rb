@@ -49,4 +49,16 @@ module Telethon
       @name == "FLOOD_WAIT" || @name == "FLOOD_PREMIUM_WAIT"
     end
   end
+
+  # A Conversation's wait ran past its timeout (Telethon raises asyncio.TimeoutError).
+  class TimeoutError < Error
+  end
+
+  # A Conversation's wait was cancelled, or the conversation used after it was (asyncio.CancelledError).
+  class CancelledError < Error
+  end
+
+  # An exclusive Conversation was opened in a chat that has one open already.
+  class AlreadyInConversationError < Error
+  end
 end

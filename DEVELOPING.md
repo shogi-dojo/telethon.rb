@@ -102,7 +102,38 @@ TL messages and dialogs to its custom `Message`, `File`, `Forward`, `Dialog` and
 - **Parse modes are names** (`"markdown"`, `"html"` or `nil`), not objects with `parse` and `unparse`.
 - **`get_me` stores the account's id in the session.** An imported Telethon session has none, and
   without it messages to Saved Messages were not outgoing and events could not tell incoming from
-  outgoing.
+  outgoing. It also stores whether the account is a bot, which `is_bot` reads.
+
+`test/chats_parity_test.rb` does it for the dialog and chat methods. `tools/oracle/telethon_chats.py`
+scripts Telegram's answers to each case once, in Python; Telethon gets them through its replaced
+`_call` (which still resolves the request, as the real one does), and the port gets the same bytes in
+the same order. Both must send the same requests, to the same data centers, and answer the same.
+`test/chats_test.rb` covers what the oracle cannot run, and the port departs from Telethon here:
+
+- **A basic group's admin without `is_admin`** follows the rights given (any of them true makes an
+  admin). Telethon's `edit_admin` means to, but reads `locals()` inside a generator, which raises
+  `KeyError` on Python 3.13 and later; the oracle passes `is_admin` for that reason.
+- **A basic group's participants stop at `limit`.** Telethon's iterator yields them all.
+- **`wait_read` resolves once the read mark reaches the message.** Telethon resolves it when the
+  message is at or above the mark, which is backwards.
+- **A conversation's timed-out wait is forgotten.** Telethon leaves its cancelled future pending, and the
+  next message would set a result on it.
+- **`edit_folder(unpack:)` is refused**: `folders.deleteFolder` is not in layer 234, so Telethon's
+  fails too.
+- **`kick_participant` answers `nil`** when the answer has no new message; Telethon answers an empty
+  dict.
+- **Conversations wait by running the update loop** (`step_updates`) in the calling thread, where
+  Telethon awaits a future that its background loop fills. Use them from the thread that runs updates,
+  or with none running.
+- **`client.action` with a block** answers the block's value, and repeats the action from a thread
+  of its own. The client takes a lock around each call and each read of the connection, so that thread
+  and the program take turns; the update loop reads in half-second slices to let a call in.
+- **Ruby names**: the boolean properties end in `?` (`ParticipantPermissions#admin?`,
+  `AdminLogEvent#changed_title?`, `user_unmuted?` for Telethon's `user_unmutted`); a participants
+  filter may be given by name (`"channelParticipantsAdmins"`); `get_*` answer a `Telethon::TotalList`
+  and `iter_*` answer the total.
+- **A message no client was given has no `text`**, as in Telethon (`raw_text` still has it); the port
+  used to answer the raw text.
 
 ## More that Spinel does differently
 

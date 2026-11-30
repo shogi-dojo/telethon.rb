@@ -61,11 +61,25 @@ module Telethon
     # Telethon session does not), as Telethon keeps its own: Message#out? and events need it.
     def get_me
       user = call(TL.make("users.getUsers", "id" => [TL.make("inputUserSelf")]))[0]
-      if user && user.is?("user") && @session.user_id != user["id"]
-        @session.user_id = user["id"]
-        @session.save
+      if user && user.is?("user")
+        bot = user["bot"] ? true : false
+        if @session.user_id != user["id"] || @session.bot != bot
+          @session.user_id = user["id"]
+          @session.bot = bot
+          @session.save
+        end
       end
       user
+    end
+
+    # Whether the account is a bot, from the session, else asked once with get_me.
+    def is_bot
+      get_me if @session.bot.nil?
+      @session.bot ? true : false
+    end
+
+    def bot?
+      is_bot
     end
 
     # An auth.authorization, as signIn, checkPassword and a QR login answer: remembers the user.

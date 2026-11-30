@@ -9,6 +9,7 @@ module Telethon
     # with no ids, the least intrusive update with a pts, so a deletion does not look like a gap.
     AFFECTED_TYPES = %w[messages.affectedHistory messages.affectedMessages messages.affectedFoundMessages].freeze
     KEEPALIVE = 60
+    POLL_SLICE = 0.5
 
     # Registers a handler for an event builder (Events::Raw when none), with the block as the handler:
     #
@@ -107,6 +108,7 @@ module Telethon
       @update_queue = []
       @dispatch_queue = []
       @albums = {}
+      @conversation_builders = nil
       @updates_started = false
       @no_updates = false
       @last_keepalive = nil
@@ -186,7 +188,14 @@ module Telethon
       wait = [delay, KEEPALIVE - (@clock.now - @last_keepalive)].min
       wait = 0.0 if wait.negative?
       begin
-        @sender.poll(wait).each { |u| @update_queue << [u, false] if u.is_a?(TL::Object) && UPDATES_TYPES.include?(u.name) }
+        # In slices, letting go of the connection between them for a call from another thread.
+        loop do
+          slice = wait < POLL_SLICE ? wait : POLL_SLICE
+          got = locked { @sender.poll(slice) }
+          got.each { |u| @update_queue << [u, false] if u.is_a?(TL::Object) && UPDATES_TYPES.include?(u.name) }
+          wait -= slice
+          break if !@update_queue.empty? || wait <= 0
+        end
       rescue TransportError, IOError, SystemCallError => e
         @on_updates_error&.call(e)
         disconnect
@@ -282,6 +291,7 @@ module Telethon
     # Events::StopPropagation stops the rest.
     def dispatch_update(update, entities)
       built = {}
+      feed_conversations(built, update, entities) unless @conversations.empty?
       @event_builders.each do |pair|
         builder = pair[0]
         kind = builder.kind
@@ -292,6 +302,27 @@ module Telethon
         builder.resolve(self) unless builder.resolved?
         next unless builder.filter(event)
         break unless run_handler(pair[1], event)
+      end
+    end
+
+    # Telethon's _dispatch_update for conversations: each open one sees the new messages, edits and
+    # reads, and the events its wait_event builders take.
+    def feed_conversations(built, update, entities)
+      @conversation_builders ||= [Events::NewMessage.new, Events::MessageEdited.new, Events::MessageRead.new]
+      @conversation_builders.each do |builder|
+        built[builder.kind] = build_event(builder, update, entities) unless built.key?(builder.kind)
+      end
+      @conversations.values.flatten.each do |conv|
+        new_message = built["NewMessage"]
+        conv.on_new_message(new_message) if new_message
+        edited = built["MessageEdited"]
+        conv.on_edit(edited) if edited
+        read = built["MessageRead"]
+        conv.on_read(read) if read
+        conv.custom_builders.each do |builder|
+          built[builder.kind] = build_event(builder, update, entities) unless built.key?(builder.kind)
+        end
+        conv.check_custom(built)
       end
     end
 

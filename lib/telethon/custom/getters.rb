@@ -116,7 +116,7 @@ module Telethon
       when "user"
         entity["access_hash"] ? TL.make("inputPeerUser", "user_id" => entity["id"], "access_hash" => entity["access_hash"]) : client.input_peer(entity["id"])
       when "chat", "chatForbidden", "chatEmpty" then TL.make("inputPeerChat", "chat_id" => entity["id"])
-      when "channel", "channelForbidden"
+      when "channel", "channelForbidden", "community", "communityForbidden"
         if entity["access_hash"]
           TL.make("inputPeerChannel", "channel_id" => entity["id"], "access_hash" => entity["access_hash"])
         else
@@ -138,7 +138,7 @@ module Telethon
 
         return ""
       end
-      return entity["title"] || "" if %w[chat chatForbidden channel channelForbidden].include?(entity.name)
+      return entity["title"] || "" if %w[chat chatForbidden channel channelForbidden community communityForbidden].include?(entity.name)
 
       ""
     end
