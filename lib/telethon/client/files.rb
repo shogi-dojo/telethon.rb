@@ -40,9 +40,8 @@ module Telethon
       file_extension(file).match?(IMAGE_EXTENSION)
     end
 
-    # utils.is_audio and is_video, by the extension's mime type (Telethon reads no metadata either
-    # without hachoir).
-    def self.audio?(file) = major_type?(file, "audio/")
+    # utils.is_video, by the extension's mime type (Telethon reads no metadata either without hachoir;
+    # is_audio only decides whether to read it).
     def self.video?(file) = major_type?(file, "video/")
 
     def self.major_type?(file, major)
