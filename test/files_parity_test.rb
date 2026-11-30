@@ -247,3 +247,21 @@ FDF::STRIPPED.each do |stripped, jpg|
     A.assert_equal jpg, Telethon::Client.stripped_photo_to_jpg([stripped].pack("H*")).unpack1("H*")
   end
 end
+
+FDF::CDN_KEYS.each do |pem, fingerprint, computed|
+  A.test("a CDN key's fingerprint from its PEM, as Telethon's: #{fingerprint}") do
+    A.assert_equal fingerprint, computed
+    key = Telethon::Crypto::RSA.parse_pem(pem)
+    A.assert_equal fingerprint, key[0]
+    A.assert_equal Telethon::Crypto::RSA.key_for(fingerprint, use_old: true)[1], key[1]
+    A.assert_equal 65_537, key[2]
+  end
+end
+
+FDF::CDN_CTR.each do |key, iv, offset, plain, cipher|
+  A.test("a CDN part decrypts with AES-256-CTR at its offset, as pyaes: #{offset}") do
+    counter = [iv].pack("H*").byteslice(0, 12) + [offset / 16].pack("N")
+    got = Telethon::Crypto::Ctr.new([key].pack("H*"), counter).update([cipher].pack("H*"))
+    A.assert_equal plain, got.unpack1("H*")
+  end
+end

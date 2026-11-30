@@ -494,6 +494,9 @@ module Telethon
       @sleeper = sleeper
       @timed_out = false
       @last_part = nil
+      @cdn = nil
+      @master_dc = nil
+      @hashes = {}
     end
 
     # RequestIter: yields up to limit chunks (all without one), loading them a request (or several) at a
@@ -558,12 +561,25 @@ module Telethon
       false
     end
 
-    # One upload.getFile, following the file to its data center and refreshing an expired reference.
+    # One upload.getFile, following the file to its data center (or CDN) and refreshing an expired
+    # reference.
     def fetch
+      return fetch_cdn if @cdn
+
       request = TL.make("upload.getFile", "location" => @location, "offset" => @offset, "limit" => @limit)
       result = @dc_id ? @client.call_on(@dc_id, request) : @client.call(request)
       @timed_out = false
-      raise Error, "the file is on a CDN, which this client does not support" if result.is?("upload.fileCdnRedirect")
+      if result.is?("upload.fileCdnRedirect")
+        if @client.session.bot
+          raise Error, "FileCdnRedirect but the GetCdnFileRequest API access for bot users is restricted. Try to " \
+                       "change api_id to avoid FileCdnRedirect"
+        end
+
+        @cdn = result
+        @master_dc = @dc_id
+        add_hashes(result["file_hashes"])
+        return fetch_cdn
+      end
 
       result["bytes"]
     rescue RPCError => e
@@ -591,6 +607,53 @@ module Telethon
       @location = TL.make("inputDocumentFileLocation", "id" => @location["id"], "access_hash" => @location["access_hash"],
                                                        "file_reference" => document["file_reference"], "thumb_size" => "")
       fetch
+    end
+
+    # https://core.telegram.org/cdn: the part from the CDN, decrypted with AES-256-CTR (the iv's last
+    # four bytes are the offset in 16-byte blocks) and checked against the hashes the file's own data
+    # center gives. A CDN that does not have the file yet has it reuploaded first. (Telethon asks the
+    # CDN with the account's own auth key and decrypts with IGE, which cannot work.)
+    def fetch_cdn
+      token = @cdn["file_token"]
+      request = TL.make("upload.getCdnFile", "file_token" => token, "offset" => @offset, "limit" => @limit)
+      result = @client.call_cdn(@cdn["dc_id"], request)
+      if result.is?("upload.cdnFileReuploadNeeded")
+        add_hashes(master(TL.make("upload.reuploadCdnFile", "file_token" => token,
+                                                             "request_token" => result["request_token"])))
+        result = @client.call_cdn(@cdn["dc_id"], request)
+        raise Error, "the CDN still does not have the file after its reupload" unless result.is?("upload.cdnFile")
+      end
+      iv = @cdn["encryption_iv"].byteslice(0, 12) + [@offset / 16].pack("N")
+      data = Crypto::Ctr.new(@cdn["encryption_key"], iv).update(result["bytes"])
+      verify(@offset, data)
+      data
+    end
+
+    def master(request)
+      @master_dc ? @client.call_on(@master_dc, request) : @client.call(request)
+    end
+
+    def add_hashes(hashes)
+      hashes.each { |h| @hashes[h["offset"]] = h }
+    end
+
+    # Every hashed part of data must match its sha256; Telegram hashes files in parts (of 128 KB), so
+    # a CDN download goes in whole parts.
+    def verify(offset, data)
+      pos = 0
+      while pos < data.bytesize
+        at = offset + pos
+        unless @hashes[at]
+          add_hashes(master(TL.make("upload.getCdnFileHashes", "file_token" => @cdn["file_token"], "offset" => at)))
+        end
+        hash = @hashes[at]
+        raise Error, "Telegram gave no hash for the CDN file at offset #{at} (CDN downloads go in whole parts)" unless hash
+
+        part = data.byteslice(pos, hash["limit"])
+        raise Error, "the CDN file was tampered with at offset #{at}" unless Crypto.sha256(part) == hash["hash"]
+
+        pos += hash["limit"]
+      end
     end
   end
 end

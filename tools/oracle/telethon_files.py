@@ -606,6 +606,26 @@ async def run_cases():
 
 call_cases = asyncio.run(run_cases())
 
+# CDN keys as help.getCdnConfig gives them (PEM), with Telethon's fingerprints for them.
+import rsa as rsa_lib  # noqa: E402
+import pyaes  # noqa: E402
+from telethon.crypto import rsa as telethon_rsa  # noqa: E402
+
+CDN_KEYS = []
+for fp, (key, _old) in sorted(telethon_rsa._server_keys.items())[:3]:
+    pem = rsa_lib.PublicKey(key.n, key.e).save_pkcs1().decode()
+    CDN_KEYS.append([pem, fp, telethon_rsa._compute_fingerprint(rsa_lib.PublicKey.load_pkcs1(pem.encode()))])
+
+# AES-256-CTR as https://core.telegram.org/cdn decrypts a part: the iv's last 4 bytes are offset / 16.
+CDN_CTR = []
+for offset, size in ((0, 64), (131072, 100), (524288, 33)):
+    key = bytes(range(32))
+    iv = bytes(range(100, 116))
+    counter_iv = iv[:12] + (offset // 16).to_bytes(4, "big")
+    plain = bytes((i * 7) % 256 for i in range(size))
+    aes = pyaes.AESModeOfOperationCTR(key, counter=pyaes.Counter(int.from_bytes(counter_iv, "big")))
+    CDN_CTR.append([key.hex(), iv.hex(), offset, plain.hex(), aes.encrypt(plain).hex()])
+
 STRIPPED_CASES = [bytes([1, 40, 30]) + b"body", bytes([1, 255, 0]), bytes([2, 1, 1, 9]), bytes([1, 2])]
 
 
@@ -638,6 +658,14 @@ with open(OUT, "w") as out:
     out.write("  CALLS = [\n")
     for case in call_cases:
         out.write("    %s,\n" % rb(case))
+    out.write("  ].freeze\n")
+    out.write("  CDN_KEYS = [\n")
+    for row in CDN_KEYS:
+        out.write("    %s,\n" % rb(row))
+    out.write("  ].freeze\n")
+    out.write("  CDN_CTR = [\n")
+    for row in CDN_CTR:
+        out.write("    %s,\n" % rb(row))
     out.write("  ].freeze\n")
     out.write("  STRIPPED = [\n")
     for s in STRIPPED_CASES:

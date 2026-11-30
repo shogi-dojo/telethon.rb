@@ -19,20 +19,96 @@ module Telethon
 
       module_function
 
-      def key_for(fingerprint, use_old: false)
-        KEYS.find { |key| key[0] == fingerprint && (use_old || !key[3]) }
+      def key_for(fingerprint, use_old: false, keys: KEYS)
+        keys.find { |key| key[0] == fingerprint && (use_old || !key[3]) }
       end
 
       # sha1(data) + data + random padding to 255 bytes, raised to e mod n: how Telethon encrypts the
-      # p_q_inner_data. Answers nil when no key matches the fingerprint.
-      def encrypt(fingerprint, data, use_old: false, padding: nil)
-        key = key_for(fingerprint, use_old: use_old)
+      # p_q_inner_data. Answers nil when no key matches the fingerprint. keys are KEYS unless given (a
+      # CDN data center's, from parse_pem).
+      def encrypt(fingerprint, data, use_old: false, padding: nil, keys: KEYS)
+        key = key_for(fingerprint, use_old: use_old, keys: keys)
         return nil unless key
 
         filler = padding || Crypto.random_bytes(235 - data.bytesize)
         payload = Crypto.sha1(data) + data + filler
         modulus = [key[1]].pack("H*")
         Num.modpow(payload, Num.from_int(key[2], 3), modulus)
+      end
+
+      # A key as KEYS holds it, from a PEM "RSA PUBLIC KEY" (PKCS#1), as help.getCdnConfig gives CDN
+      # keys: [fingerprint, modulus in hex, exponent, false].
+      def parse_pem(pem)
+        body = pem.lines.reject { |line| line.start_with?("-----") }.join.delete("\r\n ")
+        der = base64_decode(body).unpack("C*")
+        at = [0]
+        expect(der, at, 0x30)
+        der_length(der, at)
+        modulus = der_integer(der, at)
+        exponent = der_integer(der, at)
+        e = 0
+        exponent.each { |byte| e = (e << 8) | byte }
+        [fingerprint(modulus.pack("C*"), exponent.pack("C*")), modulus.pack("C*").unpack1("H*"), e, false]
+      end
+
+      # Telegram's key fingerprint: the low 64 bits of sha1 of n and e as TL bytes.
+      def fingerprint(modulus, exponent)
+        writer = TL::Writer.new
+        writer.tl_bytes(modulus)
+        writer.tl_bytes(exponent)
+        digest = Crypto.sha1(writer.to_s)
+        digest.byteslice(12, 8).unpack1("q<")
+      end
+
+      def expect(der, at, tag)
+        raise SecurityError, "not an RSA public key" unless der[at[0]] == tag
+
+        at[0] += 1
+      end
+
+      def der_length(der, at)
+        first = der[at[0]]
+        at[0] += 1
+        return first if first < 0x80
+
+        length = 0
+        (first & 0x7f).times do
+          length = (length << 8) | der[at[0]]
+          at[0] += 1
+        end
+        length
+      end
+
+      # An INTEGER's bytes, without the sign byte DER adds.
+      def der_integer(der, at)
+        expect(der, at, 0x02)
+        length = der_length(der, at)
+        bytes = der[at[0], length]
+        at[0] += length
+        bytes = bytes[1..] while bytes.size > 1 && bytes[0].zero?
+        bytes
+      end
+
+      BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+      def base64_decode(text)
+        out = []
+        bits = 0
+        count = 0
+        text.each_char do |char|
+          break if char == "="
+
+          value = BASE64.index(char)
+          raise SecurityError, "not base64" if value.nil?
+
+          bits = ((bits & 0xffff) << 6) | value # never past 64 bits (Spinel)
+          count += 6
+          if count >= 8
+            count -= 8
+            out << ((bits >> count) & 0xff)
+          end
+        end
+        out.pack("C*")
       end
     end
   end

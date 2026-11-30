@@ -29,6 +29,7 @@ module Telethon
       @sender = nil
       @dc_options = nil
       @exported = {}
+      @cdn_senders = {}
       @call_lock = Mutex.new
       @megagroup_cache = {}
       @conversations = {}
@@ -76,6 +77,8 @@ module Telethon
       @sender = nil
       @exported.each_value { |sender| sender.transport.close }
       @exported = {}
+      @cdn_senders.each_value { |sender| sender.transport.close }
+      @cdn_senders = {}
     end
 
     # Calls a TL function on the home data center.
@@ -104,6 +107,20 @@ module Telethon
         @exported[dc_id] ||= exported_sender(dc_id)
         @exported[dc_id].call(request)
       end
+    end
+
+    # Calls a TL function on a CDN data center, over a connection with its own auth key: CDNs know no
+    # accounts, and take only upload.getCdnFile.
+    def call_cdn(dc_id, request)
+      locked do
+        @cdn_senders[dc_id] ||= cdn_sender(dc_id)
+        @cdn_senders[dc_id].call(request)
+      end
+    end
+
+    # Replaces a CDN data center's connection, for tests that script Telegram's answers.
+    def use_cdn_sender(sender, dc_id)
+      @cdn_senders[dc_id] = sender
     end
 
     # Reads what the server pushes (updates) for up to timeout seconds.
@@ -193,6 +210,31 @@ module Telethon
       sender = Network::Sender.new(transport, Network::State.new(key, offset))
       sender.wrap_first { |query| init_connection(query) }
       sender
+    end
+
+    # A CDN connection: an auth key made with the CDN's RSA keys (help.getCdnConfig), then
+    # initConnection as on any other, and no authorization imported.
+    def cdn_sender(dc_id)
+      keys = []
+      call_unlocked(TL.make("help.getCdnConfig"))["public_keys"].each do |key|
+        keys << Crypto::RSA.parse_pem(key["public_key"]) if key["dc_id"] == dc_id
+      end
+      raise Error, "Telegram gave no RSA key for CDN data center #{dc_id}" if keys.empty?
+
+      @dc_options = nil
+      options = fetch_dc_options_unlocked
+      found = options.find { |o| o["id"] == dc_id && o["cdn"] && !o["ipv6"] }
+      raise Error, "no address for CDN data center #{dc_id}" unless found
+
+      transport = Network::Transport.new(found["ip_address"], found["port"]).connect
+      key, offset = Network::Authenticator.run(transport, keys)
+      sender = Network::Sender.new(transport, Network::State.new(key, offset))
+      sender.wrap_first { |query| init_connection(query) }
+      sender
+    end
+
+    def fetch_dc_options_unlocked
+      @dc_options = call_unlocked(TL.make("help.getConfig"))["dc_options"]
     end
 
     def exported_sender(dc_id)
