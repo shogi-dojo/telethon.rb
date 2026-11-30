@@ -4,17 +4,19 @@ A Ruby port of [Telethon](https://codeberg.org/Lonami/Telethon), the Python MTPr
 Lonami, with a `tg` command line. It logs in as a Telegram **user account** (not a bot), so it can
 read chat history and delete messages of any age, which the Bot API can't.
 
-It is a port of the parts of Telethon a user-account CLI needs, not all of it. The original, and its
-full documentation, is at <https://codeberg.org/Lonami/Telethon> (docs: <https://docs.telethon.dev>).
+It ports most of Telethon v1 (about 82% of its code, 49 of its 58 client methods): everything but bots
+(buttons, inline queries, callback queries), the other transports and proxies, SQLite and string
+sessions, takeout, `log_out` and `edit_2fa`. The original, and its full documentation, is at
+<https://codeberg.org/Lonami/Telethon> (docs: <https://docs.telethon.dev>).
 
 - Pure Ruby, zero runtime dependencies (the standard library's `openssl`, `socket`, `zlib`, `json`).
 - Also compiles to a standalone native binary with [Spinel](https://github.com/matz/spinel), matz's
   Ruby AOT compiler. The binary links nothing but the system C library.
 - API layer 234, the schema of Telethon v1.46.
 
-Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates, events, parse modes, the
-custom objects (`Message`, `Dialog`, ...) and the dialog and chat methods are unreleased.
-Checked against Telethon itself (see "Tested against Telethon").
+Status: 0.2.0 is on [RubyGems](https://rubygems.org/gems/telethon), and `tg` binaries for macOS and
+Linux are on the [releases page](https://github.com/shogi-dojo/telethon.rb/releases). Checked against
+Telethon itself (see "Tested against Telethon").
 
 ## The `tg` command
 
@@ -148,6 +150,21 @@ with CRuby.
 ```sh
 gem install telethon
 ```
+
+Or download the `tg` binary for your system from the
+[releases page](https://github.com/shogi-dojo/telethon.rb/releases): it needs no Ruby.
+
+```sh
+# macOS on Apple silicon
+curl -LO https://github.com/shogi-dojo/telethon.rb/releases/latest/download/tg-macos-arm64.tar.gz
+# Linux x86_64 (glibc 2.41 or later: Debian 13, Ubuntu 25.04 and newer)
+curl -LO https://github.com/shogi-dojo/telethon.rb/releases/latest/download/tg-linux-amd64.tar.gz
+
+tar xzf tg-*.tar.gz && ./tg --version
+shasum -a 256 -c SHA256SUMS --ignore-missing   # with SHA256SUMS from the same release
+```
+
+The macOS binary is not signed: if macOS refuses to open it, run `xattr -d com.apple.quarantine tg`.
 
 Or build the native binary from a checkout (needs Spinel, see [DEVELOPING.md](DEVELOPING.md)):
 
