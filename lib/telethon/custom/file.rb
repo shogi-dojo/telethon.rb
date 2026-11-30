@@ -26,7 +26,7 @@ module Telethon
     # The extension for the mime type, else the name's (with its dot), else nil.
     def ext
       mime = mime_type
-      known = mime && MIME_EXTENSIONS[mime]
+      known = mime && Mime.guess_extension(mime)
       return known if known
 
       ext = File.extname(name || "")

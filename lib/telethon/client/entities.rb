@@ -9,7 +9,8 @@ module Telethon
       case object.name
       when "user", "userEmpty", "peerUser", "inputPeerUser" then object["user_id"] || object["id"]
       when "chat", "chatForbidden", "chatEmpty", "peerChat", "inputPeerChat" then -(object["chat_id"] || object["id"])
-      when "channel", "channelForbidden", "peerChannel", "inputPeerChannel"
+      # A community (layer 234) is addressed as a channel, as Telethon does.
+      when "channel", "channelForbidden", "community", "communityForbidden", "peerChannel", "inputPeerChannel"
         -(CHANNEL_BASE + (object["channel_id"] || object["id"]))
       else raise Error, "#{object.name} has no peer id"
       end
@@ -111,7 +112,7 @@ module Telethon
       return if entity["min"] && @session.entity(Client.peer_id(entity)) # a min entity's hash is not usable
 
       case entity.name
-      when "user", "channel"
+      when "user", "channel", "community"
         return if entity["access_hash"].nil?
 
         @session.remember(Client.peer_id(entity), entity["access_hash"], entity["username"], Client.display_name(entity))
@@ -123,6 +124,9 @@ module Telethon
     # The user, chat or channel for a CLI reference: "me", a marked id, or a @username. A numeric id
     # the session has not seen yet loads the dialog list once, as tg.py did.
     def get_entity(reference)
+      # As Telethon: anything but a reference becomes an input peer, and Telegram is asked for it.
+      return fetch_input(get_input_entity(reference)) if reference.is_a?(TL::Object)
+
       ref = reference.to_s.strip
       return get_me if %w[me self].include?(ref)
 
@@ -177,6 +181,11 @@ module Telethon
       peer = input_peer(id)
       return nil unless peer
 
+      fetch_input(peer)
+    end
+
+    # The user, chat or channel of an input peer, from Telegram.
+    def fetch_input(peer)
       case peer.name
       when "inputPeerSelf" then get_me
       when "inputPeerUser"

@@ -166,7 +166,7 @@ module Telethon
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       raise ArgumentError, "The message cannot be empty unless a file is provided" if message.nil? || message.empty?
 
-      fields = { "peer" => peer, "message" => message, "random_id" => random_long, "entities" => entities,
+      fields = { "peer" => peer, "message" => message, "random_id" => random_id, "entities" => entities,
                  "no_webpage" => !link_preview, "clear_draft" => clear_draft, "noforwards" => noforwards,
                  "silent" => silent ? true : false }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
@@ -257,6 +257,15 @@ module Telethon
       false
     end
 
+    public
+
+    # utils.get_peer of an input peer: the peerUser, peerChat or peerChannel it names.
+    def get_peer(input)
+      peer_of(input)
+    end
+
+    private
+
     # utils.get_peer of an input peer.
     def peer_of(input)
       case input.name
@@ -316,8 +325,10 @@ module Telethon
 
       known = result.is?("updateShort") ? {} : entity_map(result)
       # An album request carries its random ids in its media; Telethon passes it those ids as a list.
-      has_random = (request.key?("random_id") && !request["random_id"].nil?) || request.is?("messages.sendMultiMedia")
-      channel_request = request["peer"] && request["peer"].is?("inputPeerChannel")
+      # No request (kick_participant): the first new message, as Telethon answers.
+      has_random = request && ((request.key?("random_id") && !request["random_id"].nil?) ||
+                               request.is?("messages.sendMultiMedia"))
+      channel_request = request && request["peer"] && request["peer"].is?("inputPeerChannel")
       updates_of(result).each do |update|
         case update.name
         when "updateMessageID" then random_to_id[update["random_id"]] = update["id"]
@@ -327,7 +338,7 @@ module Telethon
 
           id_to_message[message.id] = message
         when "updateEditMessage"
-          next if channel_request
+          next if request.nil? || channel_request
 
           message = Message.new(update["message"], self, known, input_chat)
           if has_random
@@ -336,7 +347,7 @@ module Telethon
             return [random_to_id, id_to_message, message]
           end
         when "updateEditChannelMessage"
-          next unless request["peer"] && peer_of(request["peer"]) == update["message"]["peer_id"]
+          next unless request && request["peer"] && peer_of(request["peer"]) == update["message"]["peer_id"]
           next unless request["id"] == update["message"]["id"]
 
           return [random_to_id, id_to_message, Message.new(update["message"], self, known, input_chat)]
@@ -348,8 +359,20 @@ module Telethon
       [random_to_id, id_to_message, nil]
     end
 
+    # Random bytes from the random source (tests replace it with a fixed stream), else secure ones.
+    def random_bytes(count)
+      source = @random_source
+      source ? source.call(count) : Crypto.random_bytes(count)
+    end
+
+    # helpers.generate_random_long, which file ids and forwards take: little-endian.
     def random_long
-      Crypto.random_bytes(8).unpack1("q<")
+      random_bytes(8).unpack1("q<")
+    end
+
+    # What a TL request draws for its own random_id when it is not given one: big-endian.
+    def random_id
+      random_bytes(8).unpack1("q>")
     end
   end
 end

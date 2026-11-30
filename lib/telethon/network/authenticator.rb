@@ -10,7 +10,8 @@ module Telethon
 
       module_function
 
-      def run(transport)
+      # keys are the RSA keys the data center may ask for: Telegram's own unless given (a CDN's).
+      def run(transport, keys = Crypto::RSA::KEYS)
         plain = PlainSender.new(transport)
 
         nonce = Crypto.random_bytes(16)
@@ -26,7 +27,7 @@ module Telethon
         inner = TL.encode(TL.make("p_q_inner_data", "pq" => pq_bytes, "p" => p_bytes, "q" => q_bytes,
                                                     "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
                                                     "new_nonce" => new_nonce))
-        fingerprint, cipher = encrypt_inner(res_pq["server_public_key_fingerprints"], inner)
+        fingerprint, cipher = encrypt_inner(res_pq["server_public_key_fingerprints"], inner, keys)
 
         params = plain.call(TL.make("req_DH_params", "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
                                                      "p" => p_bytes, "q" => q_bytes,
@@ -75,10 +76,10 @@ module Telethon
         [auth_key, time_offset]
       end
 
-      def encrypt_inner(fingerprints, inner)
+      def encrypt_inner(fingerprints, inner, keys = Crypto::RSA::KEYS)
         [false, true].each do |use_old|
           fingerprints.each do |fingerprint|
-            cipher = Crypto::RSA.encrypt(fingerprint, inner, use_old: use_old)
+            cipher = Crypto::RSA.encrypt(fingerprint, inner, use_old: use_old, keys: keys)
             return [fingerprint, cipher] if cipher
           end
         end

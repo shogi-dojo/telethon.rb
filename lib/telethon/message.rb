@@ -103,9 +103,10 @@ module Telethon
       @raw["edit_date"]
     end
 
-    # The text in the client's parse mode (markdown unless changed), nil for a service message.
+    # The text in the client's parse mode (markdown unless changed), nil for a service message, or
+    # for a message no client was given (as Telethon's).
     def text
-      @text = (@client ? @client.unparse_message_text(raw_text, entities) : raw_text) if @text.nil?
+      @text = @client.unparse_message_text(raw_text, entities) if @text.nil? && @client
       @text
     end
 
@@ -366,9 +367,9 @@ module Telethon
       @client.delete_messages(target, [id], revoke: revoke)
     end
 
-    # Saves the photo or document into directory; answers the path, or nil.
-    def download_media(directory = ".")
-      @client.download_media(@raw, directory)
+    # Saves the message's media: Client#download_media for this message.
+    def download_media(file = nil, thumb: nil, progress_callback: nil)
+      @client.download_media(self, file, thumb: thumb, progress_callback: progress_callback)
     end
 
     # Marks the chat read up to this message.

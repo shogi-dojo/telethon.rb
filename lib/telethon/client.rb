@@ -10,6 +10,8 @@ module Telethon
 
     attr_reader :session, :api_id, :api_hash
     attr_accessor :flood_sleep_threshold, :on_flood_wait
+    # A Proc that answers count random bytes, for tests that need the same ids every run.
+    attr_writer :random_source
 
     # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
     # "markdown" (Telethon's default), "html", or nil for plain text.
@@ -27,6 +29,12 @@ module Telethon
       @sender = nil
       @dc_options = nil
       @exported = {}
+      @cdn_senders = {}
+      @call_lock = Mutex.new
+      @megagroup_cache = {}
+      @conversations = {}
+      @kick_sleep = ->(seconds) { sleep(seconds) }
+      @random_source = nil
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
       @on_handler_error = nil
@@ -45,9 +53,14 @@ module Telethon
       self
     end
 
-    # Replaces the connection, for tests that script Telegram's answers.
-    def use_sender(sender)
-      @sender = sender
+    # Replaces the connection, for tests that script Telegram's answers: the home data center's, or
+    # with dc_id the one call_on uses for that data center.
+    def use_sender(sender, dc_id = nil)
+      if dc_id
+        @exported[dc_id] = sender
+      else
+        @sender = sender
+      end
     end
 
     def connected?
@@ -64,35 +77,25 @@ module Telethon
       @sender = nil
       @exported.each_value { |sender| sender.transport.close }
       @exported = {}
+      @cdn_senders.each_value { |sender| sender.transport.close }
+      @cdn_senders = {}
     end
 
     # Calls a TL function on the home data center.
     def call(request)
-      connect unless @sender
-      attempts = 0
-      begin
-        result = @sender.call(request)
-        take_updates(request, result)
-        if result.is_a?(Array)
-          result.each { |item| remember(item) }
-        else
-          remember_entities(result)
-        end
-        result
-      rescue RPCError => e
-        attempts += 1
-        raise if attempts > 5
+      locked { call_unlocked(request) }
+    end
 
-        if e.migrate? && MIGRATING.include?(e.name)
-          switch_dc(e.value)
-          retry
-        end
-        if e.flood_wait? && e.value <= @flood_sleep_threshold
-          @on_flood_wait&.call(e.value)
-          sleep(e.value + 1)
-          retry
-        end
-        raise
+    # One call or read on the connection at a time: a typing action's thread (Client#action) calls
+    # while the program does. The lock is the caller's again inside (a call during a call).
+    def locked
+      return yield if @call_lock.owned?
+
+      @call_lock.lock
+      begin
+        yield
+      ensure
+        @call_lock.unlock
       end
     end
 
@@ -100,14 +103,32 @@ module Telethon
     def call_on(dc_id, request)
       return call(request) if dc_id == @session.dc_id
 
-      @exported[dc_id] ||= exported_sender(dc_id)
-      @exported[dc_id].call(request)
+      locked do
+        @exported[dc_id] ||= exported_sender(dc_id)
+        @exported[dc_id].call(request)
+      end
+    end
+
+    # Calls a TL function on a CDN data center, over a connection with its own auth key: CDNs know no
+    # accounts, and take only upload.getCdnFile.
+    def call_cdn(dc_id, request)
+      locked do
+        @cdn_senders[dc_id] ||= cdn_sender(dc_id)
+        @cdn_senders[dc_id].call(request)
+      end
+    end
+
+    # Replaces a CDN data center's connection, for tests that script Telegram's answers.
+    def use_cdn_sender(sender, dc_id)
+      @cdn_senders[dc_id] = sender
     end
 
     # Reads what the server pushes (updates) for up to timeout seconds.
     def poll_updates(timeout)
-      connect unless @sender
-      @sender.poll(timeout)
+      locked do
+        connect unless @sender
+        @sender.poll(timeout)
+      end
     end
 
     def authorized?
@@ -142,6 +163,35 @@ module Telethon
 
     private
 
+    def call_unlocked(request)
+      connect unless @sender
+      attempts = 0
+      begin
+        result = @sender.call(request)
+        take_updates(request, result)
+        if result.is_a?(Array)
+          result.each { |item| remember(item) }
+        else
+          remember_entities(result)
+        end
+        result
+      rescue RPCError => e
+        attempts += 1
+        raise if attempts > 5
+
+        if e.migrate? && MIGRATING.include?(e.name)
+          switch_dc(e.value)
+          retry
+        end
+        if e.flood_wait? && e.value <= @flood_sleep_threshold
+          @on_flood_wait&.call(e.value)
+          sleep(e.value + 1)
+          retry
+        end
+        raise
+      end
+    end
+
     def fetch_dc_options
       @dc_options = @sender ? call(TL.make("help.getConfig"))["dc_options"] : []
     rescue RPCError
@@ -160,6 +210,31 @@ module Telethon
       sender = Network::Sender.new(transport, Network::State.new(key, offset))
       sender.wrap_first { |query| init_connection(query) }
       sender
+    end
+
+    # A CDN connection: an auth key made with the CDN's RSA keys (help.getCdnConfig), then
+    # initConnection as on any other, and no authorization imported.
+    def cdn_sender(dc_id)
+      keys = []
+      call_unlocked(TL.make("help.getCdnConfig"))["public_keys"].each do |key|
+        keys << Crypto::RSA.parse_pem(key["public_key"]) if key["dc_id"] == dc_id
+      end
+      raise Error, "Telegram gave no RSA key for CDN data center #{dc_id}" if keys.empty?
+
+      @dc_options = nil
+      options = fetch_dc_options_unlocked
+      found = options.find { |o| o["id"] == dc_id && o["cdn"] && !o["ipv6"] }
+      raise Error, "no address for CDN data center #{dc_id}" unless found
+
+      transport = Network::Transport.new(found["ip_address"], found["port"]).connect
+      key, offset = Network::Authenticator.run(transport, keys)
+      sender = Network::Sender.new(transport, Network::State.new(key, offset))
+      sender.wrap_first { |query| init_connection(query) }
+      sender
+    end
+
+    def fetch_dc_options_unlocked
+      @dc_options = call_unlocked(TL.make("help.getConfig"))["dc_options"]
     end
 
     def exported_sender(dc_id)

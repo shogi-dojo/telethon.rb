@@ -142,7 +142,7 @@ A.test("sending finds the new message id by its random_id; channels delete throu
   A.assert_equal true, sender.requests[2]["drop_author"]
 end
 
-A.test("uploads in parts with an md5, downloads in chunks, named as Telethon names them") do
+A.test("uploads in 128 KB parts with an md5, downloads in chunks, named as Telethon names them") do
   data = (0...700_000).map { |i| (i % 251).chr }.join.b
   stored = nil
   client, sender, dir = client_with do |request|
@@ -158,7 +158,7 @@ A.test("uploads in parts with an md5, downloads in chunks, named as Telethon nam
   path = File.join(dir, "notes.txt")
   File.binwrite(path, data)
   file = client.upload_file(path)
-  A.assert_equal 2, file["parts"]
+  A.assert_equal 6, file["parts"] # Telethon's 128 KB parts below 100 MB
   A.assert_equal Digest::MD5.hexdigest(data), file["md5_checksum"]
   A.assert_equal data, stored
 

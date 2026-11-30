@@ -1,0 +1,227 @@
+# The file methods' own rules, against a scripted Telegram: what the oracle (files_parity_test.rb)
+# does not reach, such as writing owner-only, into the current directory or an IO, and AES-IGE parts.
+require_relative "../lib/telethon"
+require_relative "../lib/telethon/assertions"
+require "tmpdir"
+
+A = Telethon::Assertions unless defined?(A)
+TL = Telethon::TL unless defined?(TL)
+
+FT_DATE = 1_795_953_600
+
+def ft_make(name, fields = {}) = TL.make(name, fields)
+
+# Answers every upload.getFile from a block given the request; records the requests.
+class FtTelegram
+  attr_reader :requests
+
+  def initialize(&answer)
+    @answer = answer
+    @requests = []
+  end
+
+  def call(request)
+    @requests << request
+    @answer.call(request)
+  end
+
+  def transport
+    self
+  end
+
+  def close; end
+end
+
+# An IO the downloads write to: write and pos are all they use.
+class FtSink
+  attr_reader :data
+
+  def initialize
+    @data = +"".b
+  end
+
+  def write(bytes)
+    @data << bytes
+    bytes.bytesize
+  end
+
+  def pos
+    @data.bytesize
+  end
+end
+
+def ft_client(&answer)
+  session = Telethon::Session.new(File.join(Dir.mktmpdir, "s"))
+  session.user_id = 1
+  session.set_dc(2, "149.154.167.51", 443)
+  client = Telethon::Client.new(session, api_id: 1, api_hash: "h")
+  telegram = FtTelegram.new(&answer)
+  client.use_sender(telegram)
+  [client, telegram]
+end
+
+def ft_part(bytes) = ft_make("upload.file", "type" => ft_make("storage.filePartial"), "mtime" => 0, "bytes" => bytes)
+
+def ft_document(name, size)
+  ft_make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => FT_DATE,
+                      "mime_type" => "text/plain", "size" => size, "dc_id" => 2,
+                      "attributes" => [ft_make("documentAttributeFilename", "file_name" => name)])
+end
+
+A.test("a download is written owner-only, and the directories made for it too") do
+  client, = ft_client { |_r| ft_part("hello".b) }
+  dir = Dir.mktmpdir
+  path = client.download_media(ft_document("a.txt", 5), File.join(dir, "new", "deeper", "a.txt"))
+  A.assert_equal File.join(dir, "new", "deeper", "a.txt"), path
+  A.assert_equal "hello", File.binread(path)
+  A.assert_equal 0o600, File.stat(path).mode & 0o777
+  A.assert_equal 0o700, File.stat(File.join(dir, "new")).mode & 0o777
+  A.assert_equal ["a.txt"], Dir.children(File.join(dir, "new", "deeper"))
+end
+
+A.test("without a file, a download goes into the current directory") do
+  client, = ft_client { |_r| ft_part("here".b) }
+  dir = Dir.mktmpdir
+  path = Dir.chdir(dir) { client.download_media(ft_document("here.txt", 4)) }
+  A.assert_equal "here.txt", path
+  A.assert_equal "here", File.binread(File.join(dir, "here.txt"))
+end
+
+A.test("an IO gets the bytes, and progress follows its position") do
+  client, = ft_client { |r| ft_part(r["offset"].zero? ? ("a" * 4096).b : "bc".b) }
+  sink = FtSink.new
+  seen = []
+  location = ft_make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
+                                                  "thumb_size" => "")
+  answer = client.download_file(location, sink, part_size_kb: 4, file_size: 4098,
+                                                progress_callback: ->(done, total) { seen << [done, total] })
+  A.assert_equal nil, answer
+  A.assert_equal 4098, sink.data.bytesize
+  A.assert_equal [[4096, 4098], [4098, 4098]], seen
+end
+
+A.test("key and iv decrypt each part with AES-IGE, as Telethon does") do
+  key = ("k" * 32).b
+  iv = ("i" * 32).b
+  plain = ("secret-16-bytes!" * 2).b
+  client, = ft_client { |_r| ft_part(Telethon::Crypto.ige_encrypt(plain, key, iv)) }
+  location = ft_make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
+                                                  "thumb_size" => "")
+  A.assert_equal plain, client.download_file(location, key: key, iv: iv)
+end
+
+A.test("a failed download leaves no file behind") do
+  client, = ft_client { |r| raise Telethon::RPCError.new(400, "FILE_ID_INVALID", r.name) }
+  dir = Dir.mktmpdir
+  begin
+    client.download_media(ft_document("gone.txt", 4), dir)
+    raise "expected an RPCError"
+  rescue Telethon::RPCError => e
+    A.assert_equal "FILE_ID_INVALID", e.name
+  end
+  A.assert_equal [], Dir.children(dir)
+end
+
+A.test("message.download_media downloads through its client") do
+  client, telegram = ft_client { |_r| ft_part("msg".b) }
+  raw = ft_make("message", "id" => 3, "peer_id" => ft_make("peerUser", "user_id" => 1), "date" => FT_DATE,
+                           "message" => "", "media" => ft_make("messageMediaDocument", "document" => ft_document("m.txt", 3)))
+  A.assert_equal "msg", Telethon::Message.new(raw, client).download_media(:bytes)
+  A.assert_equal ["upload.getFile"], telegram.requests.map(&:name)
+end
+
+A.test("an open File uploads under its own name, read whole") do
+  client, telegram = ft_client { |_r| true }
+  path = File.join(Dir.mktmpdir, "open.txt")
+  File.binwrite(path, "opened")
+  uploaded = File.open(path, "rb") { |f| client.upload_file(f) }
+  A.assert_equal ["open.txt", 1], [uploaded["name"], uploaded["parts"]]
+  A.assert_equal "opened", telegram.requests[0]["bytes"]
+end
+
+# A file on a CDN, as https://core.telegram.org/cdn serves it: 200,000 bytes in two hashed parts.
+CDN_PART = 131_072
+CDN_KEY = ("K" * 32).b
+CDN_IV = ("I" * 16).b
+CDN_DATA = Array.new(200_000) { |i| (i * 31) % 256 }.pack("C*")
+
+def cdn_hash(offset, data = CDN_DATA)
+  part = data.byteslice(offset, CDN_PART)
+  ft_make("fileHash", "offset" => offset, "limit" => part.bytesize, "hash" => Telethon::Crypto.sha256(part))
+end
+
+def cdn_encrypted(offset, limit)
+  counter = CDN_IV.byteslice(0, 12) + [offset / 16].pack("N")
+  Telethon::Crypto::Ctr.new(CDN_KEY, counter).update(CDN_DATA.byteslice(offset, limit) || "".b)
+end
+
+def cdn_client(hashes: [cdn_hash(0)], reupload: false, tampered: false)
+  client, home = ft_client do |r|
+    case r.name
+    when "upload.getFile"
+      ft_make("upload.fileCdnRedirect", "dc_id" => 203, "file_token" => "tok".b, "encryption_key" => CDN_KEY,
+                                        "encryption_iv" => CDN_IV, "file_hashes" => hashes)
+    when "upload.getCdnFileHashes" then r["offset"] == CDN_PART ? [cdn_hash(CDN_PART)] : []
+    when "upload.reuploadCdnFile" then [cdn_hash(0)]
+    end
+  end
+  asked = [reupload]
+  cdn = FtTelegram.new do |r|
+    if asked[0]
+      asked[0] = false
+      next ft_make("upload.cdnFileReuploadNeeded", "request_token" => "rt".b)
+    end
+    bytes = cdn_encrypted(r["offset"], r["limit"])
+    bytes = "x".b + bytes.byteslice(1, bytes.bytesize - 1) if tampered && r["offset"] == CDN_PART
+    ft_make("upload.cdnFile", "bytes" => bytes)
+  end
+  client.use_cdn_sender(cdn, 203)
+  [client, home, cdn]
+end
+
+CDN_LOCATION = TL.make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
+                                                    "thumb_size" => "")
+
+A.test("a CDN download decrypts each part and checks it against the file's hashes") do
+  client, home, cdn = cdn_client
+  A.assert_equal CDN_DATA, client.download_file(CDN_LOCATION, file_size: CDN_DATA.bytesize)
+  A.assert_equal %w[upload.getFile upload.getCdnFileHashes], home.requests.map(&:name)
+  A.assert_equal [[0, CDN_PART], [CDN_PART, CDN_PART]], cdn.requests.map { |r| [r["offset"], r["limit"]] }
+  A.assert_equal ["tok".b], cdn.requests.map { |r| r["file_token"] }.uniq
+end
+
+A.test("a CDN without the file has it reuploaded, then serves it") do
+  client, home, cdn = cdn_client(hashes: [], reupload: true)
+  A.assert_equal CDN_DATA, client.download_file(CDN_LOCATION, file_size: CDN_DATA.bytesize)
+  A.assert_equal %w[upload.getFile upload.reuploadCdnFile upload.getCdnFileHashes], home.requests.map(&:name)
+  A.assert_equal "rt".b, home.requests[1]["request_token"]
+  A.assert_equal 3, cdn.requests.size
+end
+
+A.test("a CDN part that does not match its hash fails the download") do
+  client, = cdn_client(tampered: true)
+  begin
+    client.download_file(CDN_LOCATION, file_size: CDN_DATA.bytesize)
+    raise "expected a tampered file"
+  rescue Telethon::Error => e
+    A.assert_equal "the CDN file was tampered with at offset 131072", e.message
+  end
+end
+
+A.test("CDN downloads go in whole hashed parts, and bots get none") do
+  client, = cdn_client
+  begin
+    client.iter_download(CDN_LOCATION, offset: 4096, request_size: 4096, limit: 1)
+    raise "expected no hash"
+  rescue Telethon::Error => e
+    A.assert e.message.start_with?("Telegram gave no hash for the CDN file at offset 4096"), e.message
+  end
+  bot, = cdn_client
+  bot.session.bot = true
+  begin
+    bot.download_file(CDN_LOCATION)
+    raise "expected the bot refusal"
+  rescue Telethon::Error => e
+    A.assert e.message.start_with?("FileCdnRedirect but"), e.message
+  end
+end

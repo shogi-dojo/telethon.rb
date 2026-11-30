@@ -21,5 +21,30 @@ module Telethon
       File.rename(temporary, path)
       path
     end
+
+    # Writes what the block gives the file through a temporary file, renamed into place at the end and
+    # removed if the block fails. Missing directories above it are made owner-only.
+    def stream(path)
+      parents(path)
+      temporary = "#{path}.tmp"
+      begin
+        File.open(temporary, File::WRONLY | File::CREAT | File::TRUNC, 0o600) do |file|
+          file.chmod(0o600)
+          yield file
+        end
+        File.rename(temporary, path)
+      ensure
+        File.delete(temporary) if File.exist?(temporary)
+      end
+      path
+    end
+
+    def parents(path)
+      dir = File.dirname(path)
+      return if dir == path || Dir.exist?(dir)
+
+      parents(dir)
+      Dir.mkdir(dir, 0o700)
+    end
   end
 end

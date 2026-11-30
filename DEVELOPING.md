@@ -39,6 +39,9 @@ line a test prints is a parity check. Print what the native code computes.
   event, which any builder may have built). Spinel types that call as an exception message, a C string,
   and the build fails or the program gets a String. Write `def message` instead. The same for `.call`
   on a variable that may hold a Proc or something else: keep a Proc in a variable of its own.
+- **Never call `read(n)` on an object of unknown class.** Spinel dispatches it to `IO::Buffer#read` too,
+  which answers an Integer, and the C does not compile. Uploads read an IO through `readpartial`
+  (File, StringIO and sockets have it) and a path through `File.binread(path, size, offset)`.
 - **Native code goes behind `RUBY_ENGINE == "spinel"`.** Spinel drops the branch that the condition
   rules out before it analyses anything, so `require "openssl"` and the `ffi_func` module never meet
   the wrong runtime. Spinel's openssl package has AES-GCM only and links libssl, so AES-IGE/CTR and
@@ -102,7 +105,69 @@ TL messages and dialogs to its custom `Message`, `File`, `Forward`, `Dialog` and
 - **Parse modes are names** (`"markdown"`, `"html"` or `nil`), not objects with `parse` and `unparse`.
 - **`get_me` stores the account's id in the session.** An imported Telethon session has none, and
   without it messages to Saved Messages were not outgoing and events could not tell incoming from
-  outgoing.
+  outgoing. It also stores whether the account is a bot, which `is_bot` reads.
+
+`test/chats_parity_test.rb` does it for the dialog and chat methods. `tools/oracle/telethon_chats.py`
+scripts Telegram's answers to each case once, in Python; Telethon gets them through its replaced
+`_call` (which still resolves the request, as the real one does), and the port gets the same bytes in
+the same order. Both must send the same requests, to the same data centers, and answer the same.
+`test/chats_test.rb` covers what the oracle cannot run, and the port departs from Telethon here:
+
+- **A basic group's admin without `is_admin`** follows the rights given (any of them true makes an
+  admin). Telethon's `edit_admin` means to, but reads `locals()` inside a generator, which raises
+  `KeyError` on Python 3.13 and later; the oracle passes `is_admin` for that reason.
+- **A basic group's participants stop at `limit`.** Telethon's iterator yields them all.
+- **`wait_read` resolves once the read mark reaches the message.** Telethon resolves it when the
+  message is at or above the mark, which is backwards.
+- **A conversation's timed-out wait is forgotten.** Telethon leaves its cancelled future pending, and the
+  next message would set a result on it.
+- **`edit_folder(unpack:)` is refused**: `folders.deleteFolder` is not in layer 234, so Telethon's
+  fails too.
+- **`kick_participant` answers `nil`** when the answer has no new message; Telethon answers an empty
+  dict.
+- **Conversations wait by running the update loop** (`step_updates`) in the calling thread, where
+  Telethon awaits a future that its background loop fills. Use them from the thread that runs updates,
+  or with none running.
+- **`client.action` with a block** answers the block's value, and repeats the action from a thread
+  of its own. The client takes a lock around each call and each read of the connection, so that thread
+  and the program take turns; the update loop reads in half-second slices to let a call in.
+- **Ruby names**: the boolean properties end in `?` (`ParticipantPermissions#admin?`,
+  `AdminLogEvent#changed_title?`, `user_unmuted?` for Telethon's `user_unmutted`); a participants
+  filter may be given by name (`"channelParticipantsAdmins"`); `get_*` answer a `Telethon::TotalList`
+  and `iter_*` answer the total.
+- **A message no client was given has no `text`**, as in Telethon (`raw_text` still has it); the port
+  used to answer the raw text.
+
+`test/files_parity_test.rb` does it for the file methods. `tools/oracle/telethon_files.py` describes
+each case as data (the method, its arguments, the answers), so that Telethon and the port run the very
+same call; each case runs in a fresh directory, and the files written (path and sha256), the progress
+reported and the requests sent must match. Random ids come from a fixed stream on both sides
+(`os.urandom` there, `client.random_source=` here), drawn in the same order: a file id
+little-endian (`random_long`), a request's own `random_id` big-endian (`random_id`), as Telethon draws
+them. Python's mimetypes tables, with the types Telethon adds, are generated into `lib/telethon/mime.rb`.
+The port departs from Telethon here:
+
+- **Downloads are written owner-only**, through a temporary file renamed into place, so a failed
+  download leaves nothing behind (Telethon leaves the file it opened, empty or partial); the
+  directories made for a path are owner-only too.
+- **A name of `.` or `..` counts as no name** when downloading into a directory, so a file is never
+  written outside it. Telethon joins it to the directory.
+- **An empty file downloads as nothing.** Telethon divides by the chunk count and raises
+  `ZeroDivisionError`.
+- **CDN downloads work.** Telethon asks the CDN with the account's own auth key and decrypts with IGE.
+  The port makes an auth key on the CDN with the CDN's RSA keys (`help.getCdnConfig`), decrypts with
+  AES-256-CTR at the part's offset and checks every part against the file's sha256 hashes, as
+  https://core.telegram.org/cdn specifies. The key fingerprints and CTR are checked against Telethon's
+  `rsa` module and pyaes, and the flow against a scripted CDN in `test/files_test.rb`; no CDN redirect
+  has been seen live (Telegram uses them for popular files in large channels).
+- **No image resizing, metadata or web documents.** Telethon resizes large images with Pillow and
+  reads durations and dimensions with hachoir when they are installed; the oracle runs without them,
+  as the port does. `download_media` of a web document (from inline bots) raises, as Telethon does
+  without aiohttp. Bot API file ids are not taken (phase 5).
+- **IO objects are read whole before uploading**, through `readpartial` (see the Spinel rules), where
+  Telethon streams one it can seek in. A path streams from disk a part at a time.
+- **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
+  part a `Telethon::Error`.
 
 ## More that Spinel does differently
 

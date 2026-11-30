@@ -8,10 +8,14 @@ module Telethon
     # keeps them as data, which is what lets a Spinel build compile the whole schema (DEVELOPING.md).
     class Object
       attr_reader :name, :fields
+      # What get_participants puts on each user it answers, as Telethon sets user.participant: the
+      # channelParticipant* or chatParticipant* entry, or nil. Not part of the TL value.
+      attr_accessor :participant
 
       def initialize(name, fields = {})
         @name = name
         @fields = fields
+        @participant = nil
       end
 
       def [](key)
