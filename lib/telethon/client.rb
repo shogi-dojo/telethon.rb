@@ -10,6 +10,8 @@ module Telethon
 
     attr_reader :session, :api_id, :api_hash
     attr_accessor :flood_sleep_threshold, :on_flood_wait
+    # A Proc that answers count random bytes, for tests that need the same ids every run.
+    attr_writer :random_source
 
     # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
     # "markdown" (Telethon's default), "html", or nil for plain text.
@@ -31,6 +33,7 @@ module Telethon
       @megagroup_cache = {}
       @conversations = {}
       @kick_sleep = ->(seconds) { sleep(seconds) }
+      @random_source = nil
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
       @on_handler_error = nil

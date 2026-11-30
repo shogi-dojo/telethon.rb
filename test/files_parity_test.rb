@@ -14,6 +14,47 @@ FDF = TelethonFiles
 
 def fd_unhex(text) = TL.decode([text].pack("H*"))
 
+# A request as the log holds it: hex, or its sha256 and length when long (as the oracle logs it).
+def fd_logged(tag, data)
+  return "#{tag} sha256:#{Digest::SHA256.hexdigest(data)} len:#{data.bytesize}" if data.bytesize > 2048
+
+  "#{tag} #{data.unpack1('H*')}"
+end
+
+# os.urandom as the oracle fixed it: 0, 1, 2... modulo 256, from the start of each case.
+def fd_random_stream
+  n = [0]
+  lambda do |count|
+    bytes = []
+    count.times { |i| bytes << ((n[0] + i) % 256) }
+    n[0] += count
+    bytes.pack("C*")
+  end
+end
+
+# Python's bytes and BytesIO: what upload_file reads (readpartial, as IO and StringIO have it), with a name when the oracle gave one.
+class FdSource
+  attr_reader :name
+
+  def initialize(data, name)
+    @data = data
+    @name = name
+    @pos = 0
+  end
+
+  def readpartial(count)
+    raise EOFError, "end of file reached" if @pos >= @data.bytesize
+
+    part = @data.byteslice(@pos, count)
+    @pos += part.bytesize
+    part
+  end
+
+  def size
+    @data.bytesize
+  end
+end
+
 # Telegram, as the oracle scripted it: each request takes the next answer.
 class FilesSender
   def initialize(answers, log, tag)
@@ -23,7 +64,7 @@ class FilesSender
   end
 
   def call(request)
-    @log << "#{@tag} #{TL.encode(request).unpack1('H*')}"
+    @log << fd_logged(@tag, TL.encode(request))
     raise Telethon::Error, "no answer left for #{request.name}" if @answers.empty?
 
     answer = @answers.shift
@@ -45,7 +86,22 @@ class FilesSender
 end
 
 def fd_argument(value, client, dir, progress)
-  if value.is_a?(Array) && value[0] == "tl"
+  marker = value.is_a?(Array) && value[0].is_a?(String) ? value[0] : nil
+  if value.is_a?(Array) && marker.nil?
+    value.map { |v| fd_argument(v, client, dir, progress) }
+  elsif marker == "file"
+    path = File.join(dir, value[1])
+    File.binwrite(path, [value[2]].pack("H*"))
+    path
+  elsif marker == "fill"
+    path = File.join(dir, value[1])
+    File.binwrite(path, [value[3]].pack("C") * value[2])
+    path
+  elsif marker == "io"
+    FdSource.new([value[2]].pack("H*"), value[1])
+  elsif marker == "bytes"
+    [value[1]].pack("H*")
+  elsif value.is_a?(Array) && value[0] == "tl"
     fd_unhex(value[1])
   elsif value.is_a?(Array) && value[0] == "msg"
     entities = {}
@@ -78,6 +134,20 @@ def fd_call(client, method, args, kw)
     client.iter_download(args[0], offset: kw["offset"] || 0, stride: kw["stride"], limit: kw["limit"],
                                   chunk_size: kw["chunk_size"],
                                   request_size: kw["request_size"] || Telethon::Client::MAX_CHUNK_SIZE)
+  when "upload_file"
+    client.upload_file(args[0], part_size_kb: kw["part_size_kb"], file_size: kw["file_size"], file_name: kw["file_name"],
+                                progress_callback: kw["progress_callback"], key: kw["key"], iv: kw["iv"])
+  when "send_file"
+    client.send_file(args[0], args[1], caption: kw["caption"], force_document: kw["force_document"] || false,
+                                       mime_type: kw["mime_type"], file_size: kw["file_size"],
+                                       clear_draft: kw["clear_draft"] || false, progress_callback: kw["progress_callback"],
+                                       reply_to: kw["reply_to"], attributes: kw["attributes"], thumb: kw["thumb"],
+                                       parse_mode: kw.key?("parse_mode") ? kw["parse_mode"] : :default,
+                                       formatting_entities: kw["formatting_entities"],
+                                       voice_note: kw["voice_note"] || false, video_note: kw["video_note"] || false,
+                                       silent: kw["silent"], background: kw["background"],
+                                       supports_streaming: kw["supports_streaming"] || false, schedule: kw["schedule"],
+                                       ttl: kw["ttl"], nosound_video: kw["nosound_video"])
   when "download_profile_photo"
     client.download_profile_photo(args[0], args[1], download_big: kw.key?("download_big") ? kw["download_big"] : true)
   else raise "unknown method #{method}"
@@ -86,9 +156,19 @@ end
 
 def fd_bytes(data) = "bytes #{data.bytesize} #{Digest::SHA256.hexdigest(data)}"
 
+def fd_class(name)
+  last = name.split(".")[-1]
+  last[0].upcase + last[1..]
+end
+
 def fd_describe(value, bytes, dir)
   return ["None"] if value.nil?
   return value.flat_map { |v| fd_describe(v, bytes, dir) } if value.is_a?(Array)
+  if value.is_a?(Telethon::Message)
+    media = value.media
+    return ["message id=#{value.id} text=#{value.raw_text} media=#{media ? fd_class(media.name) : 'None'}"]
+  end
+  return ["tl #{TL.encode(value).unpack1('H*')}"] if value.is_a?(TL::Object)
   return [fd_bytes(value)] if bytes
 
   data = File.binread(value)
@@ -113,6 +193,7 @@ def fd_raised(error)
   case error
   when Telethon::RPCError then "raised #{error.message_text}"
   when ArgumentError then "raised ArgumentError"
+  when Telethon::Error then "raised RuntimeError"
   when IndexError then "raised IndexError"
   else raise error
   end
@@ -120,7 +201,7 @@ end
 
 # Where the port answers apart from Telethon (DEVELOPING.md): an empty file downloads as nothing
 # (Telethon divides by zero), a failed download leaves no file behind (Telethon leaves it empty), and
-# Python's TypeError and ValueError are ArgumentErrors.
+# Python's TypeError and ValueError are ArgumentErrors, and its RuntimeError a Telethon::Error.
 def fd_as_port_gives(name, lines)
   return [] if name == "iter download empty"
 
@@ -136,6 +217,7 @@ FDF::CALLS.each do |name, method, args, kw, answers, requests, want|
     session.set_dc(FDF::HOME_DC, "149.154.167.51", 443)
     client = Telethon::Client.new(session, api_id: 1, api_hash: "h")
     client.download_sleep = ->(_seconds) {}
+    client.random_source = fd_random_stream
     log = []
     queue = answers.dup
     client.use_sender(FilesSender.new(queue, log, "home"))

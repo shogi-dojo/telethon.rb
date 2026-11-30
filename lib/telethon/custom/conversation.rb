@@ -118,7 +118,7 @@ module Telethon
       check_cancelled
       sent = @client.send_file(@input_chat, files, caption: caption, reply_to: reply_to, force_document: force_document,
                                                    parse_mode: parse_mode)
-      remember_outgoing(sent)
+      remember_outgoing(sent.is_a?(Array) ? sent : [sent])
       sent
     end
 

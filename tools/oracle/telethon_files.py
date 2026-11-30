@@ -12,6 +12,7 @@ Run with `rake oracle`, which pins Telethon to the commit data/api.tl was copied
 import asyncio
 import datetime
 import hashlib
+import io
 import mimetypes
 import os
 import sys
@@ -127,6 +128,40 @@ MESSAGES = t.messages.Messages(messages=[msg(7, t.MessageMediaDocument(document=
 FULL_CHAN = t.messages.ChatFull(full_chat=t.ChannelFull(
     id=500, about="", read_inbox_max_id=0, read_outbox_max_id=0, unread_count=0, chat_photo=CHAN_PHOTO,
     notify_settings=t.PeerNotifySettings(), exported_invite=None, bot_info=[], pts=1), chats=[CHAN], users=[])
+
+ALICE_PEER = tl(t.InputPeerUser(user_id=11, access_hash=5))
+
+
+def sent_media(mid):
+    """Telegram's answer to messages.sendMedia: the new message, matched by the request's random_id."""
+    def answer(request):
+        media = t.MessageMediaDocument(document=doc(mid, "text/plain", []))
+        return t.Updates(updates=[t.UpdateMessageID(id=mid, random_id=request.random_id),
+                                  t.UpdateNewMessage(message=t.Message(id=mid, peer_id=alice, date=D, out=True,
+                                                                       message=request.message, media=media),
+                                                     pts=1, pts_count=1)], users=[ALICE], chats=[], date=D, seq=0)
+    return answer
+
+
+def uploaded_media(request):
+    """messages.uploadMedia: the photo or document Telegram made of the upload."""
+    if isinstance(request.media, (t.InputMediaUploadedPhoto, t.InputMediaPhotoExternal)):
+        return t.MessageMediaPhoto(photo=t.Photo(id=60, access_hash=61, file_reference=b"up", date=D, dc_id=2,
+                                                 sizes=[t.PhotoSize(type="x", w=1, h=1, size=4)]))
+    return t.MessageMediaDocument(document=doc(62, "text/plain", [], ref=b"up"))
+
+
+def sent_album(first):
+    """messages.sendMultiMedia: one new message per media, in order."""
+    def answer(request):
+        updates = []
+        for i, single in enumerate(request.multi_media):
+            updates.append(t.UpdateMessageID(id=first + i, random_id=single.random_id))
+            updates.append(t.UpdateNewMessage(message=t.Message(id=first + i, peer_id=alice, date=D, out=True,
+                                                                message=single.message), pts=1, pts_count=1))
+        return t.Updates(updates=updates, users=[ALICE], chats=[], date=D, seq=0)
+    return answer
+
 
 CASES = [
     # name, method, args, kwargs, answers
@@ -267,6 +302,85 @@ CASES = [
      {}, []),
     ("profile photo chat full", "download_profile_photo", [tl(FULL_CHAN.full_chat), "BYTES"], {},
      [file_part(b"full")]),
+
+    ("upload a path", "upload_file", [("file", "a.txt", b"hello")], {}, [True]),
+    ("upload in parts", "upload_file", [("fill", "p.bin", 9000, 5)], {"part_size_kb": 4, "progress_callback": "PROGRESS"},
+     [True, True, True]),
+    ("upload renamed without extension", "upload_file", [("file", "a.txt", b"hello")], {"file_name": "renamed"},
+     [True]),
+    ("upload renamed", "upload_file", [("file", "a.txt", b"hello")], {"file_name": "x.dat"}, [True]),
+    ("upload bytes", "upload_file", [("io", None, b"in memory")], {}, [True]),
+    ("upload named io", "upload_file", [("io", "named.bin", b"named bytes")], {}, [True]),
+    ("upload big", "upload_file", [("fill", "big.bin", 10 * 1024 * 1024 + 1, 7)], {}, [True] * 81),
+    ("upload empty", "upload_file", [("file", "e.txt", b"")], {}, []),
+    ("upload part too big", "upload_file", [("file", "a.txt", b"hello")], {"part_size_kb": 1024}, []),
+    ("upload uneven part", "upload_file", [("file", "a.txt", b"hello")], {"part_size_kb": 1.5}, []),
+    ("upload refused", "upload_file", [("file", "a.txt", b"hello")], {}, [False]),
+    ("upload encrypted", "upload_file", [("file", "a.txt", b"twenty bytes of data")],
+     {"key": ("bytes", b"k" * 32), "iv": ("bytes", b"i" * 32)}, [True]),
+    ("upload input file", "upload_file", [tl(t.InputFile(id=1, parts=1, name="x.txt", md5_checksum=""))], {}, []),
+    ("upload short read", "upload_file", [("io", "short.bin", b"s" * 5000)], {"file_size": 10000, "part_size_kb": 4},
+     [True]),
+
+    ("send document", "send_file", [ALICE_PEER, ("file", "notes.txt", b"n")], {"caption": "**hi** there"},
+     [True, sent_media(70)]),
+    ("send photo", "send_file", [ALICE_PEER, ("file", "pic.jpg", b"jpeg")], {"caption": "a photo"},
+     [True, sent_media(71)]),
+    ("send photo as document", "send_file", [ALICE_PEER, ("file", "pic.JPG", b"jpeg")], {"force_document": True},
+     [True, sent_media(72)]),
+    ("send document forced", "send_file", [ALICE_PEER, ("file", "notes.txt", b"n")], {"force_document": True},
+     [True, sent_media(72)]),
+    ("send video", "send_file", [ALICE_PEER, ("file", "clip.mp4", b"mp4")],
+     {"supports_streaming": True, "nosound_video": True}, [True, sent_media(73)]),
+    ("send video as document", "send_file", [ALICE_PEER, ("file", "clip.mp4", b"mp4")], {"force_document": True},
+     [True, sent_media(73)]),
+    ("send video note", "send_file", [ALICE_PEER, ("file", "round.mov", b"mov")], {"video_note": True},
+     [True, sent_media(74)]),
+    ("send voice note", "send_file", [ALICE_PEER, ("file", "v.ogg", b"ogg")], {"voice_note": True},
+     [True, sent_media(75)]),
+    ("send attributes", "send_file", [ALICE_PEER, ("file", "notes.txt", b"n")], {"attributes": [
+        tl(t.DocumentAttributeAudio(duration=3, title="T")), tl(t.DocumentAttributeFilename(file_name="other.txt"))]},
+     [True, sent_media(76)]),
+    ("send mime and thumb", "send_file", [ALICE_PEER, ("file", "data", b"raw")],
+     {"mime_type": "text/x-custom", "thumb": ("file", "t.jpg", b"thumb")}, [True, True, sent_media(77)]),
+    ("send url photo", "send_file", [ALICE_PEER, "https://e.x/a.jpg"], {"ttl": 10}, [sent_media(78)]),
+    ("send url document", "send_file", [ALICE_PEER, "http://e.x/doc.pdf"], {}, [sent_media(79)]),
+    ("send existing photo", "send_file", [ALICE_PEER, tl(t.MessageMediaPhoto(photo=PHOTO, spoiler=True))], {},
+     [sent_media(80)]),
+    ("send existing message", "send_file", [ALICE_PEER, m(msg(2, t.MessageMediaDocument(document=NAMED)), ALICE)],
+     {"caption": "again"}, [sent_media(81)]),
+    ("send existing contact", "send_file", [ALICE_PEER, tl(t.MessageMediaContact(
+        phone_number="380001", first_name="Ann", last_name="", vcard="x", user_id=0))], {}, [sent_media(82)]),
+    ("send input file", "send_file", [ALICE_PEER, tl(t.InputFile(id=1, parts=1, name="up.txt", md5_checksum="m"))],
+     {}, [sent_media(83)]),
+    ("send missing path", "send_file", [ALICE_PEER, "DIR/missing.txt"], {}, []),
+    ("send what is not a file", "send_file", [ALICE_PEER, tl(t.MessageMediaWebPage(webpage=t.WebPageEmpty(id=1)))],
+     {}, []),
+    ("send options", "send_file", [ALICE_PEER, ("file", "notes.txt", b"n")],
+     {"caption": "<b>bold</b>", "parse_mode": "html", "reply_to": 5, "silent": True, "schedule": 1795953600,
+      "clear_draft": True, "background": True, "ttl": 30}, [True, sent_media(84)]),
+    ("send formatting entities", "send_file", [ALICE_PEER, ("file", "notes.txt", b"n")],
+     {"caption": "**kept**", "formatting_entities": [tl(t.MessageEntityBold(offset=0, length=2))]},
+     [True, sent_media(85)]),
+    ("send io", "send_file", [ALICE_PEER, ("io", "mem.txt", b"from memory")], {"progress_callback": "PROGRESS"},
+     [True, sent_media(86)]),
+    ("send empty list", "send_file", [ALICE_PEER, []], {}, []),
+    ("send album", "send_file", [ALICE_PEER, [("file", "a.jpg", b"jpeg"), ("file", "b.txt", b"txt")]],
+     {"caption": ["one", "**two**"], "progress_callback": "PROGRESS"},
+     [True, uploaded_media, True, uploaded_media, sent_album(90)]),
+    ("send album twelve", "send_file", [ALICE_PEER, [("file", "f%02d.txt" % i, b"%d" % i) for i in range(12)]],
+     {"caption": "first", "progress_callback": "PROGRESS"},
+     [True, uploaded_media] * 10 + [sent_album(100)] + [True, uploaded_media] * 2 + [sent_album(110)]),
+    ("send album existing and new", "send_file",
+     [ALICE_PEER, [tl(t.MessageMediaPhoto(photo=PHOTO)), ("file", "b.txt", b"txt")]], {"force_document": True},
+     [True, uploaded_media, sent_album(120)]),
+    ("send album formatting", "send_file", [ALICE_PEER, [("file", "a.txt", b"a"), ("file", "b.txt", b"b")]],
+     {"caption": ["a!", "b!"], "formatting_entities": [[tl(t.MessageEntityBold(offset=0, length=1))],
+                                                       [tl(t.MessageEntityItalic(offset=0, length=1))]]},
+     [True, uploaded_media, True, uploaded_media, sent_album(130)]),
+    ("send album reply silent", "send_file", [ALICE_PEER, [("file", "a.txt", b"a"), ("file", "b.txt", b"b")]],
+     {"reply_to": 9, "silent": True, "schedule": 1795953600},
+     [True, uploaded_media, True, uploaded_media, sent_album(140)]),
 ]
 
 
@@ -292,6 +406,28 @@ def live(answer):
 sent = []
 queue = []
 raised = []
+realized = []
+
+
+class Stream:
+    """os.urandom as a fixed stream (0, 1, 2... modulo 256), so random ids are the same every run."""
+    n = 0
+
+
+def fake_urandom(count):
+    out = bytes((Stream.n + i) % 256 for i in range(count))
+    Stream.n += count
+    return out
+
+
+os.urandom = fake_urandom
+
+
+def logged(tag, data):
+    """A request as the log holds it: hex, or its sha256 and length when long."""
+    if len(data) > 2048:
+        return "%s sha256:%s len:%d" % (tag, sha(data), len(data))
+    return "%s %s" % (tag, data.hex())
 
 
 class Borrowed:
@@ -302,8 +438,11 @@ class Borrowed:
 async def fake_call(sender, request, ordered=False, flood_sleep_threshold=None):
     await request.resolve(client, utils)  # what Telethon's own _call does first
     tag = "dc%d" % sender.dc if isinstance(sender, Borrowed) else "home"
-    sent.append(tag + " " + bytes(request).hex())
+    sent.append(logged(tag, bytes(request)))
     item = queue.pop(0)
+    if callable(item):
+        item = item(request)
+    realized.append(item)
     if isinstance(item, tuple):
         raised.append(item[2])
         raise errors.rpc_message_to_error(t.RpcError(error_code=item[1], error_message=item[2]), request)
@@ -336,6 +475,26 @@ def sha(data):
 
 
 def argument(value, directory, progress):
+    if isinstance(value, list):
+        return [argument(v, directory, progress) for v in value]
+    if isinstance(value, tuple) and value[0] == "file":
+        path = os.path.join(directory, value[1])
+        with open(path, "wb") as f:
+            f.write(value[2])
+        return path
+    if isinstance(value, tuple) and value[0] == "fill":
+        path = os.path.join(directory, value[1])
+        with open(path, "wb") as f:
+            f.write(bytes([value[3]]) * value[2])
+        return path
+    if isinstance(value, tuple) and value[0] == "io":
+        if value[1] is None:
+            return value[2]
+        stream = io.BytesIO(value[2])
+        stream.name = value[1]
+        return stream
+    if isinstance(value, tuple) and value[0] == "bytes":
+        return value[1]
     if isinstance(value, tuple) and value[0] == "tl":
         return decoded(value[1])
     if isinstance(value, tuple) and value[0] == "msg":
@@ -356,6 +515,12 @@ def argument(value, directory, progress):
 
 def spec(value):
     """An argument as the fixture holds it."""
+    if isinstance(value, list):
+        return [spec(v) for v in value]
+    if isinstance(value, tuple) and value[0] in ("file", "io", "bytes"):
+        return [value[0]] + [v.hex() if isinstance(v, bytes) else v for v in value[1:]]
+    if isinstance(value, tuple) and value[0] == "fill":
+        return list(value)
     if isinstance(value, tuple) and value[0] == "tl":
         return ["tl", bytes(value[1]).hex()]
     if isinstance(value, tuple) and value[0] == "msg":
@@ -379,7 +544,10 @@ def describe(value, directory):
         for v in value:
             out.extend(describe(v, directory))
         return out
-    raise TypeError(type(value))
+    if isinstance(value, Message):
+        return ["message id=%d text=%s media=%s" % (value.id, value.raw_text,
+                                                    type(value.media).__name__ if value.media else "None")]
+    return ["tl " + bytes(value).hex()]
 
 
 def listing(directory):
@@ -416,6 +584,8 @@ async def run_cases():
     for name, method, args, kwargs, answers in CASES:
         del sent[:]
         del raised[:]
+        del realized[:]
+        Stream.n = 0
         queue[:] = list(answers)
         progress = []
         asyncio.sleep = no_sleep
@@ -429,7 +599,8 @@ async def run_cases():
                 asyncio.sleep = real_sleep
             got = got + progress + listing(directory)
         assert not queue, (name, queue)
-        cases.append([name, method, [spec(a) for a in args], kwargs, [wire(a) for a in answers], list(sent), got])
+        cases.append([name, method, [spec(a) for a in args], {k: spec(v) for k, v in kwargs.items()},
+                      [wire(a) for a in realized], list(sent), got])
     return cases
 
 
@@ -445,7 +616,7 @@ def rb(value):
         return "true"
     if value is False:
         return "false"
-    if isinstance(value, int):
+    if isinstance(value, (int, float)):
         return repr(value)
     if isinstance(value, str):
         out = value.replace("\\", "\\\\").replace('"', '\\"').replace("#", "\\#").replace("\n", "\\n") \

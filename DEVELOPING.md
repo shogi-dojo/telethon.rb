@@ -39,6 +39,9 @@ line a test prints is a parity check. Print what the native code computes.
   event, which any builder may have built). Spinel types that call as an exception message, a C string,
   and the build fails or the program gets a String. Write `def message` instead. The same for `.call`
   on a variable that may hold a Proc or something else: keep a Proc in a variable of its own.
+- **Never call `read(n)` on an object of unknown class.** Spinel dispatches it to `IO::Buffer#read` too,
+  which answers an Integer, and the C does not compile. Uploads read an IO through `readpartial`
+  (File, StringIO and sockets have it) and a path through `File.binread(path, size, offset)`.
 - **Native code goes behind `RUBY_ENGINE == "spinel"`.** Spinel drops the branch that the condition
   rules out before it analyses anything, so `require "openssl"` and the `ffi_func` module never meet
   the wrong runtime. Spinel's openssl package has AES-GCM only and links libssl, so AES-IGE/CTR and

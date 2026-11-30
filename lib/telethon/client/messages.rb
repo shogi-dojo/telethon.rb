@@ -166,7 +166,7 @@ module Telethon
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       raise ArgumentError, "The message cannot be empty unless a file is provided" if message.nil? || message.empty?
 
-      fields = { "peer" => peer, "message" => message, "random_id" => random_long, "entities" => entities,
+      fields = { "peer" => peer, "message" => message, "random_id" => random_id, "entities" => entities,
                  "no_webpage" => !link_preview, "clear_draft" => clear_draft, "noforwards" => noforwards,
                  "silent" => silent ? true : false }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
@@ -359,8 +359,20 @@ module Telethon
       [random_to_id, id_to_message, nil]
     end
 
+    # Random bytes from the random source (tests replace it with a fixed stream), else secure ones.
+    def random_bytes(count)
+      source = @random_source
+      source ? source.call(count) : Crypto.random_bytes(count)
+    end
+
+    # helpers.generate_random_long, which file ids and forwards take: little-endian.
     def random_long
-      Crypto.random_bytes(8).unpack1("q<")
+      random_bytes(8).unpack1("q<")
+    end
+
+    # What a TL request draws for its own random_id when it is not given one: big-endian.
+    def random_id
+      random_bytes(8).unpack1("q>")
     end
   end
 end

@@ -129,3 +129,12 @@ A.test("message.download_media downloads through its client") do
   A.assert_equal "msg", Telethon::Message.new(raw, client).download_media(:bytes)
   A.assert_equal ["upload.getFile"], telegram.requests.map(&:name)
 end
+
+A.test("an open File uploads under its own name, read whole") do
+  client, telegram = ft_client { |_r| true }
+  path = File.join(Dir.mktmpdir, "open.txt")
+  File.binwrite(path, "opened")
+  uploaded = File.open(path, "rb") { |f| client.upload_file(f) }
+  A.assert_equal ["open.txt", 1], [uploaded["name"], uploaded["parts"]]
+  A.assert_equal "opened", telegram.requests[0]["bytes"]
+end

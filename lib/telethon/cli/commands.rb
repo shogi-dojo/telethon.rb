@@ -305,7 +305,10 @@ module Telethon
           if files.empty?
             @out.puts "Sent message #{client.send_message(chat, rest[1], reply_to: options[:topic])&.id}."
           else
-            sent = client.send_file(chat, files, caption: rest[1], reply_to: options[:topic], force_document: true)
+            # One file goes as one message, several as albums, as Telethon sends a file and a list.
+            sent = client.send_file(chat, files.size == 1 ? files[0] : files, caption: rest[1],
+                                          reply_to: options[:topic], force_document: true)
+            sent = [sent] unless sent.is_a?(Array)
             @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
           end
         end
