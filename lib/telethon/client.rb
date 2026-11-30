@@ -11,10 +11,12 @@ module Telethon
     attr_reader :session, :api_id, :api_hash
     attr_accessor :flood_sleep_threshold, :on_flood_wait
 
+    # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
+    # "markdown" (Telethon's default), "html", or nil for plain text.
     # catch_up: on the first update loop, fetch what was missed since the state saved last time
     # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
-                   lang_code: "en", catch_up: false)
+                   lang_code: "en", catch_up: false, parse_mode: "markdown")
       @session = session
       @api_id = api_id
       @api_hash = api_hash
@@ -29,6 +31,7 @@ module Telethon
       @on_flood_wait = nil
       @on_handler_error = nil
       @on_updates_error = nil
+      @parse_mode = Client.parse_mode_name(parse_mode)
       setup_updates(catch_up)
     end
 

@@ -119,6 +119,7 @@ module Telethon
 
       @updates_started = true
       connect
+      get_me if @session.user_id.nil? # events tell incoming from outgoing by it
       @last_keepalive = @clock.now
       saved = @session.update_state
       if @catch_up && saved

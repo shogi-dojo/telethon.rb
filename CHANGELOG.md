@@ -20,8 +20,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Telethon::Message`: a message with its client, and `respond`, `reply`, `edit`, `delete`, `forward_to`
   and `get_reply_message`.
 - Client methods take a marked chat id as well as an entity.
+- Telethon's parse modes: `Telethon::Markdown` and `Telethon::HTML`, both ways, with entity offsets in
+  UTF-16 units. `send_message`, `edit_message` and `send_file` captions read markdown by default, as
+  Telethon does (and so `tg send` and `tg edit` do again, as `tg.py` did); `Client.new(parse_mode:)`
+  and `client.parse_mode=` take `"markdown"`, `"html"` or `nil`, and each call takes `parse_mode:` and
+  `formatting_entities:`. Mentions written as `tg://user?id=N` links become mention entities.
+- Telethon's custom objects: `Message` with all of Telethon's properties (`text` in the parse mode,
+  `file`, `photo`, `document`, `audio`, `voice`, `video`, `gif`, `sticker`, `geo`, `poll`, `forward`,
+  `reply_to_chat`, `action_entities`, `get_entities_text`, ...) and actions (`download_media`,
+  `mark_read`, `pin`, `unpin`); `FileInfo` (Telethon's `File`), `Forward`, `Dialog` and `Draft`.
+- `get_input_entity`, `pin_message`, `unpin_message` and `send_read_acknowledge`.
+- `rake oracle` also writes `test/fixtures/telethon_objects.rb` (the parse modes, custom objects and
+  client calls, by Telethon), which `test/objects_parity_test.rb` replays.
 - `rake oracle` also writes `test/fixtures/telethon_updates.rb`, the trace of Telethon's own message
   box and event builders on fixed inputs, which `test/updates_parity_test.rb` replays.
+
+### Changed
+
+- `iter_messages` yields `Message`s (the sender is `message.sender`), and `get_messages` answers them.
+  `send_message`, `edit_message`, `forward_messages`, `send_file` and `pin_message` answer the sent
+  `Message`s, not their ids. `Message#[]` still reads the TL fields.
+- `get_me` stores the account's id in the session when it lacks one (an imported Telethon session).
 
 ### Fixed (compared with Telethon)
 

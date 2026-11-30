@@ -207,18 +207,19 @@ module Telethon
           messages = []
           last_id = nil
           fetched = 0
-          client.iter_messages(chat, limit: options[:limit], reply_to: options[:topic], offset_id: options[:before]) do |m, sender|
-            last_id = m["id"]
+          client.iter_messages(chat, limit: options[:limit], reply_to: options[:topic], offset_id: options[:before]) do |m|
+            sender = m.sender
+            last_id = m.id
             fetched += 1
             @err.puts "Read #{fetched} messages, oldest id so far: #{last_id}" if (fetched % 1000).zero?
-            next if m.is?("messageService") # joins, pins, topic edits
+            next if m.service? # joins, pins, topic edits
 
-            topic = CLI.message_topic(chat, m, options[:topic])
+            topic = CLI.message_topic(chat, m.raw, options[:topic])
             messages << {
-              "id" => m["id"], "date" => CLI.iso_date(m["date"]), "from_id" => Client.sender_id(m),
+              "id" => m.id, "date" => CLI.iso_date(m.date), "from_id" => m.sender_id,
               "from_username" => sender && sender["username"], "from_name" => name_of(sender),
-              "text" => m["message"] || "", "media" => !m["media"].nil?, "file_name" => Client.file_name(m),
-              "topic_id" => topic, "link" => CLI.link_for(chat, topic, m["id"])
+              "text" => m.raw_text || "", "media" => !m.media.nil?, "file_name" => m.file_name,
+              "topic_id" => topic, "link" => CLI.link_for(chat, topic, m.id)
             }
           end
           export = { "chat_id" => Client.peer_id(chat), "chat_title" => chat["title"], "topic_id" => options[:topic],
@@ -248,12 +249,12 @@ module Telethon
           target = private_target(options[:out])
           found = client.get_messages(chat, ids)
           ids.each_with_index do |id, i|
-            pair = found[i]
-            unless pair && pair[0]["media"]
-              @err.puts "#{id}\t#{pair ? 'no media' : 'no such message'}"
+            message = found[i]
+            unless message && message.media
+              @err.puts "#{id}\t#{message ? 'no media' : 'no such message'}"
               next
             end
-            path = client.download_media(pair[0], target)
+            path = client.download_media(message.raw, target)
             unless path
               @err.puts "#{id}\tno media"
               next
@@ -278,17 +279,17 @@ module Telethon
           chat = client.get_entity(rest[0])
           found = client.get_messages(chat, ids).compact
           fail!("None of those messages exist.") if found.empty?
-          found.each do |message, sender|
-            text = message["message"].to_s
+          found.each do |message|
+            text = message.raw_text.to_s
             preview = (text.empty? ? "<media>" : text).tr("\n", " ")[0, 80]
-            @out.puts "#{message['id']}\t#{name_of(sender)}\t#{preview}"
+            @out.puts "#{message.id}\t#{name_of(message.sender)}\t#{preview}"
           end
           unless options[:yes]
             fail!("Refusing to delete without a terminal to confirm in; pass --yes to skip the prompt.") unless tty?
             answer = ask("Delete these #{found.size} messages for everyone? Type yes: ")
             fail!("Nothing deleted.") unless answer == "yes"
           end
-          client.delete_messages(chat, found.map { |m, _| m["id"] }, revoke: true)
+          client.delete_messages(chat, found.map(&:id), revoke: true)
           @out.puts "Deleted #{found.size} messages."
         end
       end
@@ -302,10 +303,10 @@ module Telethon
         with_client do |client|
           chat = client.get_entity(rest[0])
           if files.empty?
-            @out.puts "Sent message #{client.send_message(chat, rest[1], reply_to: options[:topic])}."
+            @out.puts "Sent message #{client.send_message(chat, rest[1], reply_to: options[:topic])&.id}."
           else
-            ids = client.send_file(chat, files, caption: rest[1], reply_to: options[:topic], force_document: true)
-            @out.puts "Sent message #{ids.join(', ')}."
+            sent = client.send_file(chat, files, caption: rest[1], reply_to: options[:topic], force_document: true)
+            @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
           end
         end
       end
@@ -314,7 +315,8 @@ module Telethon
         rest, = parse(args, "edit CHAT ID TEXT", %w[CHAT ID TEXT])
         id = Args.positive_int(rest[1], "message id")
         with_client do |client|
-          @out.puts "Edited message #{client.edit_message(client.get_entity(rest[0]), id, rest[2])}."
+          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2])
+          @out.puts "Edited message #{edited ? edited.id : id}."
         end
       end
 
@@ -327,7 +329,7 @@ module Telethon
           source = client.get_entity(options[:from])
           target = client.get_entity(rest[0])
           sent = client.forward_messages(target, ids, source, drop_author: true)
-          @out.puts "Forwarded as message #{sent.join(', ')}."
+          @out.puts "Forwarded as message #{sent.map { |m| m&.id }.join(', ')}."
           if options[:delete_source]
             client.delete_messages(source, ids)
             @out.puts "Deleted #{ids.size} source messages."

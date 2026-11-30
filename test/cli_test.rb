@@ -177,7 +177,9 @@ A.test("send refuses a missing file; forward sends from Saved without the header
   A.assert_equal "no such file: /nonexistent/file.pdf\n", err
   me = make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me")
   forward = lambda do |request|
-    make("updates", "updates" => [make("updateMessageID", "id" => 900, "random_id" => request["random_id"][0])],
+    sent = make("message", "id" => 900, "peer_id" => make("peerChannel", "channel_id" => 123), "date" => 0, "message" => "")
+    make("updates", "updates" => [make("updateMessageID", "id" => 900, "random_id" => request["random_id"][0]),
+                                  make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
                     "users" => [], "chats" => [], "date" => 0, "seq" => 0)
   end
   answers = { "users.getUsers" => [me], "messages.forwardMessages" => forward,

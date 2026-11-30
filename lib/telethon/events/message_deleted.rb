@@ -111,7 +111,7 @@ module Telethon
 
         # The messages whose contents were read, fetched once.
         def get_messages
-          @messages ||= chat_id ? @client.get_messages(chat_id, @message_ids).compact.map { |pair| Message.new(pair[0], @client, @entities) } : []
+          @messages ||= chat_id ? @client.get_messages(chat_id, @message_ids).compact : []
         end
       end
     end

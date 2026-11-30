@@ -59,20 +59,22 @@ module Telethon
     end
 
     # Sends files as one message (an album past one file; ten per album, as Telegram allows), the caption
-    # on the first. Images go as photos unless force_document. Answers the new message ids.
-    def send_file(entity, paths, caption: "", reply_to: nil, force_document: false)
+    # on the first, in parse_mode as send_message reads text. Images go as photos unless force_document.
+    # Answers the sent Messages.
+    def send_file(entity, paths, caption: "", reply_to: nil, force_document: false, parse_mode: :default)
       peer = input_peer_for(entity)
       list = paths.is_a?(Array) ? paths : [paths]
       reply = reply_to && TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to)
+      text, entities = parse_message_text(caption.to_s, parse_mode)
       if list.size == 1
-        random_id = random_long
-        fields = { "peer" => peer, "media" => uploaded_media(list[0], force_document), "message" => caption.to_s,
-                   "random_id" => random_id }
+        fields = { "peer" => peer, "media" => uploaded_media(list[0], force_document), "message" => text,
+                   "random_id" => random_long, "entities" => entities }
         fields["reply_to"] = reply if reply
-        return sent_ids(call(TL.make("messages.sendMedia", fields)), [random_id])
+        request = TL.make("messages.sendMedia", fields)
+        return [response_message(request, call(request), peer)]
       end
 
-      ids = []
+      sent = []
       start = 0
       while start < list.size
         singles = []
@@ -80,14 +82,20 @@ module Telethon
           uploaded = call(TL.make("messages.uploadMedia", "peer" => peer, "media" => uploaded_media(path, force_document)))
           first = start.zero? && singles.empty?
           singles << TL.make("inputSingleMedia", "media" => stored_media(uploaded), "random_id" => random_long,
-                                                "message" => first ? caption.to_s : "")
+                                                "message" => first ? text : "", "entities" => first ? entities : [])
         end
         start += ALBUM_MAX
         fields = { "peer" => peer, "multi_media" => singles }
         fields["reply_to"] = reply if reply
-        ids.concat(sent_ids(call(TL.make("messages.sendMultiMedia", fields)), singles.map { |s| s["random_id"] }))
+        request = TL.make("messages.sendMultiMedia", fields)
+        result = call(request)
+        found = response_parts(request, result, peer)
+        singles.each do |single|
+          id = found[0][single["random_id"]]
+          sent << (id && found[1][id])
+        end
       end
-      ids
+      sent
     end
 
     # Saves a message's photo or document into directory (owner-only) and answers the path, or nil for

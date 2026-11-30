@@ -83,7 +83,7 @@ module Telethon
         return false if @from_ids && !@from_ids.key?(message.sender_id)
 
         if @pattern_regexp || @pattern_proc
-          match = pattern_match(message.text)
+          match = pattern_match(message.raw_text || "")
           return false unless match
 
           event.pattern_match = match

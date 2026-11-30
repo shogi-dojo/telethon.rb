@@ -74,7 +74,7 @@ A.test("history pages by offset_id, yields senders, and stops at the limit") do
                                      "topics" => [], "chats" => [CHANNEL], "users" => [ALICE])
   end
   seen = []
-  client.iter_messages(CHANNEL, limit: 230) { |m, s| seen << [m["id"], s && s["first_name"]] }
+  client.iter_messages(CHANNEL, limit: 230) { |m| seen << [m.id, m.sender && m.sender["first_name"]] }
   A.assert_equal 230, seen.size
   A.assert_equal [250, "Alice"], seen[0]
   A.assert_equal 21, seen[-1][0]
@@ -91,7 +91,7 @@ A.test("a topic's history is messages.getReplies, and all of it stops at the old
                                      "topics" => [], "chats" => [], "users" => [])
   end
   seen = []
-  client.iter_messages(CHANNEL, reply_to: 77) { |m, _s| seen << m["id"] }
+  client.iter_messages(CHANNEL, reply_to: 77) { |m| seen << m.id }
   A.assert_equal [5, 4, 3], seen
   A.assert_equal ["messages.getReplies"], sender.requests.map(&:name)
   A.assert_equal 77, sender.requests[0]["msg_id"]
@@ -111,25 +111,33 @@ A.test("a numeric id the session has not seen loads the dialogs once") do
   A.assert_equal 99, sender.requests[1]["id"][0]["access_hash"]
 end
 
+def channel_msg(id)
+  make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => 1_874_396_477), "date" => 0, "message" => "")
+end
+
 A.test("sending finds the new message id by its random_id; channels delete through channels.*") do
   client, sender, = client_with do |request|
     case request.name
     when "messages.sendMessage"
-      make("updates", "updates" => [make("updateMessageID", "id" => 501, "random_id" => request["random_id"])],
+      make("updates", "updates" => [make("updateMessageID", "id" => 501, "random_id" => request["random_id"]),
+                                    make("updateNewChannelMessage", "message" => channel_msg(501), "pts" => 1, "pts_count" => 1)],
                       "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     when "channels.deleteMessages" then make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
     when "messages.forwardMessages"
       ups = []
-      request["random_id"].each { |r| ups << make("updateMessageID", "id" => 600 + ups.size, "random_id" => r) }
+      request["random_id"].each_with_index do |r, i|
+        ups << make("updateMessageID", "id" => 600 + i, "random_id" => r)
+        ups << make("updateNewChannelMessage", "message" => channel_msg(600 + i), "pts" => 2 + i, "pts_count" => 1)
+      end
       make("updates", "updates" => ups.reverse, "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     end
   end
   client.remember(CHANNEL)
-  A.assert_equal 501, client.send_message(CHANNEL, "hi", reply_to: 77)
+  A.assert_equal 501, client.send_message(CHANNEL, "hi", reply_to: 77).id
   A.assert_equal 77, sender.requests[0]["reply_to"]["reply_to_msg_id"]
   client.delete_messages(CHANNEL, [1, 2])
   A.assert_equal "channels.deleteMessages", sender.requests[1].name
-  A.assert_equal [600, 601], client.forward_messages(CHANNEL, [7, 8], make("user", "id" => 1, "self" => true), drop_author: true)
+  A.assert_equal [600, 601], client.forward_messages(CHANNEL, [7, 8], make("user", "id" => 1, "self" => true), drop_author: true).map(&:id)
   A.assert_equal "inputPeerSelf", sender.requests[2]["from_peer"].name
   A.assert_equal true, sender.requests[2]["drop_author"]
 end
@@ -188,4 +196,24 @@ A.test("a link preview downloads its page's photo, as Telethon does") do
   path = client.download_media(message(5, media: make("messageMediaWebPage", "webpage" => page)), dir)
   A.assert_equal File.join(dir, "photo_2026-11-29_12-00-00.jpg"), path
   A.assert_equal "jpeg", File.read(path)
+end
+
+A.test("get_me remembers the account's id, which makes messages to Saved Messages outgoing") do
+  me = make("user", "id" => 419, "self" => true, "access_hash" => 8, "first_name" => "Me")
+  saved = make("message", "id" => 4, "peer_id" => make("peerUser", "user_id" => 419), "date" => 0, "message" => "note")
+  client, sender, = client_with do |request|
+    case request.name
+    when "users.getUsers" then [me]
+    when "messages.getMessages" then make("messages.messages", "messages" => [saved], "chats" => [], "users" => [me])
+    end
+  end
+  client.session.user_id = nil
+  A.assert_equal false, Telethon::Message.new(saved, client, {}).out?
+  client.get_me
+  A.assert_equal 419, client.session.user_id
+  A.assert_equal 419, Telethon::Session.new(client.session.directory).user_id
+  found = client.get_messages("me", [4])[0]
+  A.assert_equal true, found.out?
+  A.assert_equal "inputPeerSelf", found.input_chat.name
+  A.assert_equal %w[users.getUsers users.getUsers messages.getMessages], sender.requests.map(&:name)
 end
