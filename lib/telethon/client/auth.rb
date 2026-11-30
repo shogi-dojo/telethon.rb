@@ -57,8 +57,15 @@ module Telethon
       QRLogin.new(self, except_ids).recreate
     end
 
+    # The logged-in user. Remembers its id in the session when it did not have it (an imported
+    # Telethon session does not), as Telethon keeps its own: Message#out? and events need it.
     def get_me
-      call(TL.make("users.getUsers", "id" => [TL.make("inputUserSelf")]))[0]
+      user = call(TL.make("users.getUsers", "id" => [TL.make("inputUserSelf")]))[0]
+      if user && user.is?("user") && @session.user_id != user["id"]
+        @session.user_id = user["id"]
+        @session.save
+      end
+      user
     end
 
     # An auth.authorization, as signIn, checkPassword and a QR login answer: remembers the user.

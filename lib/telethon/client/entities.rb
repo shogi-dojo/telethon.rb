@@ -41,19 +41,51 @@ module Telethon
       end
     end
 
-    # The input peer for a user, chat or channel, or for a marked id (from the cache, else fetched).
+    # The input peer for a user, chat or channel, an input peer, a marked id (from the cache, else
+    # fetched), or a reference get_entity takes ("me", "@username").
     def input_peer_for(entity)
+      entity = get_entity(entity) if entity.is_a?(String)
       if entity.is_a?(Integer)
         cached = input_peer(entity)
         return cached if cached
 
         entity = get_entity(entity)
       end
+      return entity if entity.name.start_with?("inputPeer")
+
       id = Client.peer_id(entity)
       return TL.make("inputPeerSelf") if entity.name == "user" && entity["self"]
 
       remember(entity)
       input_peer(id)
+    end
+
+    # Telethon's get_input_entity: the input peer for an input peer, a user, chat or channel, "me", a
+    # @username or link, or a marked id. An id the cache does not know is asked for with access hash 0,
+    # as Telethon does (a user through users.getUsers, a channel through channels.getChannels).
+    def get_input_entity(peer)
+      return peer if peer.is_a?(TL::Object) && peer.name.start_with?("inputPeer")
+      return input_peer_for(peer) if peer.is_a?(TL::Object)
+      return TL.make("inputPeerSelf") if %w[me self].include?(peer.to_s)
+      return input_peer_for(get_entity(peer)) unless peer.is_a?(Integer)
+
+      cached = input_peer(peer)
+      return cached if cached
+
+      if peer.positive?
+        users = call(TL.make("users.getUsers", "id" => [TL.make("inputUser", "user_id" => peer, "access_hash" => 0)]))
+        found = users[0]
+        return input_peer_for(found) if found && !found.is?("userEmpty")
+      elsif peer <= -CHANNEL_BASE
+        begin
+          chats = call(TL.make("channels.getChannels",
+                               "id" => [TL.make("inputChannel", "channel_id" => -peer - CHANNEL_BASE, "access_hash" => 0)]))
+          return input_peer_for(chats["chats"][0])
+        rescue RPCError => e
+          raise unless e.name == "CHANNEL_INVALID"
+        end
+      end
+      raise Error, "Could not find the input entity for #{peer}"
     end
 
     def input_channel(peer)

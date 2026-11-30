@@ -82,6 +82,28 @@ purpose, in ways these scenarios do not reach:
   empty `Updates` container itself, which the parity test strikes from Telethon's lines.
   `test/updates_test.rb` covers the fix.
 
+`test/objects_parity_test.rb` does it for the parse modes and the custom objects.
+`tools/oracle/telethon_objects.py` gives Telethon's markdown and HTML parsers a corpus both ways,
+TL messages and dialogs to its custom `Message`, `File`, `Forward`, `Dialog` and `Draft`, and runs
+`send_message`, `edit_message`, `forward_messages`, the pins and `send_read_acknowledge` with its
+`_call` replaced, recording each request and the random ids it drew. The port departs from it here:
+
+- **A `<pre>` unparses without a stray `{}`.** Telethon's HTML closes it with
+  `"{}\n    </code>\n</pre>"`, a format string it never formats.
+- **A mention's user is an `inputUser`.** For `[name](tg://user?id=N)` Telethon puts the
+  `inputPeerUser` it looked up where the schema asks for an `InputUser`.
+- **This account is `inputPeerSelf`.** Telethon takes a message's input sender and chat from its
+  entity cache first, which holds the account as an `inputPeerUser` with its hash.
+- **HTML character references:** the numeric ones and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and
+  `&nbsp;`, not the whole HTML5 table Python's `html.unescape` knows. A reference to a character
+  outside the BMP counts as two UTF-16 units, as Telegram counts it; Telethon counts one.
+- **`File` is `Telethon::FileInfo`**, so that it does not hide Ruby's `File` inside the gem, and
+  `Draft#send` is `send_draft`, as `send` is Ruby's. `File#id` (the old Bot API file id) is not ported.
+- **Parse modes are names** (`"markdown"`, `"html"` or `nil`), not objects with `parse` and `unparse`.
+- **`get_me` stores the account's id in the session.** An imported Telethon session has none, and
+  without it messages to Saved Messages were not outgoing and events could not tell incoming from
+  outgoing.
+
 ## More that Spinel does differently
 
 - **`optparse` does not compile into this program** (a C type error inside Spinel's optparse.rb), so

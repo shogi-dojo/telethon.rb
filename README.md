@@ -12,7 +12,8 @@ full documentation, is at <https://codeberg.org/Lonami/Telethon> (docs: <https:/
   Ruby AOT compiler. The binary links nothing but the system C library.
 - API layer 234, the schema of Telethon v1.46.
 
-Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates and events are unreleased.
+Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates, events, parse modes and
+the custom objects (`Message`, `Dialog`, ...) are unreleased.
 Checked against Telethon itself (see "Tested against Telethon").
 
 ## The `tg` command
@@ -50,13 +51,21 @@ session = Telethon::Session.new(File.expand_path("~/.config/tg"))
 client = Telethon::Client.new(session, api_id: 12345, api_hash: "...")
 client.connect
 chat = client.get_entity("@telegram")
-client.iter_messages(chat, limit: 10) { |message, sender| puts message["message"] }
+client.iter_messages(chat, limit: 10) { |message| puts "#{message.sender_id}: #{message.text}" }
+client.send_message("me", "**bold** and __italic__, [a link](https://example.com)")
 client.disconnect
 ```
 
-TL objects are `Telethon::TL::Object`s: a schema name and its fields by their schema names
-(`message["reply_to"]["reply_to_top_id"]`). Any function of the layer can be called with
-`client.call(Telethon::TL.make("messages.getHistory", ...))`.
+Messages are Telethon's custom `Message`: `text` (in the parse mode), `raw_text`, `sender`, `chat`,
+`file` (name, size, mime type, dimensions), `photo`, `document`, `voice`, `forward`, `reply_to_msg_id`
+and the rest, and `reply`, `respond`, `edit`, `delete`, `forward_to`, `download_media`, `mark_read`,
+`pin` and `unpin`. Text is markdown by default, as in Telethon: `client.parse_mode = "html"` (or
+`nil`) changes that, and so does `parse_mode:` on a call. `Telethon::Markdown` and `Telethon::HTML`
+parse and unparse text and TL entities themselves.
+
+The rest are `Telethon::TL::Object`s: a schema name and its fields by their schema names
+(`message["reply_to"]["reply_to_top_id"]` works on a `Message` too). Any function of the layer can be
+called with `client.call(Telethon::TL.make("messages.getHistory", ...))`.
 
 ### Events
 
@@ -88,7 +97,8 @@ inputs, and `test/telethon_parity_test.rb` checks the port against what they pro
 every request the client sends, a decoded message, the auth-key exchange, RSA, MTProto 2.0 encryption,
 the SRP 2FA check and the login QR code. `test/updates_parity_test.rb` replays fixed scenarios
 through Telethon's own message box (gaps, differences, channels) and event builders and must print
-the same trace. Where the port fixes Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
+the same trace, and `test/objects_parity_test.rb` checks the parse modes, `Message`, `Dialog` and
+`send_message` against Telethon's. Where the port departs from Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
 with CRuby.
 
 ## Install

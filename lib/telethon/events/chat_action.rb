@@ -192,7 +192,7 @@ module Telethon
         def get_pinned_messages
           return [] unless @pin_ids
 
-          @pinned_messages ||= @client.get_messages(chat_id, @pin_ids).compact.map { |pair| Message.new(pair[0], @client, @entities) }
+          @pinned_messages ||= @client.get_messages(chat_id, @pin_ids).compact
         end
 
         def get_pinned_message
