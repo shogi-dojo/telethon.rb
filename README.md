@@ -88,6 +88,25 @@ time and answer the total. Also `get_drafts`, `edit_folder`, `delete_dialog`, `g
 `Telethon::ParticipantPermissions`), `get_stats` and `is_bot`. A conversation waits by running the
 update loop, so use it from the thread that runs updates (or with none running).
 
+### Files
+
+```ruby
+client.send_file("me", "report.pdf", caption: "**Q3**")
+client.send_file("me", ["a.jpg", "b.jpg"], caption: ["first", "second"]) # an album
+client.send_file(chat, "voice.ogg", voice_note: true, progress_callback: ->(done, total) { puts done })
+
+Dir.mkdir("downloads") unless Dir.exist?("downloads")
+client.iter_messages(chat, limit: 20) do |message|
+  path = message.download_media("downloads") # the file's own name, or kind_date.ext
+  thumb = message.download_media(:bytes, thumb: 0) if message.photo
+end
+client.download_profile_photo("@telegram", :bytes)
+client.iter_download(document, request_size: 128 * 1024) { |chunk| io.write(chunk) }
+```
+
+A file target is an existing directory, a path, an IO or `:bytes` (nil is the current directory). Downloads are written owner-only. Files on
+Telegram's CDNs download as Telegram specifies: decrypted, and checked against the file's hashes.
+
 ### Events
 
 Handlers get updates as Telethon's events. They run one at a time, in the thread that runs the loop:
@@ -120,7 +139,8 @@ the SRP 2FA check and the login QR code. `test/updates_parity_test.rb` replays f
 through Telethon's own message box (gaps, differences, channels) and event builders and must print
 the same trace, `test/objects_parity_test.rb` checks the parse modes, `Message`, `Dialog` and
 `send_message` against Telethon's, and `test/chats_parity_test.rb` gives the dialog and chat methods the
-answers Telethon got and must send the requests it sent. Where the port departs from Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
+answers Telethon got and must send the requests it sent, and `test/files_parity_test.rb` does the same
+for downloads and uploads (with the files they write and the progress they report). Where the port departs from Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
 with CRuby.
 
 ## Install

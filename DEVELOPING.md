@@ -138,6 +138,37 @@ the same order. Both must send the same requests, to the same data centers, and 
 - **A message no client was given has no `text`**, as in Telethon (`raw_text` still has it); the port
   used to answer the raw text.
 
+`test/files_parity_test.rb` does it for the file methods. `tools/oracle/telethon_files.py` describes
+each case as data (the method, its arguments, the answers), so that Telethon and the port run the very
+same call; each case runs in a fresh directory, and the files written (path and sha256), the progress
+reported and the requests sent must match. Random ids come from a fixed stream on both sides
+(`os.urandom` there, `client.random_source=` here), drawn in the same order: a file id
+little-endian (`random_long`), a request's own `random_id` big-endian (`random_id`), as Telethon draws
+them. Python's mimetypes tables, with the types Telethon adds, are generated into `lib/telethon/mime.rb`.
+The port departs from Telethon here:
+
+- **Downloads are written owner-only**, through a temporary file renamed into place, so a failed
+  download leaves nothing behind (Telethon leaves the file it opened, empty or partial); the
+  directories made for a path are owner-only too.
+- **A name of `.` or `..` counts as no name** when downloading into a directory, so a file is never
+  written outside it. Telethon joins it to the directory.
+- **An empty file downloads as nothing.** Telethon divides by the chunk count and raises
+  `ZeroDivisionError`.
+- **CDN downloads work.** Telethon asks the CDN with the account's own auth key and decrypts with IGE.
+  The port makes an auth key on the CDN with the CDN's RSA keys (`help.getCdnConfig`), decrypts with
+  AES-256-CTR at the part's offset and checks every part against the file's sha256 hashes, as
+  https://core.telegram.org/cdn specifies. The key fingerprints and CTR are checked against Telethon's
+  `rsa` module and pyaes, and the flow against a scripted CDN in `test/files_test.rb`; no CDN redirect
+  has been seen live (Telegram uses them for popular files in large channels).
+- **No image resizing, metadata or web documents.** Telethon resizes large images with Pillow and
+  reads durations and dimensions with hachoir when they are installed; the oracle runs without them,
+  as the port does. `download_media` of a web document (from inline bots) raises, as Telethon does
+  without aiohttp. Bot API file ids are not taken (phase 5).
+- **IO objects are read whole before uploading**, through `readpartial` (see the Spinel rules), where
+  Telethon streams one it can seek in. A path streams from disk a part at a time.
+- **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
+  part a `Telethon::Error`.
+
 ## More that Spinel does differently
 
 - **`optparse` does not compile into this program** (a C type error inside Spinel's optparse.rb), so

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A stripped thumbnail downloads as a JPEG (Telethon's header and footer around it), not as the raw
+  stripped bytes.
+
 ### Added
 
 - Updates and events. `Telethon::Updates::MessageBox` is Telethon's: pts, qts and seq per account and
@@ -40,7 +45,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `edit_admin`, `edit_permissions`, `kick_participant`, `get_permissions`
   (`Telethon::ParticipantPermissions`), `get_stats` (on the data center that keeps them) and `is_bot`.
 - `get_*` answer a `Telethon::TotalList`: the results, and `total`, how many there are in all.
+- Files, as Telethon has them. `download_media` saves into a directory, a path, an IO or `:bytes`,
+  takes `thumb:` (an index, a size type or a size) and `progress_callback:`, saves contacts as vCards,
+  link previews' documents and photos and a chat photo change's photo, refreshes an expired file
+  reference from its message, follows `FILE_MIGRATE` and retries a timeout once. New:
+  `download_file`, `iter_download` (offset, stride, limit, chunk and request sizes),
+  `download_profile_photo` and `Client.stripped_photo_to_jpg`. `upload_file` takes `part_size_kb`,
+  `file_name`, `progress_callback`, `key` and `iv`, and IO objects. `send_file` sends http(s) URLs, IO,
+  uploaded files and media sent before; adds video, round-video and voice attributes, `attributes`,
+  `mime_type`, `thumb`, `ttl`, `silent`, `background`, `schedule`, `clear_draft`, `formatting_entities`,
+  `send_as` and `message_effect_id`; and sends a list as albums of ten, a caption per file.
+- CDN downloads, as https://core.telegram.org/cdn specifies them: an auth key of its own on the CDN
+  (with the CDN's RSA keys), AES-256-CTR, every part checked against the file's hashes, and reuploads.
+- `client.random_source=`, for tests that need the same random ids every run.
 - Layer 234's communities are addressed as channels, as Telethon does.
+- `rake oracle` also writes `test/fixtures/telethon_files.rb` (each file method's requests, answers,
+  written files and progress, by Telethon), which `test/files_parity_test.rb` replays, and
+  `lib/telethon/mime.rb` (Python's mimetypes tables with Telethon's own types).
 - `rake oracle` also writes `test/fixtures/telethon_chats.rb` (each dialog and chat method's requests
   and answers, by Telethon, for scripted Telegram answers), which `test/chats_parity_test.rb` replays.
 - `rake oracle` also writes `test/fixtures/telethon_objects.rb` (the parse modes, custom objects and
@@ -49,6 +70,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   box and event builders on fixed inputs, which `test/updates_parity_test.rb` replays.
 
 ### Changed
+
+- `send_file(entity, file)` takes one file as Telethon does, and a list as albums (one file in a list
+  is an album of one); it answers a `Message`, or the `Message`s for a list. Uploads go in Telethon's
+  part sizes (128 KB below 100 MB, not 512 KB).
+- `download_media(message, file = nil, thumb:, progress_callback:)` and `Message#download_media` take
+  Telethon's arguments; a path that is a file is overwritten, as in Telethon. Downloads name files
+  as Telethon does: only audio and voice notes have a kind of their own (videos and stickers are
+  `document_...`), and an audio file is named "performer - title" only when it has both.
+- Mime types and extensions come from Python's mimetypes tables with Telethon's additions, which
+  `Message#file.ext` uses too (`.tgs`, `audio/m4a`, `video/avi`... were missing).
 
 - `iter_messages` yields `Message`s (the sender is `message.sender`), and `get_messages` answers them.
   `send_message`, `edit_message`, `forward_messages`, `send_file` and `pin_message` answer the sent
