@@ -367,9 +367,9 @@ module Telethon
       @client.delete_messages(target, [id], revoke: revoke)
     end
 
-    # Saves the photo or document into directory; answers the path, or nil.
-    def download_media(directory = ".")
-      @client.download_media(@raw, directory)
+    # Saves the message's media: Client#download_media for this message.
+    def download_media(file = nil, thumb: nil, progress_callback: nil)
+      @client.download_media(self, file, thumb: thumb, progress_callback: progress_callback)
     end
 
     # Marks the chat read up to this message.

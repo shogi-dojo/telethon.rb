@@ -6,7 +6,6 @@ module Telethon
   class Client
     PART_SIZE = 512 * 1024
     BIG_FILE = 10 * 1024 * 1024
-    DOWNLOAD_CHUNK = 512 * 1024
     ALBUM_MAX = 10
     IMAGE = /\.(png|jpe?g)\z/i
     # The mime type Telethon sends a file as: Python's guess from the name, else application/octet-stream.
@@ -82,22 +81,6 @@ module Telethon
       sent
     end
 
-    # Saves a message's photo or document into directory (owner-only) and answers the path, or nil for
-    # media that is not a file. Names it as Telethon does: the file's own name, else kind_date.ext,
-    # with " (1)" and on added rather than overwriting.
-    def download_media(message, directory)
-      media = message["media"]
-      return nil unless media
-
-      plan = download_plan(media, message["date"])
-      return nil unless plan
-
-      location, dc_id, kind, extension, names, date, inline = plan
-      path = proper_filename(directory, kind, extension, date, names)
-      PrivateFiles.write(path, inline || fetch_file(location, dc_id))
-      path
-    end
-
     private
 
     def uploaded_media(path, force_document)
@@ -120,109 +103,6 @@ module Telethon
         TL.make("inputMediaDocument", "id" => TL.make("inputDocument", "id" => doc["id"], "access_hash" => doc["access_hash"],
                                                                        "file_reference" => doc["file_reference"]))
       end
-    end
-
-    # [location, dc_id, kind, extension, possible names, date, inline bytes or nil] for downloadable media.
-    def download_plan(media, date)
-      # As Telethon: a link preview downloads its page's document, else its photo.
-      if media.is?("messageMediaWebPage") && media["webpage"]&.is?("webPage")
-        page = media["webpage"]
-        if page["document"]
-          media = TL.make("messageMediaDocument", "document" => page["document"])
-        elsif page["photo"]
-          media = TL.make("messageMediaPhoto", "photo" => page["photo"])
-        end
-      end
-      if media.is?("messageMediaPhoto") && media["photo"]&.is?("photo")
-        photo = media["photo"]
-        size = photo["sizes"].max_by { |s| photo_size_bytes(s) }
-        return nil unless size
-
-        inline = %w[photoCachedSize photoStrippedSize].include?(size.name) ? size["bytes"] : nil
-        location = TL.make("inputPhotoFileLocation", "id" => photo["id"], "access_hash" => photo["access_hash"],
-                                                     "file_reference" => photo["file_reference"], "thumb_size" => size["type"])
-        return [location, photo["dc_id"], "photo", ".jpg", [], date, inline]
-      end
-      return nil unless media.is?("messageMediaDocument") && media["document"]&.is?("document")
-
-      doc = media["document"]
-      kind, names = kind_and_names(doc["attributes"])
-      location = TL.make("inputDocumentFileLocation", "id" => doc["id"], "access_hash" => doc["access_hash"],
-                                                      "file_reference" => doc["file_reference"], "thumb_size" => "")
-      [location, doc["dc_id"], kind, doc["mime_type"] == "application/octet-stream" ? "" : (Mime.guess_extension(doc["mime_type"]) || ""), names, date, nil]
-    end
-
-    def photo_size_bytes(size)
-      case size.name
-      when "photoSize" then size["size"]
-      when "photoSizeProgressive" then size["sizes"].max
-      when "photoCachedSize", "photoStrippedSize" then size["bytes"].bytesize
-      else 0
-      end
-    end
-
-    # Telethon's _get_kind_and_names.
-    def kind_and_names(attributes)
-      kind = "document"
-      names = []
-      attributes.each do |attr|
-        case attr.name
-        when "documentAttributeFilename" then names.unshift(attr["file_name"])
-        when "documentAttributeAudio"
-          kind = attr["voice"] ? "voice" : "audio"
-          names << "#{attr['performer']} - #{attr['title']}" if attr["performer"] && attr["title"]
-          names << attr["performer"] if attr["performer"]
-          names << attr["title"] if attr["title"]
-        when "documentAttributeVideo" then kind = "video"
-        when "documentAttributeSticker" then kind = "sticker"
-        when "documentAttributeAnimated" then kind = "animation"
-        end
-      end
-      [kind, names]
-    end
-
-    # Telethon's _get_proper_filename for a directory: never a path outside it, never an overwrite.
-    def proper_filename(directory, kind, extension, date, names)
-      name = names.map { |n| File.basename(n.to_s) }.find { |n| !n.empty? && n != "." && n != ".." }
-      unless name
-        t = Time.at(date || Time.now.to_i).utc
-        name = format("%s_%04d-%02d-%02d_%02d-%02d-%02d", kind, t.year, t.month, t.day, t.hour, t.min, t.sec)
-      end
-      ext = File.extname(name)
-      base = ext.empty? ? name : name[0, name.size - ext.size]
-      ext = extension if ext.empty?
-      path = File.join(directory, base + ext)
-      i = 1
-      while File.exist?(path)
-        path = File.join(directory, "#{base} (#{i})#{ext}")
-        i += 1
-      end
-      path
-    end
-
-    # The file's bytes, from the data center that stores it.
-    def fetch_file(location, dc_id)
-      out = +"".b
-      offset = 0
-      loop do
-        request = TL.make("upload.getFile", "location" => location, "offset" => offset, "limit" => DOWNLOAD_CHUNK)
-        part = begin
-          call_on(dc_id, request)
-        rescue RPCError => e
-          raise unless e.name == "FILE_MIGRATE"
-
-          dc_id = e.value
-          call_on(dc_id, request)
-        end
-        raise Error, "the file is on a CDN, which this client does not support" unless part.is?("upload.file")
-
-        bytes = part["bytes"]
-        out << bytes
-        break if bytes.bytesize < DOWNLOAD_CHUNK
-
-        offset += DOWNLOAD_CHUNK
-      end
-      out
     end
   end
 end

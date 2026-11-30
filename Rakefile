@@ -43,6 +43,8 @@ task :oracle do
      "python -I tools/oracle/telethon_objects.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_chats.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_files.py #{TELETHON_COMMIT}"
 end
 
 namespace :tl do
