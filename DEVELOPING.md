@@ -35,6 +35,10 @@ line a test prints is a parity check. Print what the native code computes.
 - **No enumerator chains or symbol procs over bytes** (`each_byte.all?(&:zero?)`, `unpack(...).each_with_index.sum`).
   They compile, and then fail at run time once the program grows (`undefined method '[]' for Array`).
   Write the loop.
+- **Never `attr_reader :message`** on a class whose objects are read through a value of unknown class (an
+  event, which any builder may have built). Spinel types that call as an exception message, a C string,
+  and the build fails or the program gets a String. Write `def message` instead. The same for `.call`
+  on a variable that may hold a Proc or something else: keep a Proc in a variable of its own.
 - **Native code goes behind `RUBY_ENGINE == "spinel"`.** Spinel drops the branch that the condition
   rules out before it analyses anything, so `require "openssl"` and the `ffi_func` module never meet
   the wrong runtime. Spinel's openssl package has AES-GCM only and links libssl, so AES-IGE/CTR and
@@ -59,6 +63,24 @@ MTProto 2.0 encryption and the SRP 2FA check. Its randomness is replaced by a fi
 bytes it drew go into `test/fixtures/telethon_fixtures.rb` so the Ruby side can use the same ones.
 The tests themselves need no Python. Rerun `rake oracle` after updating the layer, and add a case to
 both files when the client starts sending something new.
+
+`test/updates_parity_test.rb` does the same for updates. `tools/oracle/telethon_updates.py` runs
+scenarios through Telethon's own `MessageBox` (states, gaps, differences, for the account and channels)
+and gives fixed updates to its event builders. It writes one trace line per step, and the Ruby test
+replays the same operations and must print the same lines. The port departs from Telethon three times, on
+purpose, in ways these scenarios do not reach:
+
+- **Deadlines reset on every update.** Telethon passes an empty set to `apply_pts_info` and tests its
+  truthiness, so its no-updates deadlines never reset, and each entry fetches its difference every
+  15 minutes.
+- **A channel's deletions move the channel's pts.** Telethon turns any `messages.affectedMessages`
+  into an account-wide update, including that of `channels.deleteMessages`.
+- **A difference's other updates reach the handlers.** Telethon runs `other_updates` through
+  `process_updates` after moving to the difference's state, while the entry is still marked as getting
+  its difference, so every one with a pts is dropped: an edit, a deletion or a read that only a
+  difference brings (every `catch_up`) never reaches a handler. An empty list also comes back as the
+  empty `Updates` container itself, which the parity test strikes from Telethon's lines.
+  `test/updates_test.rb` covers the fix.
 
 ## More that Spinel does differently
 

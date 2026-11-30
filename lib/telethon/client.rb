@@ -11,8 +11,10 @@ module Telethon
     attr_reader :session, :api_id, :api_hash
     attr_accessor :flood_sleep_threshold, :on_flood_wait
 
+    # catch_up: on the first update loop, fetch what was missed since the state saved last time
+    # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
-                   lang_code: "en")
+                   lang_code: "en", catch_up: false)
       @session = session
       @api_id = api_id
       @api_hash = api_hash
@@ -25,6 +27,9 @@ module Telethon
       @exported = {}
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
+      @on_handler_error = nil
+      @on_updates_error = nil
+      setup_updates(catch_up)
     end
 
     def connect
@@ -47,6 +52,10 @@ module Telethon
     end
 
     def disconnect
+      if @updates_started && @sender
+        save_update_state
+        @session.save
+      end
       @session.save_entities if @session.entities_changed?
       @sender&.transport&.close
       @sender = nil
@@ -60,6 +69,7 @@ module Telethon
       attempts = 0
       begin
         result = @sender.call(request)
+        take_updates(request, result)
         if result.is_a?(Array)
           result.each { |item| remember(item) }
         else

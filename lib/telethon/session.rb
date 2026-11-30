@@ -16,6 +16,9 @@ module Telethon
     TEST = { 1 => "149.154.175.10", 2 => "149.154.167.40", 3 => "149.154.175.117" }.freeze
 
     attr_accessor :dc_id, :address, :port, :auth_key, :user_id, :test
+    # The update state, to catch up on what was missed: {"pts", "qts", "date", "seq"} or nil, and
+    # {channel_id => pts}.
+    attr_accessor :update_state, :channel_pts
     attr_reader :directory, :entities
 
     def initialize(directory)
@@ -26,6 +29,8 @@ module Telethon
       @auth_key = nil
       @user_id = nil
       @test = false
+      @update_state = nil
+      @channel_pts = {}
       @entities = {}
       @entities_changed = false
       load
@@ -79,6 +84,12 @@ module Telethon
       PrivateFiles.directory(@directory)
       data = { "dc_id" => @dc_id, "address" => @address, "port" => @port,
                "auth_key" => @auth_key ? @auth_key.unpack1("H*") : nil, "user_id" => @user_id, "test" => @test }
+      if @update_state
+        data["update_state"] = @update_state
+        channels = {}
+        @channel_pts.each { |id, pts| channels[id.to_s] = pts }
+        data["channel_pts"] = channels
+      end
       PrivateFiles.write(session_path, "#{JSON.pretty_generate(data)}\n")
       save_entities if @entities_changed
     end
@@ -105,6 +116,8 @@ module Telethon
         @auth_key = key ? [key].pack("H*") : nil
         @user_id = data["user_id"]
         @test = data["test"] == true
+        @update_state = data["update_state"]
+        (data["channel_pts"] || {}).each { |id, pts| @channel_pts[id.to_i] = pts }
       end
       @entities = JSON.parse(File.read(entities_path, encoding: "UTF-8")) if File.exist?(entities_path)
     end

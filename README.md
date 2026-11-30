@@ -12,7 +12,8 @@ full documentation, is at <https://codeberg.org/Lonami/Telethon> (docs: <https:/
   Ruby AOT compiler. The binary links nothing but the system C library.
 - API layer 234, the schema of Telethon v1.46.
 
-Status: 0.1.0, unreleased. Checked byte for byte against Telethon (see "Tested against Telethon").
+Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates and events are unreleased.
+Checked against Telethon itself (see "Tested against Telethon").
 
 ## The `tg` command
 
@@ -57,12 +58,37 @@ TL objects are `Telethon::TL::Object`s: a schema name and its fields by their sc
 (`message["reply_to"]["reply_to_top_id"]`). Any function of the layer can be called with
 `client.call(Telethon::TL.make("messages.getHistory", ...))`.
 
+### Events
+
+Handlers get updates as Telethon's events. They run one at a time, in the thread that runs the loop:
+
+```ruby
+E = Telethon::Events
+
+client.on(E::NewMessage.new(incoming: true, pattern: /\A\/start/)) do |event|
+  event.reply("hello, #{event.sender&.[]("first_name")}")
+end
+client.on(E::MessageDeleted.new) { |event| puts "deleted #{event.deleted_ids}" }
+client.on { |update| p update.name } # Events::Raw: every update as a TL object
+
+client.run_until_disconnected # until a handler calls client.disconnect, or Ctrl-C
+```
+
+`NewMessage`, `MessageEdited`, `MessageDeleted`, `MessageRead`, `ChatAction`, `UserUpdate`, `Album` and
+`Raw` take Telethon's filters (`chats:`, `blacklist_chats:`, `incoming:`, `outgoing:`, `from_users:`,
+`forwards:`, `pattern:`, `func:`). Raise `Telethon::Events::StopPropagation` in a handler to keep the
+later ones from the update. `Client.new(..., catch_up: true)` starts from the state saved last time
+and fetches what was missed; `client.step_updates(max_wait)` is one turn of the loop, for a program
+with a loop of its own. As in Telethon v1, the messages this client sends are not events.
+
 ## Tested against Telethon
 
 `rake oracle` runs Telethon itself (the commit the schema comes from) and Python's `qrcode` on fixed
 inputs, and `test/telethon_parity_test.rb` checks the port against what they produced: the bytes of
 every request the client sends, a decoded message, the auth-key exchange, RSA, MTProto 2.0 encryption,
-the SRP 2FA check and the login QR code. `spin test` runs every test natively as well and compares it
+the SRP 2FA check and the login QR code. `test/updates_parity_test.rb` replays fixed scenarios
+through Telethon's own message box (gaps, differences, channels) and event builders and must print
+the same trace. Where the port fixes Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
 with CRuby.
 
 ## Install

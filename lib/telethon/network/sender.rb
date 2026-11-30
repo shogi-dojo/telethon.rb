@@ -55,6 +55,13 @@ module Telethon
         taken
       end
 
+      # The updates read while waiting for answers, cleared.
+      def take_updates
+        taken = @updates
+        @updates = []
+        taken
+      end
+
       private
 
       def send_and_wait(body, function_name)

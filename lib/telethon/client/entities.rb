@@ -41,7 +41,14 @@ module Telethon
       end
     end
 
+    # The input peer for a user, chat or channel, or for a marked id (from the cache, else fetched).
     def input_peer_for(entity)
+      if entity.is_a?(Integer)
+        cached = input_peer(entity)
+        return cached if cached
+
+        entity = get_entity(entity)
+      end
       id = Client.peer_id(entity)
       return TL.make("inputPeerSelf") if entity.name == "user" && entity["self"]
 
