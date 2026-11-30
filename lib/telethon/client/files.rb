@@ -9,25 +9,9 @@ module Telethon
     DOWNLOAD_CHUNK = 512 * 1024
     ALBUM_MAX = 10
     IMAGE = /\.(png|jpe?g)\z/i
-    MIME = {
-      "pdf" => "application/pdf", "txt" => "text/plain", "md" => "text/markdown", "csv" => "text/csv",
-      "json" => "application/json", "html" => "text/html", "xml" => "application/xml",
-      "zip" => "application/zip", "gz" => "application/gzip", "tar" => "application/x-tar",
-      "png" => "image/png", "jpg" => "image/jpeg", "jpeg" => "image/jpeg", "gif" => "image/gif",
-      "webp" => "image/webp", "svg" => "image/svg+xml", "mp4" => "video/mp4", "mov" => "video/quicktime",
-      "webm" => "video/webm", "mp3" => "audio/mpeg", "ogg" => "audio/ogg", "m4a" => "audio/mp4",
-      "wav" => "audio/x-wav", "doc" => "application/msword",
-      "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-    }.freeze
-    EXTENSION = { "image/jpeg" => ".jpg", "image/png" => ".png", "image/gif" => ".gif", "image/webp" => ".webp",
-                  "video/mp4" => ".mp4", "audio/mpeg" => ".mp3", "audio/ogg" => ".oga", "application/pdf" => ".pdf",
-                  "text/plain" => ".txt", "application/zip" => ".zip", "application/x-tgsticker" => ".tgs",
-                  "video/quicktime" => ".mov", "video/webm" => ".webm" }.freeze
-
+    # The mime type Telethon sends a file as: Python's guess from the name, else application/octet-stream.
     def self.mime_type(path)
-      MIME.fetch(File.extname(path).delete_prefix(".").downcase, "application/octet-stream")
+      Mime.guess_type(path)[0] || "application/octet-stream"
     end
 
     # Uploads a file in parts (saveBigFilePart past 10 MB) and answers the inputFile for it.
@@ -165,7 +149,7 @@ module Telethon
       kind, names = kind_and_names(doc["attributes"])
       location = TL.make("inputDocumentFileLocation", "id" => doc["id"], "access_hash" => doc["access_hash"],
                                                       "file_reference" => doc["file_reference"], "thumb_size" => "")
-      [location, doc["dc_id"], kind, EXTENSION.fetch(doc["mime_type"], ""), names, date, nil]
+      [location, doc["dc_id"], kind, doc["mime_type"] == "application/octet-stream" ? "" : (Mime.guess_extension(doc["mime_type"]) || ""), names, date, nil]
     end
 
     def photo_size_bytes(size)

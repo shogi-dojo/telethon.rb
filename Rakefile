@@ -36,8 +36,9 @@ task :oracle do
      "--with qrcode==8.2 python -I tools/oracle/telethon_fixtures.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_updates.py #{TELETHON_COMMIT}"
-  # File.ext reads Python's built-in mimetypes table, which lib/telethon/custom/mime_extensions.rb copies
-  # from CPython 3.15.
+  # lib/telethon/mime.rb copies Python 3.15's mimetypes table with Telethon's own types added.
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/mime_table.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_objects.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
