@@ -12,8 +12,8 @@ full documentation, is at <https://codeberg.org/Lonami/Telethon> (docs: <https:/
   Ruby AOT compiler. The binary links nothing but the system C library.
 - API layer 234, the schema of Telethon v1.46.
 
-Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates, events, parse modes and
-the custom objects (`Message`, `Dialog`, ...) are unreleased.
+Status: 0.1.0 is on [RubyGems](https://rubygems.org/gems/telethon); updates, events, parse modes, the
+custom objects (`Message`, `Dialog`, ...) and the dialog and chat methods are unreleased.
 Checked against Telethon itself (see "Tested against Telethon").
 
 ## The `tg` command
@@ -67,6 +67,27 @@ The rest are `Telethon::TL::Object`s: a schema name and its fields by their sche
 (`message["reply_to"]["reply_to_top_id"]` works on a `Message` too). Any function of the layer can be
 called with `client.call(Telethon::TL.make("messages.getHistory", ...))`.
 
+### Dialogs and chats
+
+```ruby
+client.get_dialogs(limit: 20).each { |d| puts "#{d.name}: #{d.unread_count} unread" }
+admins = client.get_participants(group, filter: "channelParticipantsAdmins")
+admins.each { |user| puts "#{user['first_name']} (#{user.participant.name})" }
+client.get_admin_log(group, limit: 50, ban: true).each { |e| puts "#{e.user_id} #{e.kind}" }
+client.action(chat, "typing") { sleep 2 } # shows "typing" while the block runs
+
+client.conversation("@SomeBot") do |conv|
+  conv.send_message("/start")
+  puts conv.get_response.raw_text
+end
+```
+
+`get_*` answer a `Telethon::TotalList`, with `total`, how many there are in all; `iter_*` yield one at a
+time and answer the total. Also `get_drafts`, `edit_folder`, `delete_dialog`, `get_profile_photos`,
+`edit_admin`, `edit_permissions`, `kick_participant`, `get_permissions` (a
+`Telethon::ParticipantPermissions`), `get_stats` and `is_bot`. A conversation waits by running the
+update loop, so use it from the thread that runs updates (or with none running).
+
 ### Events
 
 Handlers get updates as Telethon's events. They run one at a time, in the thread that runs the loop:
@@ -97,8 +118,9 @@ inputs, and `test/telethon_parity_test.rb` checks the port against what they pro
 every request the client sends, a decoded message, the auth-key exchange, RSA, MTProto 2.0 encryption,
 the SRP 2FA check and the login QR code. `test/updates_parity_test.rb` replays fixed scenarios
 through Telethon's own message box (gaps, differences, channels) and event builders and must print
-the same trace, and `test/objects_parity_test.rb` checks the parse modes, `Message`, `Dialog` and
-`send_message` against Telethon's. Where the port departs from Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
+the same trace, `test/objects_parity_test.rb` checks the parse modes, `Message`, `Dialog` and
+`send_message` against Telethon's, and `test/chats_parity_test.rb` gives the dialog and chat methods the
+answers Telethon got and must send the requests it sent. Where the port departs from Telethon, DEVELOPING.md says so. `spin test` runs every test natively as well and compares it
 with CRuby.
 
 ## Install

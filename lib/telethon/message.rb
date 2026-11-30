@@ -103,9 +103,10 @@ module Telethon
       @raw["edit_date"]
     end
 
-    # The text in the client's parse mode (markdown unless changed), nil for a service message.
+    # The text in the client's parse mode (markdown unless changed), nil for a service message, or
+    # for a message no client was given (as Telethon's).
     def text
-      @text = (@client ? @client.unparse_message_text(raw_text, entities) : raw_text) if @text.nil?
+      @text = @client.unparse_message_text(raw_text, entities) if @text.nil? && @client
       @text
     end
 

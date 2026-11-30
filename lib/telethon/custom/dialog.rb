@@ -117,6 +117,11 @@ module Telethon
       @entity.is?("channel")
     end
 
+    # A community (layer 234), which Telethon's Dialog calls is_community.
+    def community?
+      @entity.is?("community")
+    end
+
     def send_message(text, reply_to: nil, parse_mode: :default, link_preview: true, silent: false)
       @client.send_message(@input_entity, text, reply_to: reply_to, parse_mode: parse_mode, link_preview: link_preview,
                                                 silent: silent)

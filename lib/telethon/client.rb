@@ -27,6 +27,10 @@ module Telethon
       @sender = nil
       @dc_options = nil
       @exported = {}
+      @call_lock = Mutex.new
+      @megagroup_cache = {}
+      @conversations = {}
+      @kick_sleep = ->(seconds) { sleep(seconds) }
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
       @on_handler_error = nil
@@ -45,9 +49,14 @@ module Telethon
       self
     end
 
-    # Replaces the connection, for tests that script Telegram's answers.
-    def use_sender(sender)
-      @sender = sender
+    # Replaces the connection, for tests that script Telegram's answers: the home data center's, or
+    # with dc_id the one call_on uses for that data center.
+    def use_sender(sender, dc_id = nil)
+      if dc_id
+        @exported[dc_id] = sender
+      else
+        @sender = sender
+      end
     end
 
     def connected?
@@ -68,31 +77,19 @@ module Telethon
 
     # Calls a TL function on the home data center.
     def call(request)
-      connect unless @sender
-      attempts = 0
-      begin
-        result = @sender.call(request)
-        take_updates(request, result)
-        if result.is_a?(Array)
-          result.each { |item| remember(item) }
-        else
-          remember_entities(result)
-        end
-        result
-      rescue RPCError => e
-        attempts += 1
-        raise if attempts > 5
+      locked { call_unlocked(request) }
+    end
 
-        if e.migrate? && MIGRATING.include?(e.name)
-          switch_dc(e.value)
-          retry
-        end
-        if e.flood_wait? && e.value <= @flood_sleep_threshold
-          @on_flood_wait&.call(e.value)
-          sleep(e.value + 1)
-          retry
-        end
-        raise
+    # One call or read on the connection at a time: a typing action's thread (Client#action) calls
+    # while the program does. The lock is the caller's again inside (a call during a call).
+    def locked
+      return yield if @call_lock.owned?
+
+      @call_lock.lock
+      begin
+        yield
+      ensure
+        @call_lock.unlock
       end
     end
 
@@ -100,14 +97,18 @@ module Telethon
     def call_on(dc_id, request)
       return call(request) if dc_id == @session.dc_id
 
-      @exported[dc_id] ||= exported_sender(dc_id)
-      @exported[dc_id].call(request)
+      locked do
+        @exported[dc_id] ||= exported_sender(dc_id)
+        @exported[dc_id].call(request)
+      end
     end
 
     # Reads what the server pushes (updates) for up to timeout seconds.
     def poll_updates(timeout)
-      connect unless @sender
-      @sender.poll(timeout)
+      locked do
+        connect unless @sender
+        @sender.poll(timeout)
+      end
     end
 
     def authorized?
@@ -141,6 +142,35 @@ module Telethon
     end
 
     private
+
+    def call_unlocked(request)
+      connect unless @sender
+      attempts = 0
+      begin
+        result = @sender.call(request)
+        take_updates(request, result)
+        if result.is_a?(Array)
+          result.each { |item| remember(item) }
+        else
+          remember_entities(result)
+        end
+        result
+      rescue RPCError => e
+        attempts += 1
+        raise if attempts > 5
+
+        if e.migrate? && MIGRATING.include?(e.name)
+          switch_dc(e.value)
+          retry
+        end
+        if e.flood_wait? && e.value <= @flood_sleep_threshold
+          @on_flood_wait&.call(e.value)
+          sleep(e.value + 1)
+          retry
+        end
+        raise
+      end
+    end
 
     def fetch_dc_options
       @dc_options = @sender ? call(TL.make("help.getConfig"))["dc_options"] : []
