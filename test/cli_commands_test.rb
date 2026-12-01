@@ -220,3 +220,139 @@ A.test("listen streams new, edited, and deleted messages and exits 0 on Interrup
   A.assert_equal "edited", jlines[1]["text"]
   A.assert_equal [10, 11], jlines[2]["deleted_ids"]
 end
+
+A.test("reply, pin, unpin, mark-read, react, typing send exact requests and support --json") do
+  send_ans = lambda do |req|
+    m = H.msg(77, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => 77, "random_id" => req["random_id"]),
+                                    H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
+  answers = {
+    "messages.sendMessage" => send_ans,
+    "messages.updatePinnedMessage" => empty_upd,
+    "messages.unpinAllMessages" => H.make("messages.affectedHistory", "pts" => 1, "pts_count" => 0, "offset" => 0),
+    "channels.readHistory" => true,
+    "messages.readMentions" => H.make("messages.affectedHistory", "pts" => 1, "pts_count" => 0, "offset" => 0),
+    "messages.sendReaction" => empty_upd,
+    "messages.setTyping" => true
+  }
+
+  # reply
+  s, o, _e, sender = H.run_tg(%w[reply -1000000000123 42 hi there --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal 77, JSON.parse(o)["id"]
+  req = sender.requests.find { |r| r.name == "messages.sendMessage" }
+  A.assert_equal 42, req["reply_to"]["reply_to_msg_id"]
+  A.assert_equal "hi there", req["message"]
+
+  # pin & unpin
+  s, o, _e, sender = H.run_tg(%w[pin -1000000000123 42 --notify --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "id" => 42 }, JSON.parse(o))
+  pin_req = sender.requests.find { |r| r.name == "messages.updatePinnedMessage" }
+  A.assert_equal [42, false, false], [pin_req["id"], pin_req["silent"], pin_req["unpin"]]
+
+  s, o, _e, sender = H.run_tg(%w[unpin -1000000000123], answers)
+  A.assert_equal 0, s
+  A.assert_equal "Unpinned all messages.\n", o
+  A.assert sender.requests.any? { |r| r.name == "messages.unpinAllMessages" }
+
+  # mark-read
+  s, o, _e, sender = H.run_tg(%w[mark-read -1000000000123 100 --clear-mentions --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "max_id" => 100 }, JSON.parse(o))
+  A.assert sender.requests.any? { |r| r.name == "messages.readMentions" }
+  A.assert_equal 100, sender.requests.find { |r| r.name == "channels.readHistory" }["max_id"]
+
+  # react + clear
+  s, o, _e, sender = H.run_tg(["react", "-1000000000123", "42", "👍", "--big", "--json"], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "id" => 42, "reaction" => "👍" }, JSON.parse(o))
+  rreq = sender.requests.find { |r| r.name == "messages.sendReaction" }
+  A.assert_equal "👍", rreq["reaction"][0]["emoticon"]
+  A.assert_equal true, rreq["big"]
+
+  s, o, _e, sender = H.run_tg(%w[react -1000000000123 42], answers)
+  A.assert_equal 0, s
+  A.assert_equal "Cleared reaction.\n", o
+  A.assert_equal [], sender.requests.find { |r| r.name == "messages.sendReaction" }["reaction"]
+
+  # typing
+  s, o, _e, sender = H.run_tg(%w[typing -1000000000123 --action record-voice --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "action" => "record-voice" }, JSON.parse(o))
+  A.assert_equal "sendMessageRecordAudioAction", sender.requests.find { |r| r.name == "messages.setTyping" }["action"].name
+  A.assert_equal 2, H.run_tg(%w[typing -1000000000123 --action bogus], answers)[0]
+end
+
+A.test("send supports --at scheduling, --voice/--video-note/--force-document, and TTY progress on stderr") do
+  send_ans = lambda do |req|
+    m = H.msg(88, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => 88, "random_id" => req["random_id"]),
+                                    H.make("updateNewScheduledMessage", "message" => m)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  s, o, _e, sender = H.run_tg(%w[send -1000000000123 scheduled --at 2026-12-01T15:00:00Z --json],
+                              { "messages.sendMessage" => send_ans })
+  A.assert_equal 0, s
+  A.assert_equal [88], JSON.parse(o)["ids"]
+  A.assert_equal Time.utc(2026, 12, 1, 15, 0, 0).to_i,
+                 sender.requests.find { |r| r.name == "messages.sendMessage" }["schedule_date"]
+
+  # Bad --at -> exit 2
+  A.assert_equal 2, H.run_tg(%w[send -1000000000123 hi --at not-a-date])[0]
+
+  # --file with --voice and TTY progress
+  dir = Dir.mktmpdir
+  audio = File.join(dir, "note.ogg")
+  File.binwrite(audio, "OggS-audio-bytes")
+  media_ans = lambda do |req|
+    m = H.msg(89, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => 89, "random_id" => req["random_id"]),
+                                    H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  s, o, e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", audio, "--voice", "--json"],
+                             { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans }, err_tty: true)
+  A.assert_equal 0, s
+  A.assert_equal [89], JSON.parse(o)["ids"]
+  A.assert e.include?("Uploading 16/16 bytes"), e
+  mreq = sender.requests.find { |r| r.name == "messages.sendMedia" }
+  A.assert mreq["media"]["attributes"].any? { |a| a.is?("documentAttributeAudio") && a["voice"] }
+end
+
+A.test("draft lists, inspects, sets, sends, and clears drafts with --json") do
+  draft_obj = H.make("draftMessage", "message" => "work in progress", "date" => 1_795_953_600)
+  peer_dlgs = H.make("messages.peerDialogs",
+                     "dialogs" => [H.make("dialog", "peer" => H.make("peerChannel", "channel_id" => 123),
+                                                    "top_message" => 1, "read_inbox_max_id" => 0, "read_outbox_max_id" => 0,
+                                                    "unread_count" => 0, "unread_mentions_count" => 0,
+                                                    "unread_reactions_count" => 0, "notify_settings" => H.make("peerNotifySettings"),
+                                                    "draft" => draft_obj)],
+                     "messages" => [], "chats" => [H.forum], "users" => [],
+                     "state" => H.make("updates.state", "pts" => 1, "qts" => 0, "date" => 1, "seq" => 1, "unread_count" => 0))
+  all_drafts = H.make("updates", "updates" => [H.make("updateDraftMessage", "peer" => H.make("peerChannel", "channel_id" => 123),
+                                                      "draft" => draft_obj)],
+                                 "users" => [], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  answers = {
+    "messages.getAllDrafts" => all_drafts,
+    "messages.getPeerDialogs" => peer_dlgs,
+    "messages.saveDraft" => true
+  }
+
+  s, o, = H.run_tg(%w[draft --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal "work in progress", JSON.parse(o)[0]["text"]
+
+  s, o, _e, sender = H.run_tg(%w[draft -1000000000123 new text --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal "new text", JSON.parse(o)["text"]
+  A.assert_equal "new text", sender.requests.find { |r| r.name == "messages.saveDraft" }["message"]
+
+  s, o, _e, sender = H.run_tg(%w[draft -1000000000123 --clear --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "cleared" => true }, JSON.parse(o))
+  A.assert_equal "", sender.requests.find { |r| r.name == "messages.saveDraft" }["message"]
+end

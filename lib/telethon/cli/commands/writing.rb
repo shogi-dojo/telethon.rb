@@ -37,13 +37,24 @@ module Telethon
 
       def send_command(args)
         rest, opts = parse_for("send", args)
-        options = { topic: opts["--topic"] && Args.integer(opts["--topic"], "--topic") }
+        topic = opts["--topic"] && Args.integer(opts["--topic"], "--topic")
+        schedule = opts["--at"] && Args.parse_time(opts["--at"], "--at")
         files = opts["--file"] || []
-        files.each { |path| fail!("no such file: #{path}") unless File.file?(path) }
+        inputs = files.map do |path|
+          if path == "-"
+            @input
+          else
+            fail!("no such file: #{path}") unless File.file?(path)
+            path
+          end
+        end
+        voice_note = opts["--voice"] ? true : false
+        video_note = opts["--video-note"] ? true : false
+        force_document = opts["--force-document"] ? true : false
         with_client do |client|
           chat = client.get_entity(rest[0])
-          if files.empty?
-            sent = client.send_message(chat, rest[1], reply_to: options[:topic])
+          if inputs.empty?
+            sent = client.send_message(chat, rest[1], reply_to: topic, schedule: schedule)
             if opts["--json"]
               @out.puts JSON.generate("ok" => true, "ids" => [sent&.id],
                                       "messages" => sent ? [message_summary(sent)] : [])
@@ -51,9 +62,14 @@ module Telethon
               @out.puts "Sent message #{sent&.id}."
             end
           else
-            # One file goes as one message, several as albums, as Telethon sends a file and a list.
-            sent = client.send_file(chat, files.size == 1 ? files[0] : files, caption: rest[1],
-                                          reply_to: options[:topic], force_document: true)
+            show_progress = @err.respond_to?(:tty?) && @err.tty?
+            err = @err
+            cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
+            payload = (opts["--album"] || inputs.size > 1) ? inputs : inputs[0]
+            sent = client.send_file(chat, payload, caption: rest[1], reply_to: topic, schedule: schedule,
+                                                   voice_note: voice_note, video_note: video_note,
+                                                   force_document: force_document, progress_callback: cb)
+            @err.puts if show_progress
             sent = [sent] unless sent.is_a?(Array)
             if opts["--json"]
               @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
@@ -61,6 +77,163 @@ module Telethon
             else
               @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
             end
+          end
+        end
+      end
+
+      def reply_command(args)
+        rest, opts = parse_for("reply", args)
+        id = Args.positive_int(rest[1], "message id")
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "id" => sent&.id, "message" => sent && message_summary(sent))
+          else
+            @out.puts "Sent message #{sent&.id}."
+          end
+        end
+      end
+
+      def pin_command(args)
+        rest, opts = parse_for("pin", args)
+        id = Args.positive_int(rest[1], "message id")
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          client.pin_message(chat, id, notify: opts["--notify"] ? true : false,
+                                       pm_oneside: opts["--pm-oneside"] ? true : false)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "id" => id)
+          else
+            @out.puts "Pinned message #{id}."
+          end
+        end
+      end
+
+      def unpin_command(args)
+        rest, opts = parse_for("unpin", args)
+        id = rest[1] ? Args.positive_int(rest[1], "message id") : nil
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          client.unpin_message(chat, id, notify: opts["--notify"] ? true : false)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "id" => id)
+          else
+            @out.puts id ? "Unpinned message #{id}." : "Unpinned all messages."
+          end
+        end
+      end
+
+      def mark_read_command(args)
+        rest, opts = parse_for("mark-read", args)
+        max_id = rest[1] ? Args.integer(rest[1], "max id") : 0
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          client.send_read_acknowledge(chat, max_id: max_id,
+                                             clear_mentions: opts["--clear-mentions"] ? true : false,
+                                             clear_reactions: opts["--clear-reactions"] ? true : false)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "max_id" => max_id)
+          else
+            @out.puts "Marked read."
+          end
+        end
+      end
+
+      def react_command(args)
+        rest, opts = parse_for("react", args)
+        id = Args.positive_int(rest[1], "message id")
+        emoji = rest[2]
+        reaction = emoji && !emoji.empty? ? [TL.make("reactionEmoji", "emoticon" => emoji)] : []
+        with_client do |client|
+          peer = client.get_input_entity(rest[0])
+          client.call(TL.make("messages.sendReaction", "peer" => peer, "msg_id" => id,
+                                                       "big" => opts["--big"] ? true : nil,
+                                                       "reaction" => reaction))
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "id" => id, "reaction" => emoji)
+          else
+            @out.puts emoji ? "Reacted with #{emoji}." : "Cleared reaction."
+          end
+        end
+      end
+
+      def draft_command(args)
+        rest, opts = parse_for("draft", args)
+        raise UsageError, "--clear and --send cannot go together" if opts["--clear"] && opts["--send"]
+
+        reply_to = opts["--reply-to"] ? Args.positive_int(opts["--reply-to"], "--reply-to") : :keep
+        with_client do |client|
+          if rest.empty?
+            drafts = client.get_drafts
+            if opts["--json"]
+              @out.puts JSON.pretty_generate(drafts.map { |d| draft_summary(d) })
+            else
+              drafts.each { |d| @out.puts "#{d.entity && Client.peer_id(d.entity)}\t#{d.raw_text.tr("\n", ' ')}" }
+            end
+            return
+          end
+
+          chat = client.get_entity(rest[0])
+          d = client.get_drafts(chat)
+          if opts["--clear"]
+            d.delete
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "cleared" => true)
+            else
+              @out.puts "Draft cleared."
+            end
+          elsif opts["--send"]
+            fail!("No draft to send.") if d.empty?
+            sent = d.send_draft
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "id" => sent&.id, "message" => sent && message_summary(sent))
+            else
+              @out.puts "Sent draft as message #{sent&.id}."
+            end
+          elsif rest.size >= 2
+            text = rest[1..].join(" ")
+            d.set_message(text, reply_to: reply_to)
+            if opts["--json"]
+              @out.puts JSON.generate(draft_summary(d).merge("ok" => true))
+            else
+              @out.puts "Draft saved."
+            end
+          elsif opts["--json"]
+            @out.puts JSON.pretty_generate(draft_summary(d))
+          else
+            @out.puts d.raw_text
+          end
+        end
+      end
+
+      def draft_summary(d)
+        { "chat_id" => d.entity && Client.peer_id(d.entity), "text" => d.raw_text,
+          "reply_to_msg_id" => d.reply_to_msg_id, "date" => d.date && CLI.iso_date(d.date) }
+      end
+
+      def typing_command(args)
+        rest, opts = parse_for("typing", args)
+        kind = opts["--action"] || "typing"
+        seconds = opts["--seconds"] ? Args.integer(opts["--seconds"], "--seconds") : 0
+        raise UsageError, "--seconds must be >= 0" if seconds.negative?
+
+        action_obj = begin
+                       ChatAction.named(kind)
+                     rescue ArgumentError => e
+                       raise UsageError, e.message
+                     end
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          if action_obj.is?("sendMessageCancelAction") || seconds.zero?
+            client.call(TL.make("messages.setTyping", "peer" => client.get_input_entity(chat), "action" => action_obj))
+          else
+            client.action(chat, action_obj) { sleep(seconds) }
+          end
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "action" => kind)
+          else
+            @out.puts "Sent action #{kind}."
           end
         end
       end

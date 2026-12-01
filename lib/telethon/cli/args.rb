@@ -69,6 +69,39 @@ module Telethon
 
         value.to_i
       end
+
+      # Parses a Unix timestamp, relative offset (+30s, +10m, +2h, +1d), or ISO-8601 date/time.
+      def parse_time(value, what = "time")
+        raw = value.to_s.strip
+        return raw.to_i if raw.match?(/\A\d+\z/)
+
+        if (m = raw.match(/\A\+(\d+)([smhd])\z/i))
+          mult = case m[2].downcase
+                 when "s" then 1
+                 when "m" then 60
+                 when "h" then 3600
+                 else 86_400
+                 end
+          return Time.now.to_i + (m[1].to_i * mult)
+        end
+
+        if (m = raw.match(/\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?\z/))
+          offset = 0
+          tz = m[7]
+          if tz && tz != "Z"
+            sign = tz.start_with?("-") ? -1 : 1
+            digits = tz[1..].delete(":")
+            offset = sign * ((digits[0, 2].to_i * 3600) + (digits[2, 2].to_i * 60))
+          end
+          begin
+            return Time.utc(m[1].to_i, m[2].to_i, m[3].to_i, m[4].to_i, m[5].to_i, m[6].to_i).to_i - offset
+          rescue ArgumentError
+            # fall through to UsageError
+          end
+        end
+
+        raise UsageError, "invalid #{what}: #{value} (use ISO-8601, Unix timestamp, or +10m/+2h/+1d)"
+      end
     end
   end
 end

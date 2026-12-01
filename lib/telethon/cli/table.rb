@@ -250,18 +250,133 @@ module Telethon
         {
           name: "send",
           group: "Writing",
-          usage: "send CHAT TEXT [--topic ID] [--file PATH]... [--json]",
-          summary: "send a message; with --file, documents with TEXT as caption",
+          usage: "send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--force-document] [--json]",
+          summary: "send a message or media (supports scheduling via --at)",
           positionals: %w[CHAT TEXT],
-          spec: { "--topic" => :value, "--file" => :list, "--json" => :flag },
+          spec: { "--topic" => :value, "--at" => :value, "--file" => :list, "--voice" => :flag,
+                  "--video-note" => :flag, "--album" => :flag, "--force-document" => :flag, "--json" => :flag },
           json: true,
           options: {
             "--topic" => "forum topic ID to post in",
-            "--file" => "attach a file (repeatable)",
+            "--at" => "schedule delivery (ISO-8601, Unix timestamp, or +10m/+2h/+1d)",
+            "--file" => "attach a file (repeatable; use - to read from stdin)",
+            "--voice" => "send audio file as a voice note",
+            "--video-note" => "send video file as a round video note",
+            "--album" => "group attached files as an album",
+            "--force-document" => "send images/videos as uncompressed documents",
             "--json" => "print sent messages as JSON"
           },
-          example: "tg send me \"hello world\"",
+          example: "tg send me \"hello world\" --at +10m",
           json_shape: '{"ok": true, "ids": [42], "messages": [...]}'
+        },
+        {
+          name: "reply",
+          group: "Writing",
+          usage: "reply CHAT ID TEXT [--json]",
+          summary: "reply to a specific message",
+          positionals: %w[CHAT ID TEXT],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print sent message as JSON"
+          },
+          example: "tg reply me 42 \"got it\"",
+          json_shape: '{"ok": true, "id": 43, "message": {...}}'
+        },
+        {
+          name: "pin",
+          group: "Writing",
+          usage: "pin CHAT ID [--notify] [--pm-oneside] [--json]",
+          summary: "pin a message in a chat",
+          positionals: %w[CHAT ID],
+          spec: { "--notify" => :flag, "--pm-oneside" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--notify" => "notify chat members of the pin",
+            "--pm-oneside" => "pin only on your side in a private chat",
+            "--json" => "print result as JSON"
+          },
+          example: "tg pin @example_group 42",
+          json_shape: '{"ok": true, "id": 42}'
+        },
+        {
+          name: "unpin",
+          group: "Writing",
+          usage: "unpin CHAT [ID] [--notify] [--json]",
+          summary: "unpin one message, or all messages when ID is omitted",
+          positionals: ["CHAT"],
+          spec: { "--notify" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--notify" => "notify chat members",
+            "--json" => "print result as JSON"
+          },
+          example: "tg unpin @example_group 42",
+          json_shape: '{"ok": true, "id": 42}'
+        },
+        {
+          name: "mark-read",
+          group: "Writing",
+          usage: "mark-read CHAT [MAX_ID] [--clear-mentions] [--clear-reactions] [--json]",
+          summary: "mark messages read up to MAX_ID (default all)",
+          positionals: ["CHAT"],
+          spec: { "--clear-mentions" => :flag, "--clear-reactions" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--clear-mentions" => "also mark unread mentions as read",
+            "--clear-reactions" => "also mark unread reactions as read",
+            "--json" => "print result as JSON"
+          },
+          example: "tg mark-read @example_group",
+          json_shape: '{"ok": true, "max_id": 0}'
+        },
+        {
+          name: "react",
+          group: "Writing",
+          usage: "react CHAT ID [EMOJI] [--big] [--json]",
+          summary: "add or clear a reaction on a message",
+          positionals: %w[CHAT ID],
+          spec: { "--big" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--big" => "play a larger reaction animation",
+            "--json" => "print result as JSON"
+          },
+          example: "tg react me 42 👍",
+          json_shape: '{"ok": true, "id": 42, "reaction": "👍"}'
+        },
+        {
+          name: "draft",
+          group: "Writing",
+          usage: "draft [CHAT] [TEXT] [--clear] [--send] [--reply-to ID] [--json]",
+          summary: "list, inspect, set, send, or clear message drafts",
+          positionals: [],
+          spec: { "--clear" => :flag, "--send" => :flag, "--reply-to" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--clear" => "clear the draft for CHAT",
+            "--send" => "send the saved draft for CHAT",
+            "--reply-to" => "message ID the draft replies to",
+            "--json" => "print draft(s) as JSON"
+          },
+          example: "tg draft me \"remember to call\"",
+          json_shape: '{"chat_id": 1, "text": "...", "reply_to_msg_id": null, "date": "..."}'
+        },
+        {
+          name: "typing",
+          group: "Writing",
+          usage: "typing CHAT [--action KIND] [--seconds N] [--json]",
+          summary: "send a chat action (typing, photo, record-voice, cancel, ...)",
+          positionals: ["CHAT"],
+          spec: { "--action" => :value, "--seconds" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--action" => "action name (default typing; see ChatAction::NAMES)",
+            "--seconds" => "hold action for N seconds before cancelling (default 0: single signal)",
+            "--json" => "print result as JSON"
+          },
+          example: "tg typing @example_user --action typing",
+          json_shape: '{"ok": true, "action": "typing"}'
         },
         {
           name: "edit",
