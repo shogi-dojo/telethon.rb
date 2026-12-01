@@ -100,6 +100,41 @@ namespace :dist do
   end
 end
 
+desc "Check install.sh against build/dist as a local mirror: here, with a bad checksum, and in Ubuntu 22.04 " \
+     "on amd64 and arm64 (needs podman; LINUX=0 skips the containers)"
+task :test_install do
+  require "tmpdir"
+  require "open3"
+  sh "shellcheck install.sh" if system("command -v shellcheck >/dev/null 2>&1")
+  Rake::Task["dist:package"].invoke unless File.exist?("build/dist/SHA256SUMS")
+  mirror = File.expand_path("build/dist")
+  Dir.mktmpdir do |tmp|
+    env = { "TG_BASE_URL" => "file://#{mirror}", "TG_INSTALL_DIR" => "#{tmp}/bin" }
+    sh env, "sh install.sh"
+    version, = Open3.capture2("#{tmp}/bin/tg", "--version")
+    abort "the installed tg answered #{version.inspect}" unless version.start_with?("tg ")
+    puts "ok - installs from a mirror: #{version}"
+
+    bad = "#{tmp}/bad"
+    cp_r mirror, bad
+    File.write("#{bad}/SHA256SUMS", File.read("#{bad}/SHA256SUMS").gsub(/^\h/, "0"))
+    _, err, status = Open3.capture3(env.merge("TG_BASE_URL" => "file://#{bad}", "TG_INSTALL_DIR" => "#{tmp}/bad-bin"),
+                                    "sh install.sh")
+    abort "a bad checksum was accepted" if status.success? || File.exist?("#{tmp}/bad-bin/tg")
+    abort "no checksum message: #{err}" unless err.include?("checksum mismatch")
+    puts "ok - refuses an archive whose checksum does not match"
+  end
+  next if ENV["LINUX"] == "0"
+
+  %w[arm64 amd64].each do |arch|
+    script = "apt-get update -qq >/dev/null && apt-get install -y -qq curl >/dev/null && " \
+             "TG_BASE_URL=file:///dist sh /install.sh && ~/.local/bin/tg --version"
+    sh "podman", "run", "--rm", "--platform", "linux/#{arch}", "-v", "#{mirror}:/dist:ro",
+       "-v", "#{File.expand_path('install.sh')}:/install.sh:ro", "docker.io/library/ubuntu:22.04", "sh", "-c", script
+    puts "ok - installs on Ubuntu 22.04 #{arch}"
+  end
+end
+
 # The Telethon commit data/api.tl was copied from; the oracle runs that exact Telethon.
 TELETHON_COMMIT = "6eee46295bc3de278277fdbfdd6ed73bfccfb0ce"
 
