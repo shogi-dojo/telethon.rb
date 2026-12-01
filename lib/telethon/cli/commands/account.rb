@@ -1,0 +1,199 @@
+# frozen_string_literal: true
+
+module Telethon
+  module CLI
+    module AccountCommands
+      private
+
+      def login(args)
+        _rest, options = parse_for("login", args)
+        raise UsageError, "--qr and --bot-token cannot go together" if options["--qr"] && options["--bot-token"]
+
+        config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
+        if options["--bot-token"]
+          token = ENV.fetch("TG_BOT_TOKEN", "").strip
+          if token.empty?
+            token = tty? ? ask_hidden("Bot token (hidden): ") : @input.gets.to_s.strip
+          end
+          fail!("No bot token provided (set TG_BOT_TOKEN or pass it on stdin).") if token.empty?
+          unless config["api_id"]
+            if !ENV.fetch("TG_API_ID", "").empty? && !ENV.fetch("TG_API_HASH", "").empty?
+              config["api_id"] = Integer(ENV.fetch("TG_API_ID"), 10)
+              config["api_hash"] = ENV.fetch("TG_API_HASH")
+              save_config(config)
+            else
+              fail!("login needs an interactive terminal to enter API id/hash (or set TG_API_ID and TG_API_HASH).") unless tty?
+              @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
+              config["api_id"] = Integer(ask("API id: "), 10)
+              config["api_hash"] = ask_hidden("API hash (hidden): ")
+              save_config(config)
+            end
+          end
+          PrivateFiles.directory(@home)
+          client = new_client(config)
+          client.connect
+          client.sign_in(bot_token: token) unless client.session.exists? && client.authorized?
+        else
+          fail!("login needs an interactive terminal: ssh -t ...") unless tty?
+          unless config["api_id"]
+            @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
+            config["api_id"] = Integer(ask("API id: "), 10)
+            config["api_hash"] = ask_hidden("API hash (hidden): ")
+            save_config(config)
+          end
+          PrivateFiles.directory(@home)
+          client = new_client(config)
+          client.connect
+          unless client.session.exists? && client.authorized?
+            options["--qr"] ? login_with_qr(client) : login_with_code(client)
+          end
+        end
+        me = client.get_me
+        config["account"] = me["username"]
+        save_config(config)
+        @out.puts "Logged in as @#{me['username']} (#{me['id']}). Session: #{client.session.session_path}"
+      ensure
+        client&.disconnect
+      end
+
+      def login_with_code(client)
+        phone = ask("Phone, international format (+380...): ")
+        sent = client.send_code(phone)
+        @out.puts "Code sent via #{Client.code_delivery(sent)}."
+        code = ask(Commands::CODE_PROMPT)
+        if code.empty?
+          sent = client.resend_code(phone, sent["phone_code_hash"])
+          @out.puts "Resent via #{Client.code_delivery(sent)}."
+          code = ask("Code: ")
+        end
+        begin
+          client.sign_in(phone, code, sent["phone_code_hash"])
+        rescue RPCError => e
+          raise unless e.name == "SESSION_PASSWORD_NEEDED"
+
+          client.check_password(ask_hidden("2FA password (hidden): "))
+        end
+      end
+
+      def login_with_qr(client)
+        qr = client.qr_login
+        loop do
+          @out.print QR.new(qr.url).to_terminal
+          @out.puts "Scan with the account's phone: Settings > Devices > Link Desktop Device. Waiting 60s..."
+          begin
+            return if qr.wait(60)
+          rescue RPCError => e
+            raise unless e.name == "SESSION_PASSWORD_NEEDED"
+
+            client.check_password(ask_hidden("2FA password (hidden): "))
+            return
+          end
+          qr.recreate
+        end
+      end
+
+      def logout(args)
+        _rest, opts = parse_for("logout", args)
+        with_client do |client|
+          fail!("Log out failed.") unless client.log_out
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true)
+          else
+            @out.puts "Logged out."
+          end
+        end
+      end
+
+      def two_fa(args)
+        rest, opts = parse_for("2fa", args)
+        action = rest[0]
+        usage_error("2fa", "2fa action must be set or remove") unless %w[set remove].include?(action)
+        fail!("2fa needs an interactive terminal: ssh -t ...") unless tty?
+
+        with_client do |client|
+          if action == "set"
+            pwd = client.call(TL.make("account.getPassword"))
+            current = pwd["has_password"] ? ask_hidden("Current 2FA password (hidden): ") : nil
+            new_pw = ask_hidden("New 2FA password (hidden): ")
+            fail!("New password cannot be empty.") if new_pw.empty?
+            confirm = ask_hidden("Confirm new 2FA password (hidden): ")
+            fail!("Passwords do not match.") unless new_pw == confirm
+            email = opts["--email"]
+            cb = email ? ->(len) { ask("Email verification code (#{len} digits): ") } : nil
+            client.edit_2fa(current_password: current, new_password: new_pw, hint: opts["--hint"] || "",
+                            email: email, email_code_callback: cb)
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "action" => "set")
+            else
+              @out.puts "2FA password updated."
+            end
+          else
+            current = ask_hidden("Current 2FA password (hidden): ")
+            fail!("Current password cannot be empty.") if current.empty?
+            client.edit_2fa(current_password: current)
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "action" => "remove")
+            else
+              @out.puts "2FA password removed."
+            end
+          end
+        end
+      end
+
+      def import_session(args)
+        rest, opts = parse_for("import-session", args)
+        session = Session.new(@home)
+        fail!("#{session.session_path} exists already; remove it to import again.") if session.exists?
+
+        if opts["--string"]
+          unless rest.empty?
+            raise UsageError, "do not pass the session string as an argument; pass it via TG_SESSION_STRING or stdin"
+          end
+
+          str = ENV.fetch("TG_SESSION_STRING", "").strip
+          if str.empty?
+            str = tty? ? ask_hidden("Session string (hidden): ") : @input.gets.to_s.strip
+          end
+          fail!("No session string provided (set TG_SESSION_STRING or pass it on stdin).") if str.empty?
+
+          imported = begin
+                       StringSession.new(str)
+                     rescue ArgumentError => e
+                       fail!(e.message)
+                     end
+          fail!("Session string has no auth key.") unless imported.auth_key
+
+          session.set_dc(imported.dc_id, imported.address, imported.port)
+          session.auth_key = imported.auth_key
+          session.save
+          @out.puts "Imported data center #{session.dc_id} from session string into #{@home}."
+        else
+          file = rest[0] || File.join(@home, "manager.session")
+          count = SessionImport.run(file, session)
+          @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+        end
+      rescue SessionImport::Error => e
+        fail!(e.message)
+      end
+
+      def export_session(args)
+        parse_for("export-session", args)
+        session = Session.new(@home)
+        unless session.exists? && session.auth_key
+          raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
+        end
+
+        @err.puts "WARNING: this session string grants full access to the Telegram account. Keep it secret."
+        @out.puts StringSession.save(session)
+      end
+
+      def whoami(args)
+        parse_for("whoami", args)
+        with_client do |client|
+          me = client.get_me
+          @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
+        end
+      end
+    end
+  end
+end
