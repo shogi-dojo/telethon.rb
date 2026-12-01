@@ -5,6 +5,7 @@
 # Every file is named here, literally: a Spinel build resolves requires when it compiles, so a glob or a
 # computed path would build a binary missing the file.
 require_relative "telethon/version"
+require_relative "telethon/error_data"
 require_relative "telethon/errors"
 require_relative "telethon/crypto/native"
 require_relative "telethon/crypto/hashes"

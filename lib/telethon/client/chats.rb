@@ -436,7 +436,7 @@ module Telethon
         chat["full_chat"]["participants"]["participants"].each do |participant|
           return ParticipantPermissions.new(participant, true) if participant["user_id"] == user_id
         end
-        raise RPCError.new(400, "USER_NOT_PARTICIPANT", "messages.getFullChat")
+        raise RPCError.from_rpc(400, "USER_NOT_PARTICIPANT", "messages.getFullChat")
       else
         raise ArgumentError, "You must pass either a channel or a chat"
       end

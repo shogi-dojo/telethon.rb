@@ -118,14 +118,36 @@ A.test("rpc_error raises with its name and value") do
   error = nil
   begin
     sender.call(TL.make("help.getConfig"))
-  rescue Telethon::RPCError => e
+  rescue Telethon::FloodWaitError => e
     error = e
   end
-  A.assert !error.nil?, "expected an RPCError"
+  A.assert !error.nil?, "expected a FloodWaitError"
+  A.assert error.is_a?(Telethon::FloodError)
+  A.assert error.is_a?(Telethon::RPCError)
   A.assert_equal 420, error.code
   A.assert_equal "FLOOD_WAIT", error.name
   A.assert_equal 7, error.value
+  A.assert_equal 7, error.seconds
   A.assert error.flood_wait?
+
+  # Verify captured attributes and base-class dispatch.
+  mig = Telethon::RPCError.from_rpc(303, "USER_MIGRATE_4", "auth.sendCode")
+  A.assert mig.is_a?(Telethon::UserMigrateError)
+  A.assert mig.is_a?(Telethon::InvalidDCError)
+  A.assert_equal 4, mig.new_dc
+  A.assert mig.migrate?
+
+  part = Telethon::RPCError.from_rpc(400, "FILE_PART_3_MISSING", "upload.saveFilePart")
+  A.assert part.is_a?(Telethon::FilePartMissingError)
+  A.assert_equal 3, part.which
+
+  email = Telethon::RPCError.from_rpc(400, "EMAIL_UNCONFIRMED_6", "account.updatePasswordSettings")
+  A.assert email.is_a?(Telethon::EmailUnconfirmedError)
+  A.assert_equal 6, email.code_length
+
+  bio = Telethon::RPCError.from_rpc(400, "ABOUT_TOO_LONG", "account.updateProfile")
+  A.assert bio.is_a?(Telethon::BadRequestError)
+  A.assert_equal "The provided bio is too long", bio.description
 end
 
 # A fake transport for Client reconnect tests: decrypts packets with the client's auth key,

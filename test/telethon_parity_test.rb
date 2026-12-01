@@ -147,3 +147,42 @@ A.test("QR version, chosen mask and terminal drawing match qrcode") do
   drawn = fx("qr_terminal").dup.force_encoding(Encoding::UTF_8)
   A.assert_equal drawn, code.to_terminal
 end
+
+ERROR_PARITY = [
+  ["flood_wait", 420, "FLOOD_WAIT_7", true],
+  ["flood_premium", 420, "FLOOD_PREMIUM_WAIT_15", true],
+  ["slowmode", 420, "SLOWMODE_WAIT_30", true],
+  ["takeout_delay", 420, "TAKEOUT_INIT_DELAY_120", true],
+  ["user_migrate", 303, "USER_MIGRATE_4", true],
+  ["file_migrate", 303, "FILE_MIGRATE_5", true],
+  ["email_unconfirmed", 400, "EMAIL_UNCONFIRMED_6", true],
+  ["file_part_missing", 400, "FILE_PART_3_MISSING", true],
+  ["session_password", 401, "SESSION_PASSWORD_NEEDED", true],
+  ["phone_code_invalid", 400, "PHONE_CODE_INVALID", true],
+  ["channel_private", 400, "CHANNEL_PRIVATE", true],
+  ["chat_write_forbidden", 403, "CHAT_WRITE_FORBIDDEN", true],
+  ["auth_key_duplicated", 406, "AUTH_KEY_DUPLICATED", true],
+  ["not_found", 404, "METHOD_INVALID", false],
+  ["server_error", -500, "NO_WORKERS_RUNNING", false],
+  ["timed_out", -503, "Timeout", false],
+  ["unknown_400", 400, "ABOUT_TOO_LONG", false]
+].freeze
+
+A.test("RPC error mapping matches Telethon's hierarchy and descriptions") do
+  ERROR_PARITY.each do |label, code, raw_msg, has_specific|
+    expected_cls, expected_base, expected_desc = fx("err_#{label}").split("|", 3)
+    err = Telethon::RPCError.from_rpc(code, raw_msg, "ping")
+    actual_cls = err.class.name.split("::").last
+    actual_base = err.class.superclass.name.split("::").last
+    if has_specific
+      A.assert_equal [label, expected_cls], [label, actual_cls]
+      A.assert_equal [label, expected_base], [label, actual_base]
+      A.assert_equal [label, expected_desc], [label, err.description]
+    else
+      # Unlisted specific errors fall back to their Telethon base class and keep the table description.
+      want_cls = expected_base == "RPCError" ? expected_cls : expected_base
+      A.assert_equal [label, want_cls], [label, actual_cls]
+      A.assert_equal [label, expected_desc], [label, err.description] if Telethon::ErrorData::EXACT.key?(raw_msg.upcase)
+    end
+  end
+end
