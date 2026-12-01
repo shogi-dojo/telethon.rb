@@ -194,6 +194,17 @@ module Telethon
 
       def send_packet(data)
         @io.write(@codec.encode_packet(data))
+        @outstanding = outstanding + 1
+      end
+
+      # Over HTTP, Telegram answers each POST once: the number of POSTs whose answer is unread. A
+      # read with none outstanding would wait forever, so the sender first sends http_wait.
+      def outstanding
+        @outstanding || 0
+      end
+
+      def http?
+        @connection == :http
       end
 
       def ready?(timeout)
@@ -201,7 +212,9 @@ module Telethon
       end
 
       def recv_packet
-        @codec.read_packet(@io)
+        packet = @codec.read_packet(@io)
+        @outstanding = outstanding - 1 if outstanding.positive?
+        packet
       end
 
       private

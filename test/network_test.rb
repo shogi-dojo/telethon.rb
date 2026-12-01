@@ -423,3 +423,43 @@ A.test("HTTP CONNECT proxy handshake, proxy parsing, Client#set_proxy, and FakeT
   end
   A.assert refused, "expected FakeTLS ee secret to raise ArgumentError"
 end
+
+# Telegram over HTTP: one answer per POST, and a result that is not ready yet comes only in the answer
+# to a later POST, such as http_wait.
+class HttpFakeServer < FakeServer
+  def initialize(state)
+    super
+    @pending = nil
+  end
+
+  def http?
+    true
+  end
+
+  def outstanding
+    @inbox.size
+  end
+
+  def send_packet(packet)
+    msg_id, _seq, body = decrypt_from_client(packet)
+    ctor = TL.schema.function_with_id(body.unpack1("L<")) || TL.schema.with_id(body.unpack1("L<"))
+    name = ctor ? ctor.name : "?"
+    @requests << name
+    if name == "http_wait" && @pending
+      result = TL.encode(TL.make("nearestDc", "country" => "JP", "this_dc" => 2, "nearest_dc" => 5))
+      @inbox << packet(rpc_result(@pending, result))
+      @pending = nil
+    else
+      @pending = msg_id if name == "help.getNearestDc"
+      @inbox << "".b # nothing ready for this POST
+    end
+  end
+end
+
+A.test("over HTTP, a result that comes later is fetched with http_wait") do
+  state = NET::State.new(NET::AuthKey.new(Telethon::Crypto.sha512("k") * 4))
+  server = HttpFakeServer.new(state)
+  sender = NET::Sender.new(server, state)
+  A.assert_equal "JP", sender.call(TL.make("help.getNearestDc"))["country"]
+  A.assert_equal ["help.getNearestDc", "http_wait"], server.requests.reject { |n| n == "msgs_ack" }
+end
