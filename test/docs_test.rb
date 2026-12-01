@@ -35,10 +35,10 @@ A.test("relative markdown links in README.md and docs/*.md resolve and no real s
       A.assert !text.match?(/api_hash[^\n]{0,20}(?!0123456789abcdef)[0-9a-f]{32}/i), "possible api_hash in #{file}"
       A.assert !text.match?(/\b1[A-Za-z0-9_-]{300,}\b/), "possible StringSession in #{file}"
 
-      # Strip fenced code blocks before checking markdown links.
-      prose = text.gsub(/^```.*?^```/m, "")
+      # Strip fenced code blocks and inline code spans before checking markdown links.
+      prose = text.gsub(/^```.*?^```/m, "").gsub(/`[^`\n]*`/, "")
       prose.scan(/\[[^\]]+\]\(([^)]+)\)/).flatten.each do |target|
-        next if target.start_with?("http://", "https://", "mailto:", "#")
+        next if target.start_with?("http://", "https://", "mailto:", "tg://", "#")
 
         rel = target.split("#", 2)[0]
         next if rel.empty?
