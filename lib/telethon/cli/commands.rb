@@ -17,6 +17,7 @@ module Telethon
       def dispatch(command, args)
         case command
         when "login" then login(args)
+        when "logout" then logout(args)
         when "import-session" then import_session(args)
         when "whoami" then whoami(args)
         when "topics" then topics(args)
@@ -162,6 +163,18 @@ module Telethon
             return
           end
           qr.recreate
+        end
+      end
+
+      def logout(args)
+        _rest, opts = parse(args, "logout [--json]", [], "--json" => :flag)
+        with_client do |client|
+          fail!("Log out failed.") unless client.log_out
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true)
+          else
+            @out.puts "Logged out."
+          end
         end
       end
 

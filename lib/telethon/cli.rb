@@ -31,6 +31,7 @@ module Telethon
 
       commands:
         login [--qr]                     log in once, interactively
+        logout [--json]                  log out and remove the saved session
         import-session [FILE]            take over a Telethon .session (default: $TG_HOME/manager.session)
         whoami                           show the logged-in account
         topics CHAT                      list a forum's topics

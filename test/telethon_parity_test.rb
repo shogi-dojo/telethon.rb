@@ -60,6 +60,7 @@ OBJECTS = {
                                                                                        "thumb_size" => "")),
   "send_code" => make("auth.sendCode", "phone_number" => "+380000000000", "api_id" => 12_345,
                                        "api_hash" => "0123abcd", "settings" => make("codeSettings")),
+  "log_out" => make("auth.logOut"),
   "export_token" => make("auth.exportLoginToken", "api_id" => 12_345, "api_hash" => "0123abcd", "except_ids" => []),
   "forum_topics" => make("messages.getForumTopics", "peer" => PEER, "offset_date" => 0, "offset_id" => 0,
                                                     "offset_topic" => 0, "limit" => 100),

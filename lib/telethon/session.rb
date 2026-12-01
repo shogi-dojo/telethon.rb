@@ -108,6 +108,19 @@ module Telethon
       @entities_changed = false
     end
 
+    def delete
+      File.delete(session_path) if File.exist?(session_path)
+      File.delete(entities_path) if File.exist?(entities_path)
+      @auth_key = nil
+      @user_id = nil
+      @bot = nil
+      @update_state = nil
+      @channel_pts = {}
+      @entities = {}
+      @entities_changed = false
+      true
+    end
+
     private
 
     def load

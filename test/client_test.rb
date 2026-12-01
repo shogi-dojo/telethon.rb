@@ -217,3 +217,28 @@ A.test("get_me remembers the account's id, which makes messages to Saved Message
   A.assert_equal "inputPeerSelf", found.input_chat.name
   A.assert_equal %w[users.getUsers users.getUsers messages.getMessages], sender.requests.map(&:name)
 end
+
+A.test("log_out sends auth.logOut, disconnects, and deletes session files") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "auth.logOut" then make("auth.loggedOut")
+    end
+  end
+  client.session.auth_key = ("k" * 256).b
+  client.session.remember(11, 5, "alice", "Alice")
+  client.session.save
+  A.assert File.exist?(client.session.session_path)
+  A.assert File.exist?(client.session.entities_path)
+  A.assert_equal true, client.log_out
+  A.assert_equal ["auth.logOut"], sender.requests.map(&:name)
+  A.assert !client.connected?
+  A.assert !File.exist?(client.session.session_path)
+  A.assert !File.exist?(client.session.entities_path)
+
+  # Returns false on RPCError without deleting session.
+  client2, = client_with { |r| raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name) }
+  client2.session.auth_key = ("k" * 256).b
+  client2.session.save
+  A.assert_equal false, client2.log_out
+  A.assert File.exist?(client2.session.session_path)
+end

@@ -87,6 +87,7 @@ tl = {
         id=1, access_hash=2, file_reference=b"ref", thumb_size=""), offset=524288, limit=524288, precise=True),
     "send_code": f.auth.SendCodeRequest(phone_number="+380000000000", api_id=12345, api_hash="0123abcd",
                                         settings=t.CodeSettings()),
+    "log_out": f.auth.LogOutRequest(),
     "export_token": f.auth.ExportLoginTokenRequest(api_id=12345, api_hash="0123abcd", except_ids=[]),
     "forum_topics": f.messages.GetForumTopicsRequest(peer=peer, offset_date=None, offset_id=0,
                                                      offset_topic=0, limit=100),

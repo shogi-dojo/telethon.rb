@@ -189,3 +189,17 @@ A.test("send refuses a missing file; forward sends from Saved without the header
   A.assert_equal "Forwarded as message 900.\nDeleted 1 source messages.\n", out
   A.assert_equal true, sender.requests.find { |r| r.name == "messages.forwardMessages" }["drop_author"]
 end
+
+A.test("logout calls auth.logOut and removes the session files") do
+  status, out, err, sender, home = tg(["logout"], "auth.logOut" => make("auth.loggedOut"))
+  A.assert_equal 0, status
+  A.assert_equal "Logged out.\n", out
+  A.assert_equal "", err
+  A.assert sender.requests.any? { |r| r.name == "auth.logOut" }
+  A.assert !File.exist?(File.join(home, "session.json"))
+  A.assert !File.exist?(File.join(home, "entities.json"))
+
+  status2, out2, = tg(["logout", "--json"], "auth.logOut" => make("auth.loggedOut"))
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true }, JSON.parse(out2))
+end

@@ -57,6 +57,17 @@ module Telethon
       QRLogin.new(self, except_ids).recreate
     end
 
+    # Logs out of Telegram (auth.logOut), disconnects, and removes the session files.
+    def log_out
+      call(TL.make("auth.logOut"))
+      @updates_started = false
+      disconnect
+      @session.delete
+      true
+    rescue RPCError
+      false
+    end
+
     # The logged-in user. Remembers its id in the session when it did not have it (an imported
     # Telethon session does not), as Telethon keeps its own: Message#out? and events need it.
     def get_me
