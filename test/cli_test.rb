@@ -351,3 +351,38 @@ A.test("login --bot-token reads token from stdin or TG_BOT_TOKEN (never argv)") 
   # --bot-token refuses a value on argv (--bot-token=...)
   A.assert_equal 2, tg(["login", "--bot-token=secret"])[0]
 end
+
+A.test("inline lists inline bot results and --pick sends the chosen result") do
+  bot = make("user", "id" => 99, "bot" => true, "access_hash" => 7, "first_name" => "InlineBot", "username" => "inbot")
+  res_obj = make("messages.botResults", "query_id" => 555, "cache_time" => 30, "users" => [], "results" => [
+    make("botInlineResult", "id" => "a1", "type" => "article", "title" => "First", "description" => "Desc 1",
+                            "send_message" => make("botInlineMessageText", "message" => "m1")),
+    make("botInlineResult", "id" => "a2", "type" => "article", "title" => "Second", "description" => "Desc 2",
+                            "send_message" => make("botInlineMessageText", "message" => "m2"))
+  ])
+  send_inline = lambda do |req|
+    sent = text_message(701, "m2")
+    make("updates", "updates" => [make("updateMessageID", "id" => 701, "random_id" => req["random_id"]),
+                                  make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
+                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  answers = {
+    "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 99),
+                                                                "chats" => [], "users" => [bot]),
+    "messages.getInlineBotResults" => res_obj,
+    "messages.sendInlineBotResult" => send_inline
+  }
+  status, out, err = tg(%w[inline @inbot hello], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  A.assert_equal "0\tarticle\tFirst\tDesc 1\n1\tarticle\tSecond\tDesc 2\n", out
+
+  status2, out2, = tg(%w[inline @inbot hello --json], answers)
+  A.assert_equal 0, status2
+  A.assert_equal "a1", JSON.parse(out2)[0]["id"]
+
+  status3, out3, _err3, sender3 = tg(%w[inline @inbot hello --pick 1 --to -1000000000123 --json], answers)
+  A.assert_equal 0, status3
+  A.assert_equal({ "id" => 701, "query_id" => 555, "result_id" => "a2" }, JSON.parse(out3))
+  A.assert_equal "a2", sender3.requests.find { |r| r.name == "messages.sendInlineBotResult" }["id"]
+end

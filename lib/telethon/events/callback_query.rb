@@ -73,8 +73,7 @@ module Telethon
           event.data_match = m
           event.pattern_match = m
         elsif @match_proc
-          fn = @match_proc
-          m = fn.call(payload)
+          m = @match_proc.call(payload)
           return false unless m
 
           event.data_match = m
@@ -83,8 +82,7 @@ module Telethon
 
         return true unless @func
 
-        fn = @func
-        fn.call(event) ? true : false
+        @func.call(event) ? true : false
       end
 
       private

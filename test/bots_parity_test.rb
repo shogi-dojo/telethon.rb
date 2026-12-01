@@ -220,3 +220,61 @@ A.test("CallbackQuery builds, filters, answers, edits, deletes and matches Telet
   ev2.edit("updated", buttons: B.inline("Ok", "ok".b))
   A.assert_equal BF::REQUESTS.fetch("edit_inline"), TL.encode(sender.requests[-1]).unpack1("H*")
 end
+
+A.test("InlineQuery, InlineBuilder, inline_query and InlineResult#click match Telethon bytes") do
+  raw_hex, expected_trace = BF::EVENT_TRACES.fetch("inline_query")
+  upd = TL.decode([raw_hex].pack("H*"))
+  iq_builder = Telethon::Events::InlineQuery.new(pattern: /\Ahel/)
+  client, sender = bots_client do |req|
+    case req.name
+    when "messages.setInlineBotResults" then true
+    when "messages.getInlineBotResults"
+      TL.make("messages.botResults", "query_id" => 7007, "cache_time" => 60, "users" => [],
+                                     "gallery" => false, "next_offset" => nil,
+                                     "results" => [
+                                       TL.make("botInlineResult", "id" => "r1", "type" => "article",
+                                                                  "title" => "Hello", "description" => "World",
+                                                                  "url" => "https://example.com",
+                                                                  "send_message" => TL.make("botInlineMessageText", "message" => "hi"))
+                                     ])
+    when "messages.sendInlineBotResult"
+      sent = TL.make("message", "id" => 808, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
+                                "date" => 0, "message" => "hi")
+      TL.make("updates", "updates" => [TL.make("updateMessageID", "id" => 808, "random_id" => req["random_id"]),
+                                       TL.make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
+                         "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+    end
+  end
+  iq_builder.resolve(client)
+  ev = iq_builder.build(upd, 1).attach(client, upd, {})
+  A.assert iq_builder.filter(ev)
+  A.assert_equal expected_trace, "#{ev.id}|#{ev.sender_id}|#{ev.chat_id}|#{ev.text}|#{ev.offset}"
+
+  b = ev.builder
+  art = b.article("Title", "Desc", text: "**bold**", buttons: B.inline("Go", "go".b))
+  ph = b.photo(TL.make("inputPhoto", "id" => 10, "access_hash" => 20, "file_reference" => "r".b), text: "pic")
+  doc = b.document(TL.make("inputDocument", "id" => 30, "access_hash" => 40, "file_reference" => "d".b),
+                   "File", mime_type: "application/pdf", text: "doc")
+  gm = b.game("chess", game: true)
+
+  A.assert_equal BF::REQUESTS.fetch("inline_article"), TL.encode(art).unpack1("H*")
+  A.assert_equal BF::REQUESTS.fetch("inline_photo"), TL.encode(ph).unpack1("H*")
+  A.assert_equal BF::REQUESTS.fetch("inline_document"), TL.encode(doc).unpack1("H*")
+  A.assert_equal BF::REQUESTS.fetch("inline_game"), TL.encode(gm).unpack1("H*")
+
+  ev.answer([art, gm], cache_time: 60, gallery: true, next_offset: "n2", private: true,
+                       switch_pm: "Start", switch_pm_param: "go")
+  A.assert_equal BF::REQUESTS.fetch("set_inline_results"), TL.encode(sender.requests[-1]).unpack1("H*")
+
+  group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
+  results = client.inline_query(BOT_PEER, "hello", entity: group_peer, offset: "p1")
+  A.assert_equal BF::REQUESTS.fetch("get_inline_results"), TL.encode(sender.requests[-1]).unpack1("H*")
+  A.assert_equal 1, results.size
+  A.assert_equal "Hello", results[0].title
+  A.assert results.results_valid?
+
+  client.random_source = ->(_n) { [123_456_789].pack("q>") }
+  sent = results[0].click(reply_to: 5, silent: true, clear_draft: true, hide_via: true)
+  A.assert_equal 808, sent.id
+  A.assert_equal BF::REQUESTS.fetch("send_inline_result"), TL.encode(sender.requests[-1]).unpack1("H*")
+end

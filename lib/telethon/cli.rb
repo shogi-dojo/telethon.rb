@@ -60,6 +60,8 @@ module Telethon
         edit CHAT ID TEXT                replace the text (or caption) of a message you sent
         forward CHAT ID... [--from CHAT] [--delete-source]
                                          forward without the "Forwarded from" header (default from: me)
+        inline BOT QUERY [--pick N] [--to CHAT] [--json]
+                                         query an inline bot, optionally sending result N
         --version
 
       exit codes:

@@ -5,6 +5,7 @@ byte-identical parity on both CRuby and Spinel.
 
 Run with `rake oracle`, which pins Telethon to the commit data/api.tl was copied from.
 """
+import asyncio
 import os
 import struct
 import sys
@@ -14,7 +15,7 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "test", "fixtures", "t
 
 import telethon  # noqa: E402
 from telethon import TelegramClient, Button, events  # noqa: E402
-from telethon.tl import types as t, functions as f  # noqa: E402
+from telethon.tl import types as t, functions as f, custom  # noqa: E402
 
 BOT_PEER = t.InputPeerUser(user_id=99, access_hash=7)
 GROUP_PEER = t.InputPeerChannel(channel_id=600, access_hash=88)
@@ -58,12 +59,42 @@ cb_inline_update = t.UpdateInlineBotCallbackQuery(
 
 ev1 = events.CallbackQuery.build(cb_update)
 ev2 = events.CallbackQuery.build(cb_inline_update)
+iq_update = t.UpdateBotInlineQuery(query_id=7007, user_id=11, query="hello", offset="p2")
+ev3 = events.InlineQuery.build(iq_update)
 event_traces = {
     "callback_normal": [bytes(cb_update).hex(), "%d|%d|%d|%d|%s|%s" % (
         ev1.id, ev1.sender_id, ev1.chat_id, ev1.message_id, ev1.data.decode(), ev1.via_inline)],
     "callback_inline": [bytes(cb_inline_update).hex(), "%d|%d|%d|%d|%s|%s" % (
         ev2.id, ev2.sender_id, ev2.chat_id, ev2.message_id, ev2.data.decode(), ev2.via_inline)],
+    "inline_query": [bytes(iq_update).hex(), "%d|%d|%d|%s|%s" % (
+        ev3.id, ev3.sender_id, ev3.chat_id, ev3.text, ev3.offset)],
 }
+
+# InlineBuilder results and set/get/send inline bot requests.
+async def build_inline_fixtures():
+    cl = TelegramClient(None, 1, "1")
+    b = custom.InlineBuilder(cl)
+    art = await b.article("Title", "Desc", text="**bold**", buttons=Button.inline("Go", b"go"))
+    ph = await b.photo(t.InputPhoto(id=10, access_hash=20, file_reference=b"r"), text="pic")
+    doc = await b.document(t.InputDocument(id=30, access_hash=40, file_reference=b"d"), "File",
+                           mime_type="application/pdf", text="doc")
+    gm = await b.game("chess", game=True)
+    return {
+        "inline_article": art,
+        "inline_photo": ph,
+        "inline_document": doc,
+        "inline_game": gm,
+        "set_inline_results": f.messages.SetInlineBotResultsRequest(
+            query_id=7007, results=[art, gm], cache_time=60, gallery=True, next_offset="n2",
+            private=True, switch_pm=t.InlineBotSwitchPM(text="Start", start_param="go")),
+        "get_inline_results": f.messages.GetInlineBotResultsRequest(
+            bot=t.InputUser(user_id=99, access_hash=7), peer=GROUP_PEER, query="hello", offset="p1"),
+        "send_inline_result": f.messages.SendInlineBotResultRequest(
+            peer=GROUP_PEER, query_id=7007, id="r1", random_id=123456789, silent=True, clear_draft=True,
+            hide_via=True, reply_to=t.InputReplyToMessage(reply_to_msg_id=5)),
+    }
+
+requests.update(asyncio.run(build_inline_fixtures()))
 
 
 def rb(value):

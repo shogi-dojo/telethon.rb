@@ -30,6 +30,7 @@ module Telethon
         when "send" then send_command(args)
         when "edit" then edit(args)
         when "forward" then forward(args)
+        when "inline" then inline_command(args)
         else raise Failure, "tg: unknown command #{command} (see tg --help)"
         end
       end
@@ -478,6 +479,42 @@ module Telethon
           if options[:delete_source]
             client.delete_messages(source, ids)
             @out.puts "Deleted #{ids.size} source messages."
+          end
+        end
+      end
+
+      def inline_command(args)
+        rest, opts = parse(args, "inline BOT QUERY [--pick N] [--to CHAT] [--json]", %w[BOT QUERY],
+                           "--pick" => :value, "--to" => :value, "--json" => :flag)
+        bot_ref = rest[0]
+        query = rest[1..].join(" ")
+        pick = opts["--pick"] && Args.integer(opts["--pick"], "--pick")
+        raise UsageError, "--pick must be >= 0" if pick && pick.negative?
+
+        with_client do |client|
+          target = opts["--to"] ? client.get_entity(opts["--to"]) : nil
+          results = client.inline_query(bot_ref, query, entity: target)
+          if pick
+            chosen = results[pick]
+            fail!("No inline result at index #{pick} (#{results.size} available).") unless chosen
+            dest = target || client.get_entity("me")
+            sent = chosen.click(dest)
+            if opts["--json"]
+              @out.puts JSON.generate("id" => sent&.id, "query_id" => results.query_id, "result_id" => chosen.result["id"])
+            else
+              @out.puts "Sent message #{sent&.id}."
+            end
+          elsif opts["--json"]
+            items = []
+            results.each_with_index do |r, i|
+              items << { "index" => i, "id" => r.result["id"], "type" => r.type,
+                         "title" => r.title, "description" => r.description, "url" => r.url }
+            end
+            @out.puts JSON.pretty_generate(items)
+          else
+            results.each_with_index do |r, i|
+              @out.puts "#{i}\t#{r.type}\t#{r.title}\t#{r.description}".rstrip
+            end
           end
         end
       end
