@@ -24,6 +24,92 @@ module Telethon
       CODE_DELIVERY.fetch(type.name, type.name)
     end
 
+    # Starts the client: connects and logs in interactively (phone + code + optional 2FA, or bot_token)
+    # if the session is not yet authorized. Answers self.
+    def start(phone = :default, password = :default, bot_token: nil, force_sms: false,
+              code_callback: nil, first_name: "New User", last_name: "", max_attempts: 3)
+      _ = [force_sms, first_name, last_name]
+      if phone == :default
+        phone = bot_token ? nil : default_phone_prompt
+      end
+      password = default_password_prompt if password == :default
+      code_proc = code_callback || default_code_prompt
+      raise ArgumentError, "code_callback must respond to call" unless code_proc.is_a?(Proc)
+
+      phone_proc = phone.is_a?(Proc) ? phone : nil
+      phone_str = phone.is_a?(Proc) || phone.nil? ? nil : phone.to_s
+      password_proc = password.is_a?(Proc) ? password : nil
+      password_str = password.is_a?(Proc) || password.nil? || password == false ? nil : password.to_s
+
+      raise ArgumentError, "No phone number or bot token provided." if phone_proc.nil? && phone_str.nil? && bot_token.nil?
+      if (!phone_proc.nil? || !phone_str.nil?) && !bot_token.nil?
+        raise ArgumentError, "Both a phone and a bot token provided, must only provide one of either"
+      end
+
+      connect unless connected?
+      return self if authorized?
+
+      if bot_token.nil? && phone_proc
+        value = phone_proc.call.to_s.strip
+        if value.include?(":")
+          bot_token = value
+        else
+          phone_str = value
+        end
+      elsif bot_token.nil? && phone_str && phone_str.include?(":")
+        bot_token = phone_str
+        phone_str = nil
+      end
+
+      if bot_token
+        logged_in(call(TL.make("auth.importBotAuthorization", "flags" => 0, "api_id" => @api_id,
+                                                              "api_hash" => @api_hash, "bot_auth_token" => bot_token)))
+        return self
+      end
+
+      sent = send_code(phone_str)
+      two_step = false
+      attempts = 0
+      while attempts < max_attempts
+        code = code_proc.call.to_s.strip
+        if code.empty?
+          attempts += 1
+          next
+        end
+        begin
+          sign_in(phone_str, code, sent["phone_code_hash"])
+          break
+        rescue SessionPasswordNeededError
+          two_step = true
+          break
+        rescue PhoneCodeEmptyError, PhoneCodeExpiredError, PhoneCodeHashEmptyError, PhoneCodeInvalidError
+          attempts += 1
+        end
+      end
+      raise Error, "#{max_attempts} consecutive sign-in attempts failed" if !two_step && attempts >= max_attempts
+
+      if two_step
+        if password_proc
+          pw_attempts = 0
+          loop do
+            begin
+              check_password(password_proc.call.to_s)
+              break
+            rescue PasswordHashInvalidError => e
+              pw_attempts += 1
+              raise e if pw_attempts >= max_attempts
+            end
+          end
+        elsif password_str && !password_str.empty?
+          check_password(password_str)
+        else
+          raise ArgumentError, "Two-step verification is enabled for this account; provide password"
+        end
+      end
+
+      self
+    end
+
     # Answers auth.sentCode; phone_code_hash is in it.
     def send_code(phone)
       call(TL.make("auth.sendCode", "phone_number" => phone, "api_id" => @api_id, "api_hash" => @api_hash,
@@ -222,6 +308,34 @@ module Telethon
     def sign_up(phone, phone_code_hash, first_name, last_name = "")
       logged_in(call(TL.make("auth.signUp", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
                                             "first_name" => first_name, "last_name" => last_name)))
+    end
+
+    private
+
+    def default_phone_prompt
+      lambda do
+        $stdout.print "Please enter your phone (or bot token): "
+        $stdout.flush
+        $stdin.gets.to_s.strip
+      end
+    end
+
+    def default_code_prompt
+      lambda do
+        $stdout.print "Please enter the code you received: "
+        $stdout.flush
+        $stdin.gets.to_s.strip
+      end
+    end
+
+    def default_password_prompt
+      lambda do
+        $stdout.print "Please enter your password: "
+        $stdout.flush
+        line = $stdin.respond_to?(:noecho) && $stdin.tty? ? $stdin.noecho(&:gets) : $stdin.gets
+        $stdout.puts
+        line.to_s.strip
+      end
     end
   end
 end

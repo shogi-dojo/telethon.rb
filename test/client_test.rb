@@ -295,3 +295,65 @@ A.test("edit_2fa sets, removes, and confirms email via SRP") do
   A.assert_equal 77, upd2["password"]["srp_id"]
   A.assert_equal "".b, upd2["new_settings"]["new_password_hash"]
 end
+
+A.test("start connects and signs in with phone/code/2FA or bot_token, or skips if authorized") do
+  me = make("user", "id" => 10, "self" => true, "access_hash" => 1, "first_name" => "Me")
+  bot = make("user", "id" => 20, "bot" => true, "access_hash" => 2, "first_name" => "Bot")
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_info = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                      "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                      "srp_B" => srp_b, "srp_id" => 5)
+
+  # 1. Already authorized: returns self without sending code.
+  c0, s0, = client_with { |r| r.name == "updates.getState" ? make("updates.state", "pts" => 1, "qts" => 0, "date" => 0, "seq" => 1, "unread_count" => 0) : raise("unexpected #{r.name}") }
+  A.assert_equal c0, c0.start("+380000000000")
+  A.assert_equal ["updates.getState"], s0.requests.map(&:name)
+
+  # 2. Phone + code retry + 2FA password callback.
+  codes = %w[bad 12345]
+  passwords = %w[wrong secret]
+  c1, s1, = client_with do |r|
+    case r.name
+    when "updates.getState" then raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name)
+    when "auth.sendCode" then make("auth.sentCode", "type" => make("auth.sentCodeTypeApp", "length" => 5), "phone_code_hash" => "pch")
+    when "auth.signIn"
+      raise Telethon::RPCError.from_rpc(400, "PHONE_CODE_INVALID", r.name) if r["phone_code"] == "bad"
+      raise Telethon::RPCError.from_rpc(401, "SESSION_PASSWORD_NEEDED", r.name)
+    when "account.getPassword" then pwd_info
+    when "auth.checkPassword"
+      if passwords.size == 1
+        raise Telethon::RPCError.from_rpc(400, "PASSWORD_HASH_INVALID", r.name)
+      end
+      make("auth.authorization", "user" => me)
+    end
+  end
+  res = c1.start("+380000000000", -> { passwords.shift }, code_callback: -> { codes.shift })
+  A.assert_equal c1, res
+  A.assert_equal 10, c1.session.user_id
+  A.assert_equal %w[updates.getState auth.sendCode auth.signIn auth.signIn account.getPassword auth.checkPassword account.getPassword auth.checkPassword], s1.requests.map(&:name)
+
+  # 3. Bot token login via bot_token keyword.
+  c2, s2, = client_with do |r|
+    case r.name
+    when "updates.getState" then raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name)
+    when "auth.importBotAuthorization" then make("auth.authorization", "user" => bot)
+    end
+  end
+  c2.start(bot_token: "20:TOKEN")
+  A.assert_equal 20, c2.session.user_id
+  A.assert_equal "20:TOKEN", s2.requests[1]["bot_auth_token"]
+
+  # 4. Both phone and bot_token refused.
+  raised = false
+  begin
+    c0.start("+380", bot_token: "20:TOKEN")
+  rescue ArgumentError
+    raised = true
+  end
+  A.assert raised, "expected ArgumentError"
+end

@@ -304,7 +304,7 @@ module Telethon
       chat_action = ChatAction.new(self, entity, action, delay, auto_cancel)
       return chat_action unless block_given?
 
-      chat_action.start
+      chat_action.start_action
       begin
         yield chat_action
       ensure
@@ -522,7 +522,7 @@ module Telethon
       @lock = Mutex.new
     end
 
-    def start
+    def start_action
       @chat = @client.get_input_entity(@chat)
       @running = true
       @thread = Thread.new { repeat }
