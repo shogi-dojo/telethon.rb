@@ -282,3 +282,25 @@ A.test("client gives up with TransportError after 5 retries, and respects auto_r
   A.assert_equal 1, opened2
   A.assert_equal [], sleeps2
 end
+
+A.test("transport seam separates socket stream, obfuscation, and intermediate codec") do
+  s1, s2 = UNIXSocket.pair
+  t = NET::Transport.new("local", 443).attach_socket(s1)
+  header = s2.read(64)
+  A.assert_equal 64, header.bytesize
+  rev = header.byteslice(8, 48).unpack("C*").reverse.pack("C*")
+  srv_dec = Telethon::Crypto::Ctr.new(header.byteslice(8, 32), header.byteslice(40, 16))
+  srv_enc = Telethon::Crypto::Ctr.new(rev.byteslice(0, 32), rev.byteslice(32, 16))
+  srv_dec.update(header) # advance past 64-byte header
+
+  t.send_packet("ping1234".b)
+  wire = srv_dec.update(s2.read(12))
+  A.assert_equal 8, wire.byteslice(0, 4).unpack1("l<")
+  A.assert_equal "ping1234".b, wire.byteslice(4, 8)
+
+  s2.write(srv_enc.update([4].pack("l<") + "pong".b))
+  A.assert t.ready?(1.0)
+  A.assert_equal "pong".b, t.recv_packet
+  t.close
+  s2.close
+end

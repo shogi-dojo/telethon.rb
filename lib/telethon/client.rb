@@ -8,7 +8,7 @@ module Telethon
     FLOOD_SLEEP_THRESHOLD = 60
     MIGRATING = %w[PHONE_MIGRATE NETWORK_MIGRATE USER_MIGRATE].freeze
 
-    attr_reader :session, :api_id, :api_hash
+    attr_reader :session, :api_id, :api_hash, :connection
     attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
                   :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
@@ -20,7 +20,7 @@ module Telethon
     # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
                    lang_code: "en", catch_up: false, parse_mode: "markdown",
-                   connection_retries: 5, retry_delay: 1, auto_reconnect: true)
+                   connection: nil, connection_retries: 5, retry_delay: 1, auto_reconnect: true)
       @session = session
       @api_id = api_id
       @api_hash = api_hash
@@ -28,6 +28,7 @@ module Telethon
       @system_version = system_version || "1.0"
       @app_version = app_version
       @lang_code = lang_code
+      @connection = connection || :tcp_obfuscated_intermediate
       @sender = nil
       @dc_options = nil
       @exported = {}
@@ -56,7 +57,7 @@ module Telethon
     def connect
       return self if @sender
 
-      @sender = open_sender(@session.address, @session.port, @session.auth_key) do |key|
+      @sender = open_sender(@session.address, @session.port, @session.auth_key, dc_id: @session.dc_id) do |key|
         @session.auth_key = key.key
         @session.save
       end
@@ -289,11 +290,11 @@ module Telethon
       @sender = nil
     end
 
-    def open_transport(address, port)
+    def open_transport(address, port, dc_id: @session.dc_id)
       factory = @transport_factory
       return factory.call(address, port) if factory
 
-      Network::Transport.new(address, port).connect
+      Network::Transport.new(address, port, connection: @connection, dc_id: dc_id).connect
     end
 
     def fetch_dc_options
@@ -302,8 +303,8 @@ module Telethon
       @dc_options = []
     end
 
-    def open_sender(address, port, auth_key)
-      transport = open_transport(address, port)
+    def open_sender(address, port, auth_key, dc_id: @session.dc_id)
+      transport = open_transport(address, port, dc_id: dc_id)
       if auth_key
         key = Network::AuthKey.new(auth_key)
         offset = 0
@@ -330,7 +331,7 @@ module Telethon
       found = options.find { |o| o["id"] == dc_id && o["cdn"] && !o["ipv6"] }
       raise Error, "no address for CDN data center #{dc_id}" unless found
 
-      transport = Network::Transport.new(found["ip_address"], found["port"]).connect
+      transport = open_transport(found["ip_address"], found["port"], dc_id: dc_id)
       key, offset = Network::Authenticator.run(transport, keys)
       sender = Network::Sender.new(transport, Network::State.new(key, offset))
       sender.wrap_first { |query| init_connection(query) }
@@ -344,7 +345,7 @@ module Telethon
     def exported_sender(dc_id)
       exported = call(TL.make("auth.exportAuthorization", "dc_id" => dc_id))
       address, port = dc_address(dc_id)
-      sender = open_sender(address, port, nil)
+      sender = open_sender(address, port, nil, dc_id: dc_id)
       sender.call(TL.make("auth.importAuthorization", "id" => exported["id"], "bytes" => exported["bytes"]))
       sender
     end
