@@ -137,3 +137,35 @@ A.test("StringSession handles empty sessions, validation errors, and IPv6 compre
     A.assert_equal disk.auth_key, restored.auth_key
   end
 end
+
+A.test("SessionExport writes an owner-only Telethon SQLite .session that imports back cleanly") do
+  Dir.mktmpdir do |dir|
+    src = Telethon::Session.new(File.join(dir, "src"))
+    src.set_dc(4, "149.154.167.91", 443)
+    src.auth_key = ("\xcd" * 256).b
+    src.remember(42, -99, "o_user", "O'Brien\n(Line 2)")
+    src.remember(-1_001_874_396_477, 123_456_789, nil, "Привіт")
+    src.save
+
+    sqlite_file = File.join(dir, "exported.session")
+    A.assert_equal 2, Telethon::SessionExport.run(src, sqlite_file)
+    A.assert_equal "600", (File.stat(sqlite_file).mode & 0o777).to_s(8)
+
+    dst = Telethon::Session.new(File.join(dir, "dst"))
+    A.assert_equal 2, Telethon::SessionImport.run(sqlite_file, dst)
+    A.assert_equal 4, dst.dc_id
+    A.assert_equal "149.154.167.91", dst.address
+    A.assert_equal ("\xcd" * 256).b, dst.auth_key
+    A.assert_equal [-99, "o_user", "O'Brien\n(Line 2)"], dst.entity(42)
+    A.assert_equal [123_456_789, nil, "Привіт"], dst.entity(-1_001_874_396_477)
+
+    # Refuses overwrite
+    failed = false
+    begin
+      Telethon::SessionExport.run(src, sqlite_file)
+    rescue Telethon::SessionExport::Error
+      failed = true
+    end
+    A.assert failed, "expected SessionExport::Error on existing file"
+  end
+end

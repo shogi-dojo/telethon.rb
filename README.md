@@ -6,8 +6,10 @@ messages of any age, which the Bot API can't.
 
 - Zero runtime dependencies; compiles to a standalone native binary with
   [Spinel](https://github.com/matz/spinel).
-- About 82% of Telethon v1, checked against Telethon itself. Not yet ported: bots (buttons, inline
-  queries), other transports and proxies, SQLite and string sessions, takeout, `log_out`, `edit_2fa`.
+- 100% of Telethon v1's client methods, events, and custom classes (`rake parity`), oracle-checked
+  against Telethon itself — including bots (buttons, callbacks, inline queries, Bot API file ids),
+  transports and proxies (SOCKS5, HTTP CONNECT, MTProxy), `MemorySession`/`StringSession`, takeout,
+  auto-reconnect, and typed RPC errors.
 - API layer 234 (Telethon v1.46).
 
 ## Install
@@ -36,7 +38,8 @@ gem install telethon
 | `tg login [--qr \| --bot-token]` | Log in: API id/hash, then phone + code, QR, or bot token |
 | `tg logout [--json]` | Log out and remove the saved session |
 | `tg 2fa set\|remove [--hint H] [--json]` | Set, change, or remove the 2FA password |
-| `tg import-session [FILE]` | Take over a Telethon `.session` instead |
+| `tg import-session [FILE \| --string]` | Take over a Telethon `.session` or `StringSession` (via `TG_SESSION_STRING`/stdin) |
+| `tg export-session` | Print the current session as a Telethon `StringSession` (stdout only) |
 | `tg whoami` | The logged-in account |
 | `tg topics CHAT` | A forum's topics |
 | `tg read CHAT [--limit N] [--topic ID] [--json]` | Human-readable history |
@@ -52,7 +55,8 @@ gem install telethon
 
 `CHAT` is a numeric id, a `@username`, or `me`. Only `login` and `2fa` prompt, so everything else works over
 `ssh`. The session lives in `$TG_HOME` (default `~/.config/tg`), owner-only: whoever can read it owns
-the account. Get an API id and hash at <https://my.telegram.org>.
+the account. Set `TG_PROXY` (`socks5://[user:pass@]host:port`, `http://...`, or `mtproxy://secret@host:port`)
+to connect through a proxy. Get an API id and hash at <https://my.telegram.org>.
 
 Exit codes: `0` ok, `1` failure, `2` usage error, `3` not logged in, `4` Telegram refused (RPC error), `5` connection failed.
 

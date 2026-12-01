@@ -218,4 +218,66 @@ module Telethon
       raise Error, "the sqlite3 command is needed to import a Telethon session"
     end
   end
+
+  # Exports a Session (or MemorySession/StringSession) into a Telethon SQLite .session file
+  # (schema version 8) through the sqlite3 command, keeping libsqlite out of the native build.
+  module SessionExport
+    class Error < StandardError
+    end
+
+    SCHEMA_SQL = <<~SQL
+      CREATE TABLE version (version integer primary key);
+      CREATE TABLE sessions (dc_id integer primary key, server_address text, port integer, auth_key blob,
+                             takeout_id integer, tmp_auth_key blob);
+      CREATE TABLE entities (id integer primary key, hash integer not null, username text, phone integer,
+                             name text, date integer);
+      CREATE TABLE sent_files (md5_digest blob, file_size integer, type integer, id integer, hash integer,
+                               primary key(md5_digest, file_size, type));
+      CREATE TABLE update_state (id integer primary key, pts integer, qts integer, date integer, seq integer);
+      INSERT INTO version VALUES (8);
+    SQL
+
+    module_function
+
+    def run(session, telethon_file)
+      raise Error, "session has no auth key" unless session.auth_key
+      raise Error, "#{telethon_file} exists already" if File.exist?(telethon_file)
+
+      sql = +"BEGIN TRANSACTION;\n"
+      sql << SCHEMA_SQL
+      takeout = session.takeout_id ? session.takeout_id.to_i.to_s : "NULL"
+      sql << "INSERT INTO sessions VALUES (#{session.dc_id.to_i}, #{sql_text(session.address)}, " \
+             "#{session.port.to_i}, X'#{session.auth_key.unpack1('H*')}', #{takeout}, NULL);\n"
+      count = 0
+      session.entities.each do |id_str, entry|
+        access_hash, username, name = entry
+        sql << "INSERT INTO entities VALUES (#{id_str.to_i}, #{access_hash.to_i}, " \
+               "#{sql_text(username)}, NULL, #{sql_text(name)}, 0);\n"
+        count += 1
+      end
+      sql << "COMMIT;\n"
+
+      PrivateFiles.parents(telethon_file)
+      temporary = "#{telethon_file}.tmp"
+      begin
+        File.open(temporary, File::WRONLY | File::CREAT | File::TRUNC, 0o600) { |f| f.chmod(0o600) }
+        _out, err, status = Open3.capture3("sqlite3", temporary, stdin_data: sql)
+        raise Error, "sqlite3 failed on #{telethon_file}: #{err.strip}" unless status.success?
+
+        File.chmod(0o600, temporary)
+        File.rename(temporary, telethon_file)
+      rescue Errno::ENOENT
+        raise Error, "the sqlite3 command is needed to export a Telethon session"
+      ensure
+        File.delete(temporary) if File.exist?(temporary)
+      end
+      count
+    end
+
+    def sql_text(value)
+      return "NULL" if value.nil?
+
+      "CAST(X'#{value.to_s.b.unpack1('H*')}' AS TEXT)"
+    end
+  end
 end

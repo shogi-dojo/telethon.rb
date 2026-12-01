@@ -48,8 +48,13 @@ line a test prints is a parity check. Print what the native code computes.
   and the build fails or the program gets a String. Write `def message` instead. The same for `.call`
   on a variable that may hold a Proc or something else: keep a Proc in a variable of its own.
 - **Never call `read(n)` on an object of unknown class.** Spinel dispatches it to `IO::Buffer#read` too,
-  which answers an Integer, and the C does not compile. Uploads read an IO through `readpartial`
-  (File, StringIO and sockets have it) and a path through `File.binread(path, size, offset)`.
+  which answers an Integer, and the C does not compile. Uploads and socket streams read through `readpartial`
+  (File, StringIO and sockets have it) and paths through `File.binread(path, size, offset)`.
+- **Never override `self.new` calling `super` on an `Exception` subclass.** Spinel refuses `super` inside
+  `self.new` of an exception class; use a factory method (`RPCError.from_rpc`) with literal subclass `new`
+  calls instead.
+- **Narrow Proc ivars cleanly.** Assign optional Proc attributes with a ternary (`p.is_a?(Proc) ? p : nil`)
+  and invoke directly inside `if @proc` (`@proc.call(...)`) so Spinel never sees `.call` on `NilClass`.
 - **Native code goes behind `RUBY_ENGINE == "spinel"`.** Spinel drops the branch that the condition
   rules out before it analyses anything, so `require "openssl"` and the `ffi_func` module never meet
   the wrong runtime. Spinel's openssl package has AES-GCM only and links libssl, so AES-IGE/CTR and
@@ -109,7 +114,7 @@ TL messages and dialogs to its custom `Message`, `File`, `Forward`, `Dialog` and
   `&nbsp;`, not the whole HTML5 table Python's `html.unescape` knows. A reference to a character
   outside the BMP counts as two UTF-16 units, as Telegram counts it; Telethon counts one.
 - **`File` is `Telethon::FileInfo`**, so that it does not hide Ruby's `File` inside the gem, and
-  `Draft#send` is `send_draft`, as `send` is Ruby's. `File#id` (the old Bot API file id) is not ported.
+  `Draft#send` is `send_draft`, as `send` is Ruby's. `FileInfo#id` encodes the Bot API file id.
 - **Parse modes are names** (`"markdown"`, `"html"` or `nil`), not objects with `parse` and `unparse`.
 - **`get_me` stores the account's id in the session.** An imported Telethon session has none, and
   without it messages to Saved Messages were not outgoing and events could not tell incoming from
@@ -171,7 +176,7 @@ The port departs from Telethon here:
 - **No image resizing, metadata or web documents.** Telethon resizes large images with Pillow and
   reads durations and dimensions with hachoir when they are installed; the oracle runs without them,
   as the port does. `download_media` of a web document (from inline bots) raises, as Telethon does
-  without aiohttp. Bot API file ids are not taken (phase 5).
+  without aiohttp. Bot API file ids are resolved via `Utils.resolve_bot_file_id` and accepted by `send_file`.
 - **IO objects upload a part at a time**, through `readpartial` (see the Spinel rules), as paths do;
   Telethon reads a stream it cannot seek in whole. An IO that does not know its size (a pipe) is
   spooled to an owner-only temporary file first, since Telegram needs the part count up front.
