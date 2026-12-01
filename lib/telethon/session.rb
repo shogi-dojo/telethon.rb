@@ -4,12 +4,9 @@ require "json"
 require "open3"
 
 module Telethon
-  # What a logged-in client keeps between runs, in a directory only its owner can read: session.json
-  # (the data center, its address, the auth key and the user id) and entities.json (the access hashes
-  # of users, chats and channels seen, by Telethon's marked peer id, so that `-100…` ids resolve).
-  #
-  # The auth key is the whole account: anyone with session.json can read and post as it.
-  class Session
+  # An in-memory session: nothing is written to disk. Good for tests and short-lived scripts.
+  # Session (on disk) and StringSession (encoded as a string) both inherit from this.
+  class MemorySession
     # Production data centers, used until help.getConfig is known. Telethon starts at DC 2 too.
     PRODUCTION = { 1 => "149.154.175.53", 2 => "149.154.167.51", 3 => "149.154.175.100",
                    4 => "149.154.167.91", 5 => "91.108.56.130" }.freeze
@@ -21,10 +18,11 @@ module Telethon
     # The update state, to catch up on what was missed: {"pts", "qts", "date", "seq"} or nil, and
     # {channel_id => pts}.
     attr_accessor :update_state, :channel_pts
-    attr_reader :directory, :entities
+    attr_reader :entities
 
-    def initialize(directory)
-      @directory = directory
+    alias server_address address
+
+    def initialize
       @dc_id = 2
       @address = PRODUCTION[2]
       @port = 443
@@ -37,19 +35,14 @@ module Telethon
       @channel_pts = {}
       @entities = {}
       @entities_changed = false
-      load
     end
 
     def session_path
-      File.join(@directory, "session.json")
-    end
-
-    def entities_path
-      File.join(@directory, "entities.json")
+      nil
     end
 
     def exists?
-      File.exist?(session_path)
+      !@auth_key.nil?
     end
 
     def default_address(dc)
@@ -84,6 +77,58 @@ module Telethon
       nil
     end
 
+    def entities_changed?
+      @entities_changed
+    end
+
+    def save
+      nil
+    end
+
+    def save_entities
+      @entities_changed = false
+      nil
+    end
+
+    def delete
+      @auth_key = nil
+      @user_id = nil
+      @bot = nil
+      @takeout_id = nil
+      @update_state = nil
+      @channel_pts = {}
+      @entities = {}
+      @entities_changed = false
+      true
+    end
+  end
+
+  # What a logged-in client keeps between runs, in a directory only its owner can read: session.json
+  # (the data center, its address, the auth key and the user id) and entities.json (the access hashes
+  # of users, chats and channels seen, by Telethon's marked peer id, so that `-100…` ids resolve).
+  #
+  # The auth key is the whole account: anyone with session.json can read and post as it.
+  class Session < MemorySession
+    attr_reader :directory
+
+    def initialize(directory)
+      super()
+      @directory = directory
+      load
+    end
+
+    def session_path
+      File.join(@directory, "session.json")
+    end
+
+    def entities_path
+      File.join(@directory, "entities.json")
+    end
+
+    def exists?
+      File.exist?(session_path)
+    end
+
     def save
       PrivateFiles.directory(@directory)
       data = { "dc_id" => @dc_id, "address" => @address, "port" => @port,
@@ -100,10 +145,6 @@ module Telethon
       save_entities if @entities_changed
     end
 
-    def entities_changed?
-      @entities_changed
-    end
-
     def save_entities
       PrivateFiles.directory(@directory)
       PrivateFiles.write(entities_path, JSON.generate(@entities))
@@ -113,15 +154,7 @@ module Telethon
     def delete
       File.delete(session_path) if File.exist?(session_path)
       File.delete(entities_path) if File.exist?(entities_path)
-      @auth_key = nil
-      @user_id = nil
-      @bot = nil
-      @takeout_id = nil
-      @update_state = nil
-      @channel_pts = {}
-      @entities = {}
-      @entities_changed = false
-      true
+      super
     end
 
     private

@@ -75,3 +75,32 @@ A.test("QR login URLs are base64url without padding, as Telethon makes them") do
   A.assert_equal "tg://login?token=-_8", Telethon::Client.login_url("\xfb\xff".b)
   A.assert_equal "tg://login?token=AQID", Telethon::Client.login_url("\x01\x02\x03".b)
 end
+
+A.test("MemorySession stores state without touching disk, and Client.new accepts session object, path, or nil") do
+  mem = Telethon::MemorySession.new
+  A.assert_equal 2, mem.dc_id
+  A.assert !mem.exists?
+  mem.auth_key = ("m" * 256).b
+  A.assert mem.exists?
+  mem.remember(101, 555, "Alice", "Alice Smith")
+  A.assert mem.entities_changed?
+  mem.save
+  mem.save_entities
+  A.assert !mem.entities_changed?
+  A.assert_equal [555, "Alice", "Alice Smith"], mem.entity(101)
+  A.assert_equal 101, mem.find_username("alice")[0]
+  mem.delete
+  A.assert !mem.exists?
+  A.assert mem.entity(101).nil?
+
+  c_nil = Telethon::Client.new(nil, api_id: 1, api_hash: "h")
+  A.assert c_nil.session.is_a?(Telethon::MemorySession)
+  A.assert !c_nil.session.is_a?(Telethon::Session)
+
+  Dir.mktmpdir do |dir|
+    path = File.join(dir, "by_path")
+    c_path = Telethon::Client.new(path, api_id: 1, api_hash: "h")
+    A.assert c_path.session.is_a?(Telethon::Session)
+    A.assert_equal path, c_path.session.directory
+  end
+end

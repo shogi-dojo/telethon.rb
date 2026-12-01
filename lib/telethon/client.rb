@@ -21,7 +21,11 @@ module Telethon
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
                    lang_code: "en", catch_up: false, parse_mode: "markdown",
                    connection: nil, proxy: nil, connection_retries: 5, retry_delay: 1, auto_reconnect: true)
-      @session = session
+      @session = case session
+                 when nil then MemorySession.new
+                 when String then Session.new(session)
+                 else session
+                 end
       @api_id = api_id
       @api_hash = api_hash
       @device_model = device_model || default_device_model
