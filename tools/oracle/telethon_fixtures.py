@@ -169,6 +169,16 @@ fixtures["srp_random_a"] = drawn[-256:]  # Telethon may draw again if a candidat
 fixtures["srp_a"] = check.A
 fixtures["srp_m1"] = check.M1
 fixtures["tl_check_password"] = bytes(f.auth.CheckPasswordRequest(password=check))
+digest = password.compute_digest(algo, "new пароль")
+fixtures["srp_digest"] = digest
+fixtures["tl_edit_2fa_set"] = bytes(f.account.UpdatePasswordSettingsRequest(
+    password=t.InputCheckPasswordEmpty(),
+    new_settings=t.account.PasswordInputSettings(
+        new_algo=algo, new_password_hash=digest, hint="my hint", email=None, new_secure_settings=None)))
+fixtures["tl_edit_2fa_remove"] = bytes(f.account.UpdatePasswordSettingsRequest(
+    password=check,
+    new_settings=t.account.PasswordInputSettings(
+        new_algo=algo, new_password_hash=b"", hint="", email=None, new_secure_settings=None)))
 
 # QR codes for the login URL, as qrcode (the library tg.py drew them with) makes them.
 import io  # noqa: E402

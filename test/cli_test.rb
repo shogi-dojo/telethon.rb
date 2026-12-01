@@ -203,3 +203,38 @@ A.test("logout calls auth.logOut and removes the session files") do
   A.assert_equal 0, status2
   A.assert_equal({ "ok" => true }, JSON.parse(out2))
 end
+
+A.test("2fa set and remove update 2FA settings and support --json") do
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_off = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                     "secure_random" => "".b, "has_password" => false)
+  pwd_on = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                    "srp_B" => srp_b, "srp_id" => 9)
+
+  # Refuses without a tty.
+  A.assert_equal 1, tg(%w[2fa set], {}, false)[0]
+  # Refuses invalid subcommand with usage exit 2.
+  A.assert_equal 2, tg(%w[2fa bogus], {}, true)[0]
+
+  status, out, err, sender = tg(%w[2fa set --hint myhint],
+                                { "account.getPassword" => pwd_off, "account.updatePasswordSettings" => true },
+                                true, "pass123\npass123\n")
+  A.assert_equal 0, status
+  A.assert out.end_with?("2FA password updated.\n"), out
+  A.assert_equal "", err
+  upd = sender.requests.find { |r| r.name == "account.updatePasswordSettings" }
+  A.assert_equal "myhint", upd["new_settings"]["hint"]
+  A.assert_equal 256, upd["new_settings"]["new_password_hash"].bytesize
+
+  status2, out2, = tg(%w[2fa remove --json],
+                      { "account.getPassword" => pwd_on, "account.updatePasswordSettings" => true },
+                      true, "pass123\n")
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true, "action" => "remove" }, JSON.parse(out2.lines.last))
+end

@@ -18,6 +18,7 @@ module Telethon
         case command
         when "login" then login(args)
         when "logout" then logout(args)
+        when "2fa" then two_fa(args)
         when "import-session" then import_session(args)
         when "whoami" then whoami(args)
         when "topics" then topics(args)
@@ -174,6 +175,45 @@ module Telethon
             @out.puts JSON.generate("ok" => true)
           else
             @out.puts "Logged out."
+          end
+        end
+      end
+
+      def two_fa(args)
+        rest, opts = parse(args, "2fa set|remove [--hint HINT] [--email EMAIL] [--json]", ["ACTION"],
+                           "--hint" => :value, "--email" => :value, "--json" => :flag)
+        action = rest[0]
+        unless %w[set remove].include?(action)
+          raise UsageError, "2fa action must be set or remove\nusage: tg 2fa set|remove [--hint HINT] [--email EMAIL] [--json]"
+        end
+        fail!("2fa needs an interactive terminal: ssh -t ...") unless tty?
+
+        with_client do |client|
+          if action == "set"
+            pwd = client.call(TL.make("account.getPassword"))
+            current = pwd["has_password"] ? ask_hidden("Current 2FA password (hidden): ") : nil
+            new_pw = ask_hidden("New 2FA password (hidden): ")
+            fail!("New password cannot be empty.") if new_pw.empty?
+            confirm = ask_hidden("Confirm new 2FA password (hidden): ")
+            fail!("Passwords do not match.") unless new_pw == confirm
+            email = opts["--email"]
+            cb = email ? ->(len) { ask("Email verification code (#{len} digits): ") } : nil
+            client.edit_2fa(current_password: current, new_password: new_pw, hint: opts["--hint"] || "",
+                            email: email, email_code_callback: cb)
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "action" => "set")
+            else
+              @out.puts "2FA password updated."
+            end
+          else
+            current = ask_hidden("Current 2FA password (hidden): ")
+            fail!("Current password cannot be empty.") if current.empty?
+            client.edit_2fa(current_password: current)
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "action" => "remove")
+            else
+              @out.puts "2FA password removed."
+            end
           end
         end
       end

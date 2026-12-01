@@ -129,6 +129,22 @@ A.test("SRP 2FA check") do
   A.assert_equal F.fetch("srp_m1"), hex(m1)
   check = make("auth.checkPassword", "password" => make("inputCheckPasswordSRP", "srp_id" => 42, "A" => a, "M1" => m1))
   A.assert_equal F.fetch("tl_check_password"), hex(TL.encode(check))
+
+  digest = c::SRP.compute_digest(salt1: fx("srp_salt1"), salt2: fx("srp_salt2"), g: 3, p: c::SRP::GOOD_PRIME,
+                                 password: "new пароль")
+  A.assert_equal F.fetch("srp_digest"), hex(digest)
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => fx("srp_salt1"), "salt2" => fx("srp_salt2"), "g" => 3, "p" => c::SRP::GOOD_PRIME)
+  set_req = make("account.updatePasswordSettings",
+                 "password" => make("inputCheckPasswordEmpty"),
+                 "new_settings" => make("account.passwordInputSettings",
+                                        "new_algo" => algo, "new_password_hash" => digest, "hint" => "my hint"))
+  A.assert_equal F.fetch("tl_edit_2fa_set"), hex(TL.encode(set_req))
+  rm_req = make("account.updatePasswordSettings",
+                "password" => make("inputCheckPasswordSRP", "srp_id" => 42, "A" => a, "M1" => m1),
+                "new_settings" => make("account.passwordInputSettings",
+                                       "new_algo" => algo, "new_password_hash" => "".b, "hint" => ""))
+  A.assert_equal F.fetch("tl_edit_2fa_remove"), hex(TL.encode(rm_req))
 end
 
 QR_URL = "tg://login?token=AQJxk3Vb9pZ0sT4mQwErTyUi8OpAsDfGhJkLzXcVbNm-_0aZ"

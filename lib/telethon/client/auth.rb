@@ -68,6 +68,52 @@ module Telethon
       false
     end
 
+    # Sets, changes, or removes the account's 2FA password (account.updatePasswordSettings).
+    # Accepts positional or keyword current_password / new_password, as Telethon's edit_2fa does.
+    def edit_2fa(current = nil, replacement = nil, current_password: nil, new_password: nil,
+                 hint: "", email: nil, email_code_callback: nil)
+      current_password = current if current_password.nil?
+      new_password = replacement if new_password.nil?
+      return false if new_password.nil? && current_password.nil?
+      raise ArgumentError, "email present without email_code_callback" if email && email_code_callback.nil?
+
+      pwd = call(TL.make("account.getPassword"))
+      orig_algo = pwd["new_algo"]
+      new_fields = orig_algo.fields.dup
+      new_fields["salt1"] = orig_algo["salt1"] + random_bytes(32)
+      new_algo = TL.make(orig_algo.name, new_fields)
+      current_password = nil if !pwd["has_password"] && current_password
+
+      password = if current_password
+                   algo = pwd["current_algo"]
+                   rand_a = @random_source ? random_bytes(Crypto::SRP::SIZE) : nil
+                   a, m1 = Crypto::SRP.compute(salt1: algo["salt1"], salt2: algo["salt2"], g: algo["g"], p: algo["p"],
+                                               srp_b: pwd["srp_B"], password: current_password, random_a: rand_a)
+                   TL.make("inputCheckPasswordSRP", "srp_id" => pwd["srp_id"], "A" => a, "M1" => m1)
+                 else
+                   TL.make("inputCheckPasswordEmpty")
+                 end
+
+      new_hash = if new_password && !new_password.empty?
+                   Crypto::SRP.compute_digest(salt1: new_algo["salt1"], salt2: new_algo["salt2"],
+                                              g: new_algo["g"], p: new_algo["p"], password: new_password)
+                 else
+                   "".b
+                 end
+
+      settings = TL.make("account.passwordInputSettings",
+                         "new_algo" => new_algo, "new_password_hash" => new_hash,
+                         "hint" => hint, "email" => email)
+      begin
+        call(TL.make("account.updatePasswordSettings", "password" => password, "new_settings" => settings))
+      rescue EmailUnconfirmedError => e
+        cb = email_code_callback
+        code = cb.call(e.code_length).to_s
+        call(TL.make("account.confirmPasswordEmail", "code" => code))
+      end
+      true
+    end
+
     # The logged-in user. Remembers its id in the session when it did not have it (an imported
     # Telethon session does not), as Telethon keeps its own: Message#out? and events need it.
     def get_me

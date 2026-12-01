@@ -242,3 +242,56 @@ A.test("log_out sends auth.logOut, disconnects, and deletes session files") do
   A.assert_equal false, client2.log_out
   A.assert File.exist?(client2.session.session_path)
 end
+
+A.test("edit_2fa sets, removes, and confirms email via SRP") do
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_no_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                        "secure_random" => "".b, "has_password" => false)
+  pwd_with_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                          "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                          "srp_B" => srp_b, "srp_id" => 77)
+
+  # 1. Both nil -> false, no calls.
+  client0, sender0, = client_with { |_r| raise "should not call" }
+  A.assert_equal false, client0.edit_2fa
+  A.assert_equal [], sender0.requests
+
+  # 2. Set new password on account without 2FA + email confirmation flow.
+  client, sender, = client_with do |request|
+    case request.name
+    when "account.getPassword" then pwd_no_2fa
+    when "account.updatePasswordSettings"
+      raise Telethon::RPCError.from_rpc(400, "EMAIL_UNCONFIRMED_6", request.name)
+    when "account.confirmPasswordEmail" then true
+    end
+  end
+  asked_len = nil
+  ok = client.edit_2fa(new_password: "secret", hint: "hint1", email: "a@b.com",
+                       email_code_callback: lambda { |len| asked_len = len; "123456" })
+  A.assert_equal true, ok
+  A.assert_equal 6, asked_len
+  A.assert_equal %w[account.getPassword account.updatePasswordSettings account.confirmPasswordEmail], sender.requests.map(&:name)
+  upd = sender.requests[1]
+  A.assert_equal "inputCheckPasswordEmpty", upd["password"].name
+  A.assert_equal 256, upd["new_settings"]["new_password_hash"].bytesize
+  A.assert_equal "hint1", upd["new_settings"]["hint"]
+  A.assert_equal "123456", sender.requests[2]["code"]
+
+  # 3. Remove existing 2FA password.
+  client2, sender2, = client_with do |request|
+    case request.name
+    when "account.getPassword" then pwd_with_2fa
+    when "account.updatePasswordSettings" then true
+    end
+  end
+  A.assert_equal true, client2.edit_2fa(current_password: "secret")
+  upd2 = sender2.requests[1]
+  A.assert_equal "inputCheckPasswordSRP", upd2["password"].name
+  A.assert_equal 77, upd2["password"]["srp_id"]
+  A.assert_equal "".b, upd2["new_settings"]["new_password_hash"]
+end
