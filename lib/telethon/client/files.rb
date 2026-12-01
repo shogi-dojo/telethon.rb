@@ -353,6 +353,9 @@ module Telethon
                 else
                   TL.make("inputMediaDocumentExternal", "url" => file, "ttl_seconds" => ttl)
                 end
+      elsif file.is_a?(String)
+        resolved = Utils.resolve_bot_file_id(file)
+        media = Client.input_media_of(resolved, ttl: ttl) if resolved
       end
       return media if media
       unless handle

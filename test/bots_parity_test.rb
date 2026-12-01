@@ -278,3 +278,38 @@ A.test("InlineQuery, InlineBuilder, inline_query and InlineResult#click match Te
   A.assert_equal 808, sent.id
   A.assert_equal BF::REQUESTS.fetch("send_inline_result"), TL.encode(sender.requests[-1]).unpack1("H*")
 end
+
+A.test("Bot API file IDs pack and resolve identically to Telethon, FileInfo#id and send_file work") do
+  BF::BOT_FILE_IDS.each do |label, pair|
+    fid, expected_hex = pair
+    resolved = Telethon::Utils.resolve_bot_file_id(fid)
+    A.assert !resolved.nil?, "expected #{label} to resolve"
+    A.assert_equal expected_hex, TL.encode(resolved).unpack1("H*")
+    # Documents round-trip identically through pack_bot_file_id and FileInfo#id.
+    if label.start_with?("doc_")
+      A.assert_equal fid, Telethon::Utils.pack_bot_file_id(resolved)
+      A.assert_equal fid, Telethon::FileInfo.new(resolved).id
+    end
+  end
+
+  # Invalid IDs return nil.
+  A.assert_equal nil, Telethon::Utils.resolve_bot_file_id("not-a-valid-file-id")
+  A.assert_equal nil, Telethon::Utils.resolve_bot_file_id("")
+
+  # send_file accepts a Bot API file_id string directly!
+  fid = BF::BOT_FILE_IDS.fetch("doc_plain")[0]
+  group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
+  client, sender = bots_client do |req|
+    sent = TL.make("message", "id" => 901, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
+                              "date" => 0, "message" => "from bot id")
+    TL.make("updates", "updates" => [TL.make("updateMessageID", "id" => 901, "random_id" => req["random_id"]),
+                                     TL.make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
+                       "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  msg = client.send_file(group_peer, fid, caption: "from bot id")
+  A.assert_equal 901, msg.id
+  media = sender.requests[0]["media"]
+  A.assert_equal "inputMediaDocument", media.name
+  A.assert_equal 1_234_567_890_123, media["id"]["id"]
+  A.assert_equal(-9_876_543_210_987, media["id"]["access_hash"])
+end

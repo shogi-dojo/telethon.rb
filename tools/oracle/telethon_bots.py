@@ -14,7 +14,7 @@ COMMIT = sys.argv[1]
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "test", "fixtures", "telethon_bots.rb")
 
 import telethon  # noqa: E402
-from telethon import TelegramClient, Button, events  # noqa: E402
+from telethon import TelegramClient, Button, events, utils  # noqa: E402
 from telethon.tl import types as t, functions as f, custom  # noqa: E402
 
 BOT_PEER = t.InputPeerUser(user_id=99, access_hash=7)
@@ -96,6 +96,37 @@ async def build_inline_fixtures():
 
 requests.update(asyncio.run(build_inline_fixtures()))
 
+# Bot API file IDs: pack_bot_file_id and resolve_bot_file_id across document types and v2/v4 photos.
+def doc_with(did, ah, dc, attrs):
+    return t.Document(id=did, access_hash=ah, file_reference=b"", date=None, mime_type="", size=0,
+                      dc_id=dc, attributes=attrs)
+
+file_id_pack_cases = {
+    "doc_plain": doc_with(1234567890123, -9876543210987, 2, []),
+    "doc_voice": doc_with(555, 666, 4, [t.DocumentAttributeAudio(duration=5, voice=True)]),
+    "doc_audio": doc_with(556, 667, 1, [t.DocumentAttributeAudio(duration=10, voice=False)]),
+    "doc_video": doc_with(557, 668, 3, [t.DocumentAttributeVideo(duration=2, w=640, h=480)]),
+    "doc_round": doc_with(558, 669, 5, [t.DocumentAttributeVideo(duration=2, w=240, h=240, round_message=True)]),
+    "doc_sticker": doc_with(559, 670, 2, [t.DocumentAttributeSticker(alt="x", stickerset=t.InputStickerSetEmpty())]),
+    "doc_animated": doc_with(560, 671, 2, [t.DocumentAttributeAnimated()]),
+}
+bot_file_ids = {}
+for label, obj in file_id_pack_cases.items():
+    fid = utils.pack_bot_file_id(obj)
+    res = utils.resolve_bot_file_id(fid)
+    bot_file_ids[label] = [fid, bytes(res).hex()]
+
+# Also resolve v4 doc, v2 photo, v4-49 photo, v4-77 photo (as Telegram Bot API returns).
+extra_fids = {
+    "v4_doc": utils._encode_telegram_base64(utils._rle_encode(struct.pack("<iiqqbb", 3, 4, 555, 666, 0, 4))),
+    "v2_photo": utils._encode_telegram_base64(utils._rle_encode(struct.pack("<iiqqqqib", 2, 2, 777, 888, 100, 0, 1, 2))),
+    "v4_photo49": utils._encode_telegram_base64(utils._rle_encode(struct.pack("<iiqqqqi5sb", 2, 3, 888, -999, 50, 0, 2, b"\x00"*5, 4))),
+    "v4_photo77": utils._encode_telegram_base64(utils._rle_encode(struct.pack("<ii28sqqq12sibb", 2, 4, b"\x00"*28, 999, -111, 222, b"\x00"*12, 3, 0, 4))),
+}
+for label, fid in extra_fids.items():
+    res = utils.resolve_bot_file_id(fid)
+    bot_file_ids[label] = [fid, bytes(res).hex()]
+
 
 def rb(value):
     if value is None:
@@ -132,5 +163,11 @@ with open(OUT, "w") as out:
     for i, (k, pair) in enumerate(eitems):
         out.write("    %s => %s%s\n" % (rb(k), rb(pair), "," if i < len(eitems) - 1 else ""))
     out.write("  }.freeze\n")
+    out.write("  BOT_FILE_IDS = {\n")
+    fitems = sorted(bot_file_ids.items())
+    for i, (k, pair) in enumerate(fitems):
+        out.write("    %s => %s%s\n" % (rb(k), rb(pair), "," if i < len(fitems) - 1 else ""))
+    out.write("  }.freeze\n")
     out.write("end\n")
-print("wrote %d markups, %d requests, %d event traces -> %s" % (len(markups), len(requests), len(event_traces), os.path.normpath(OUT)))
+print("wrote %d markups, %d requests, %d event traces, %d file ids -> %s" % (
+    len(markups), len(requests), len(event_traces), len(bot_file_ids), os.path.normpath(OUT)))
