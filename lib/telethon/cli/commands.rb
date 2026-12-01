@@ -67,6 +67,7 @@ module Telethon
         when "inline" then inline_command(args)
         when "click" then click_command(args)
         when "call" then call_command(args)
+        when "completion" then completion_command(args)
         else raise Failure, "tg: unknown command #{command} (see tg --help)"
         end
       end
@@ -248,6 +249,11 @@ module Telethon
           result = client.call(request)
           @out.puts JSON.pretty_generate(Call.to_json_value(result))
         end
+      end
+
+      def completion_command(args)
+        rest, = parse_for("completion", args)
+        @out.print Completion.generate(rest[0])
       end
     end
   end

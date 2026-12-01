@@ -67,3 +67,18 @@ A.test("tg --help lists every command grouped and tg help COMMAND describes it")
   A.assert_equal 2, Telethon::CLI.run(%w[help nope], out: StringIO.new, err: bad_err)
   A.assert bad_err.string.include?("unknown command nope")
 end
+
+A.test("tg completion bash|zsh|fish includes every command in the table and rejects unknown shells") do
+  %w[bash zsh fish].each do |shell|
+    out = StringIO.new
+    err = StringIO.new
+    A.assert_equal 0, Telethon::CLI.run(["completion", shell], out: out, err: err)
+    A.assert_equal "", err.string
+    Telethon::CLI::Table.names.each do |name|
+      A.assert out.string.include?(name), "missing #{name} in #{shell} completion"
+    end
+  end
+
+  A.assert_equal 2, Telethon::CLI.run(%w[completion csh], out: StringIO.new, err: StringIO.new)
+  A.assert_equal 2, Telethon::CLI.run(%w[completion], out: StringIO.new, err: StringIO.new)
+end

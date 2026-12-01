@@ -705,6 +705,18 @@ module Telethon
           options: {},
           example: "tg call messages.getHistory '{\"peer\": \"me\", \"limit\": 5}'",
           json_shape: '{"_": "messages.messages", ...}'
+        },
+        {
+          name: "completion",
+          group: "Other",
+          usage: "completion bash|zsh|fish",
+          summary: "print shell completion script for bash, zsh, or fish",
+          positionals: ["SHELL"],
+          spec: {},
+          json: false,
+          options: {},
+          example: "tg completion zsh > ~/.zfunc/_tg",
+          json_shape: nil
         }
       ].freeze
 
