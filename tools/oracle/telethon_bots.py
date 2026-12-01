@@ -6,13 +6,14 @@ byte-identical parity on both CRuby and Spinel.
 Run with `rake oracle`, which pins Telethon to the commit data/api.tl was copied from.
 """
 import os
+import struct
 import sys
 
 COMMIT = sys.argv[1]
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "test", "fixtures", "telethon_bots.rb")
 
 import telethon  # noqa: E402
-from telethon import TelegramClient, Button  # noqa: E402
+from telethon import TelegramClient, Button, events  # noqa: E402
 from telethon.tl import types as t, functions as f  # noqa: E402
 
 BOT_PEER = t.InputPeerUser(user_id=99, access_hash=7)
@@ -39,6 +40,29 @@ markups = {
 requests = {
     "click_callback": f.messages.GetBotCallbackAnswerRequest(peer=GROUP_PEER, msg_id=42, data=b"yes"),
     "click_game": f.messages.GetBotCallbackAnswerRequest(peer=GROUP_PEER, msg_id=42, game=True),
+    "answer_callback": f.messages.SetBotCallbackAnswerRequest(
+        query_id=12345, cache_time=5, alert=True, message="Saved!", url="https://t.me/bot?start=x"),
+    "edit_inline": f.messages.EditInlineBotMessageRequest(
+        id=t.InputBotInlineMessageID(dc_id=2, id=struct.unpack("<q", struct.pack("<ii", 77, -600))[0], access_hash=9),
+        message="updated", entities=[], no_webpage=False,
+        reply_markup=TelegramClient.build_reply_markup(Button.inline("Ok", b"ok"))),
+}
+
+# CallbackQuery event traces from Telethon's CallbackQuery.build.
+cb_update = t.UpdateBotCallbackQuery(
+    query_id=9001, user_id=11, peer=t.PeerChannel(600), msg_id=42, chat_instance=555, data=b"act:1")
+inline_msg_id = t.InputBotInlineMessageID(
+    dc_id=2, id=struct.unpack("<q", struct.pack("<ii", 77, -600))[0], access_hash=9)
+cb_inline_update = t.UpdateInlineBotCallbackQuery(
+    query_id=9002, user_id=12, msg_id=inline_msg_id, chat_instance=666, data=b"inl:2")
+
+ev1 = events.CallbackQuery.build(cb_update)
+ev2 = events.CallbackQuery.build(cb_inline_update)
+event_traces = {
+    "callback_normal": [bytes(cb_update).hex(), "%d|%d|%d|%d|%s|%s" % (
+        ev1.id, ev1.sender_id, ev1.chat_id, ev1.message_id, ev1.data.decode(), ev1.via_inline)],
+    "callback_inline": [bytes(cb_inline_update).hex(), "%d|%d|%d|%d|%s|%s" % (
+        ev2.id, ev2.sender_id, ev2.chat_id, ev2.message_id, ev2.data.decode(), ev2.via_inline)],
 }
 
 
@@ -72,5 +96,10 @@ with open(OUT, "w") as out:
     for i, (k, obj) in enumerate(ritems):
         out.write("    %s => %s%s\n" % (rb(k), rb(bytes(obj).hex()), "," if i < len(ritems) - 1 else ""))
     out.write("  }.freeze\n")
+    out.write("  EVENT_TRACES = {\n")
+    eitems = sorted(event_traces.items())
+    for i, (k, pair) in enumerate(eitems):
+        out.write("    %s => %s%s\n" % (rb(k), rb(pair), "," if i < len(eitems) - 1 else ""))
+    out.write("  }.freeze\n")
     out.write("end\n")
-print("wrote %d markups, %d requests -> %s" % (len(markups), len(requests), os.path.normpath(OUT)))
+print("wrote %d markups, %d requests, %d event traces -> %s" % (len(markups), len(requests), len(event_traces), os.path.normpath(OUT)))

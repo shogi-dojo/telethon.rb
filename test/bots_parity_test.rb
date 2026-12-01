@@ -160,3 +160,63 @@ A.test("Message#click with password: computes SRP check for protected callback b
   A.assert_equal "inputCheckPasswordSRP", cb_req["password"].name
   A.assert_equal 55, cb_req["password"]["srp_id"]
 end
+
+A.test("CallbackQuery builds, filters, answers, edits, deletes and matches Telethon traces") do
+  # Compare build trace lines with Telethon's CallbackQuery.build.
+  %w[callback_normal callback_inline].each do |key|
+    raw_hex, expected_trace = BF::EVENT_TRACES.fetch(key)
+    upd = TL.decode([raw_hex].pack("H*"))
+    ev = Telethon::Events::CallbackQuery.new.build(upd, 1)
+    got_trace = "#{ev.id}|#{ev.sender_id}|#{ev.chat_id}|#{ev.message_id}|#{ev.data}|#{ev.via_inline ? 'True' : 'False'}"
+    A.assert_equal expected_trace, got_trace
+  end
+
+  client, sender = bots_client do |req|
+    case req.name
+    when "messages.setBotCallbackAnswer", "messages.editInlineBotMessage" then true
+    when "channels.deleteMessages" then TL.make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
+    when "channels.getMessages"
+      TL.make("messages.channelMessages", "pts" => 1, "count" => 1, "topics" => [], "chats" => [], "users" => [],
+                                          "messages" => [TL.make("message", "id" => 42,
+                                                                            "peer_id" => TL.make("peerChannel", "channel_id" => 600),
+                                                                            "date" => 0, "message" => "orig")])
+    end
+  end
+  client.session.remember(-1_000_000_000_600, 88, nil, "Group")
+
+  # Filter by exact bytes and by regexp, and test answer wire bytes.
+  upd1 = TL.decode([BF::EVENT_TRACES.fetch("callback_normal")[0]].pack("H*"))
+  b_exact = Telethon::Events::CallbackQuery.new(data: "act:1")
+  b_exact.resolve(client)
+  b_re = Telethon::Events::CallbackQuery.new(data: /\Aact:(\d+)/)
+  b_re.resolve(client)
+  b_miss = Telethon::Events::CallbackQuery.new(data: "other")
+  b_miss.resolve(client)
+
+  ev = b_exact.build(upd1, 1).attach(client, upd1, {})
+  A.assert b_exact.filter(ev)
+  A.assert b_re.filter(ev)
+  A.assert_equal "1", ev.data_match[1]
+  A.assert !b_miss.filter(ev)
+
+  # Answer wire bytes match Telethon!
+  ev_ans = Telethon::Events::CallbackQuery::Event.new(
+    TL.make("updateBotCallbackQuery", "query_id" => 12_345, "user_id" => 11,
+                                      "peer" => TL.make("peerChannel", "channel_id" => 600),
+                                      "msg_id" => 42, "chat_instance" => 555, "data" => "x".b),
+    TL.make("peerChannel", "channel_id" => 600), 42
+  ).attach(client, upd1, {})
+  ev_ans.answer("Saved!", cache_time: 5, alert: true, url: "https://t.me/bot?start=x")
+  A.assert_equal BF::REQUESTS.fetch("answer_callback"), TL.encode(sender.requests[-1]).unpack1("H*")
+
+  # get_message and delete on normal callback.
+  A.assert_equal "orig", ev.get_message.raw_text
+  ev.delete
+  A.assert_equal "channels.deleteMessages", sender.requests[-1].name
+
+  # edit on inline callback matches Telethon's editInlineBotMessage bytes!
+  upd2 = TL.decode([BF::EVENT_TRACES.fetch("callback_inline")[0]].pack("H*"))
+  ev2 = Telethon::Events::CallbackQuery.new.build(upd2, 1).attach(client, upd2, {})
+  ev2.edit("updated", buttons: B.inline("Ok", "ok".b))
+  A.assert_equal BF::REQUESTS.fetch("edit_inline"), TL.encode(sender.requests[-1]).unpack1("H*")
+end
