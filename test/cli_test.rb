@@ -569,3 +569,23 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
   A.assert_equal 0, s
   A.assert_equal({ "ok" => true, "ids" => [901], "deleted_source" => [] }, JSON.parse(o))
 end
+
+A.test("TG_CONNECTION picks a transport, and an unknown one is refused before connecting") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 1, "api_hash": "h"}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_CONNECTION", nil)]
+  ENV["TG_HOME"] = home
+  results = %w[http tcp_full carrier-pigeon].map do |name|
+    ENV["TG_CONNECTION"] = name
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(["whoami"], input: FakeInput.new("", false), out: out, err: err), err.string]
+  end
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_CONNECTION"] = saved[1]
+  # A known transport gets as far as the missing session (exit 3) without touching the network.
+  A.assert_equal 3, results[0][0]
+  A.assert_equal 3, results[1][0]
+  A.assert_equal 1, results[2][0]
+  A.assert results[2][1].include?("TG_CONNECTION: unknown transport \"carrier-pigeon\""), results[2][1]
+end

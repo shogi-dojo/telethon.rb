@@ -41,6 +41,14 @@ The same session (`session.json` or `StringSession`) is being used from two diff
   tg whoami
   ```
 - Supported schemes: `socks5://[user:pass@]host:port`, `http://[user:pass@]host:port`, and `mtproxy://secret@host:port` (32-hex plain secret or 34-hex `dd`-prefixed secret; FakeTLS `ee` secrets are not supported).
+- If only plain web traffic gets out, try the HTTP transport, and to tell a network problem from an
+  account problem, try another transport:
+
+  ```bash
+  TG_CONNECTION=http tg whoami
+  TG_CONNECTION=tcp_full tg whoami
+  ```
+
 - If `TG_PROXY` is malformed, `tg` exits with code 1 and refuses without echoing your proxy password.
 - In Ruby, try switching the transport codec (for example `connection: :http` or `connection: :full`) if a firewall drops obfuscated TCP connections.
 

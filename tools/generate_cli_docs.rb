@@ -21,6 +21,7 @@ module CliDocsGenerator
       "| Variable | Purpose |",
       "|---|---|",
       "| `TG_HOME` | Directory holding `config.json` and the session (default `~/.config/tg`; falls back to `DOJO_TG_HOME`) |",
+      "| `TG_CONNECTION` | Transport: `tcp_full`, `tcp_abridged`, `tcp_intermediate`, `tcp_obfuscated`, `tcp_obfuscated_intermediate` (default) or `http` |",
       "| `TG_PROXY` | Proxy URL: `socks5://[user:pass@]host:port`, `http://[user:pass@]host:port`, or `mtproxy://secret@host:port` |",
       "| `TG_BOT_TOKEN` | Bot token for `tg login --bot-token` (never pass on argv) |",
       "| `TG_SESSION_STRING` | Telethon `StringSession` for `tg import-session --string` (never pass on argv) |",

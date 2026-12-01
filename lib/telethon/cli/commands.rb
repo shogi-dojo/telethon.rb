@@ -5,6 +5,9 @@ module Telethon
     # One run of a command. Holds the streams and the config directory.
     # Individual command groups live in lib/telethon/cli/commands/*.rb as modules mixed in here.
     class Commands
+      # The transports TG_CONNECTION names, as Telethon's connection classes.
+      CONNECTIONS = %w[tcp_full tcp_abridged tcp_intermediate tcp_obfuscated tcp_obfuscated_intermediate http].freeze
+
       include AccountCommands
       include ReadingCommands
       include WritingCommands
@@ -96,13 +99,29 @@ module Telethon
       def new_client(config)
         return @client_factory.call(config) if @client_factory
 
+        Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s,
+                                       connection: env_connection, proxy: env_proxy)
+      end
+
+      # TG_CONNECTION picks the transport (Telethon's connection=): tcp_full, tcp_abridged,
+      # tcp_intermediate, tcp_obfuscated, tcp_obfuscated_intermediate (the default) or http.
+      def env_connection
+        name = ENV.fetch("TG_CONNECTION", "").strip
+        return nil if name.empty?
+
+        Network::Transport.normalize_connection(name)
+      rescue ArgumentError
+        fail!("TG_CONNECTION: unknown transport #{name.inspect} (use #{CONNECTIONS.join(', ')})")
+      end
+
+
+      def env_proxy
         proxy = ENV.fetch("TG_PROXY", "")
-        proxy = nil if proxy.empty?
-        begin
-          Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s, proxy: proxy)
-        rescue ArgumentError => e
-          fail!("TG_PROXY: #{e.message}")
-        end
+        return nil if proxy.empty?
+
+        Network::Proxy.parse(proxy)
+      rescue ArgumentError => e
+        fail!("TG_PROXY: #{e.message}")
       end
 
       # A connected, logged-in client, or a failure: nothing here may prompt.
