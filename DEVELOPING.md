@@ -10,8 +10,16 @@ They follow `tools/jd/DEVELOPING.md` in japan_dojo_games, which learned them fir
 ruby bin/test.rb          # every test, CRuby, well under a second
 spin test                 # the gate: each test compiled, its output diffed against CRuby
 rake build_native         # build/bin/tg
-rake build_linux          # build/linux-amd64/tg: spin pack here, the C compiled in debian:trixie
+rake build_linux          # build/linux-{amd64,arm64}/tg: spin pack here, compiled static (musl) in Alpine
+rake dist                 # all three binaries, packaged into build/dist with SHA256SUMS
+rake test_install         # install.sh against build/dist, here and in Ubuntu 22.04 (needs podman)
+rake bench:memory         # peak RSS of a 2 GB upload and download, native and CRuby
 ```
+
+`rake bench:memory` fails when a transfer goes over `CEILING_MB` (192). Run it after touching uploads,
+downloads, the sender or the transport: a part must never be kept once it is sent or written. Each
+part is copied a few times on its way (TL, gzip, AES, framing), and neither GC counts those strings
+soon enough on its own, so the transfer loops collect every 32 MB (`Client::COLLECT_EVERY`).
 
 A green CRuby run says nothing about the binary. Run `spin test` before you push.
 
@@ -164,8 +172,9 @@ The port departs from Telethon here:
   reads durations and dimensions with hachoir when they are installed; the oracle runs without them,
   as the port does. `download_media` of a web document (from inline bots) raises, as Telethon does
   without aiohttp. Bot API file ids are not taken (phase 5).
-- **IO objects are read whole before uploading**, through `readpartial` (see the Spinel rules), where
-  Telethon streams one it can seek in. A path streams from disk a part at a time.
+- **IO objects upload a part at a time**, through `readpartial` (see the Spinel rules), as paths do;
+  Telethon reads a stream it cannot seek in whole. An IO that does not know its size (a pipe) is
+  spooled to an owner-only temporary file first, since Telegram needs the part count up front.
 - **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
   part a `Telethon::Error`.
 

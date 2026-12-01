@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-01
+
+### Added
+
+- `install.sh`: `curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh`
+  installs `tg` on macOS arm64 and Linux amd64 and arm64, checked against `SHA256SUMS`.
+- `tg` for Linux arm64. Both Linux binaries are static (musl), so they run on any distro; the old one
+  needed glibc 2.41 (Debian 13, Ubuntu 25.04).
+- `rake dist`, `rake test_install` and `rake bench:memory` (peak RSS of a 2 GB transfer).
+- [docs/ROADMAP.md](docs/ROADMAP.md): the road to 1.0.
+
+### Fixed
+
+- Uploading an IO no longer reads it whole first: a part at a time, as a path is. A 512 MB IO took
+  2.65 GB of memory natively. An IO of unknown size (a pipe) is spooled to an owner-only temporary file.
+- A 2 GB upload or download now peaks at about 140-160 MB (native) instead of 160-190 MB: the transfer
+  loops collect garbage every 32 MB.
+
 ## [0.2.0] — 2026-11-30
 
 ### Added
