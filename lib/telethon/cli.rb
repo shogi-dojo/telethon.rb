@@ -26,6 +26,16 @@ module Telethon
     class Failure < StandardError
     end
 
+    class NotLoggedIn < Failure
+    end
+
+    EXIT_OK = 0
+    EXIT_FAILURE = 1
+    EXIT_USAGE = 2
+    EXIT_NOT_LOGGED_IN = 3
+    EXIT_RPC_ERROR = 4
+    EXIT_CONNECTION = 5
+
     USAGE = <<~TEXT
       usage: tg COMMAND [ARGS]
 
@@ -47,6 +57,14 @@ module Telethon
         forward CHAT ID... [--from CHAT] [--delete-source]
                                          forward without the "Forwarded from" header (default from: me)
         --version
+
+      exit codes:
+        0  ok
+        1  failure
+        2  usage error
+        3  not logged in
+        4  Telegram refused (RPC error)
+        5  connection failed
     TEXT
 
     module_function
@@ -75,22 +93,29 @@ module Telethon
       ensure
         out.flush # what a command printed comes before its failure on stderr, even when piped
       end
-      0
+      EXIT_OK
+    rescue NotLoggedIn => e
+      err.puts e.message
+      EXIT_NOT_LOGGED_IN
     rescue Failure => e
       err.puts e.message
-      1
+      EXIT_FAILURE
     rescue UsageError => e
       err.puts "tg: #{e.message}"
-      2
+      EXIT_USAGE
     rescue RPCError => e
-      err.puts "Telegram refused: #{e.message}"
-      1
-    rescue TransportError => e
+      if e.flood_wait?
+        err.puts "Telegram refused: wait #{e.value} seconds (#{e.message_text})"
+      else
+        err.puts "Telegram refused: #{e.message}"
+      end
+      EXIT_RPC_ERROR
+    rescue TransportError, IOError, SystemCallError => e
       err.puts "Connection failed: #{e.message}"
-      1
+      EXIT_CONNECTION
     rescue Error => e
       err.puts e.message
-      1
+      EXIT_FAILURE
     end
 
     # The pure parts of export, as in tg.py, so that tests can reach them.

@@ -34,6 +34,8 @@ gem install telethon
 | Command | What it does |
 |---|---|
 | `tg login [--qr]` | Log in: API id/hash, then phone + code or QR, then 2FA |
+| `tg logout [--json]` | Log out and remove the saved session |
+| `tg 2fa set\|remove [--hint H] [--json]` | Set, change, or remove the 2FA password |
 | `tg import-session [FILE]` | Take over a Telethon `.session` instead |
 | `tg whoami` | The logged-in account |
 | `tg topics CHAT` | A forum's topics |
@@ -44,9 +46,11 @@ gem install telethon
 | `tg edit CHAT ID TEXT` | Replace a message's text |
 | `tg forward CHAT ID... [--from CHAT] [--delete-source]` | Forward without the "Forwarded from" header |
 
-`CHAT` is a numeric id, a `@username`, or `me`. Only `login` prompts, so everything else works over
+`CHAT` is a numeric id, a `@username`, or `me`. Only `login` and `2fa` prompt, so everything else works over
 `ssh`. The session lives in `$TG_HOME` (default `~/.config/tg`), owner-only: whoever can read it owns
 the account. Get an API id and hash at <https://my.telegram.org>.
+
+Exit codes: `0` ok, `1` failure, `2` usage error, `3` not logged in, `4` Telegram refused (RPC error), `5` connection failed.
 
 ## As a library
 

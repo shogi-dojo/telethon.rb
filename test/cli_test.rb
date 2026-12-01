@@ -65,7 +65,8 @@ def tg(argv, answers = {}, tty = false, input = "")
           "channels.getChannels" => make("messages.chats", "chats" => [FORUM]) }.merge(answers)
   sender = ScriptedSender.new(all)
   factory = lambda do |config|
-    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"])
+    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
+                                  auto_reconnect: false)
     client.use_sender(sender)
     client
   end
@@ -237,4 +238,37 @@ A.test("2fa set and remove update 2FA settings and support --json") do
                       true, "pass123\n")
   A.assert_equal 0, status2
   A.assert_equal({ "ok" => true, "action" => "remove" }, JSON.parse(out2.lines.last))
+end
+
+A.test("exit codes distinguish not-logged-in (3), Telegram refused + FLOOD_WAIT (4), and connection failed (5)") do
+  # 3: not set up (no config.json)
+  empty_home = Dir.mktmpdir
+  saved = ENV.fetch("TG_HOME", nil)
+  ENV["TG_HOME"] = empty_home
+  out = StringIO.new
+  err = StringIO.new
+  status_unauth = Telethon::CLI.run(["whoami"], out: out, err: err)
+  ENV["TG_HOME"] = saved
+  A.assert_equal 3, status_unauth
+  A.assert err.string.include?("tg login"), err.string
+
+  # 3: unauthorized session
+  s_unauth, _o, e_unauth = tg(["whoami"], "updates.getState" => ->(_r) { raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", "updates.getState") })
+  A.assert_equal 3, s_unauth
+  A.assert e_unauth.include?("not logged in"), e_unauth
+
+  # 4: Telegram refused (FLOOD_WAIT prints "wait N seconds")
+  s_flood, _o, e_flood = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::RPCError.from_rpc(420, "FLOOD_WAIT_120", "users.getUsers") })
+  A.assert_equal 4, s_flood
+  A.assert e_flood.include?("wait 120 seconds"), e_flood
+
+  # 4: other RPCError
+  s_rpc, _o, e_rpc = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::RPCError.from_rpc(400, "USER_ID_INVALID", "users.getUsers") })
+  A.assert_equal 4, s_rpc
+  A.assert e_rpc.include?("Telegram refused:"), e_rpc
+
+  # 5: connection failed
+  s_conn, _o, e_conn = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::TransportError, "socket reset" })
+  A.assert_equal 5, s_conn
+  A.assert e_conn.include?("Connection failed:"), e_conn
 end

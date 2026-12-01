@@ -43,7 +43,8 @@ module Telethon
       end
 
       def load_config
-        fail!("Not set up: run `tg login` first (#{config_path} is missing).") unless File.exist?(config_path)
+        raise NotLoggedIn, "Not set up: run `tg login` first (#{config_path} is missing)." unless File.exist?(config_path)
+
         JSON.parse(File.read(config_path, encoding: "UTF-8"))
       end
 
@@ -61,11 +62,12 @@ module Telethon
       # A connected, logged-in client, or a failure: nothing here may prompt.
       def connected
         client = new_client(load_config)
-        fail!("The session is not logged in: run `tg login` in an interactive terminal.") unless client.session.exists?
+        raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal." unless client.session.exists?
+
         client.connect
         unless client.authorized?
           client.disconnect
-          fail!("The session is not logged in: run `tg login` in an interactive terminal.")
+          raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
         end
         client
       end
