@@ -415,3 +415,61 @@ A.test("click triggers inline callback or URL button by index or text, with --js
   A.assert_equal 1, tg(%w[click -1000000000123 42 Missing], answers)[0]
   A.assert_equal 1, tg(%w[click -1000000000123 42 99], answers)[0]
 end
+
+A.test("export-session and import-session --string round-trip without exposing secrets in argv") do
+  Dir.mktmpdir do |dir|
+    src = File.join(dir, "src")
+    dst = File.join(dir, "dst")
+    empty_dir = File.join(dir, "empty")
+    prev_home = ENV["TG_HOME"]
+    prev_str = ENV["TG_SESSION_STRING"]
+    begin
+      # Not logged in -> exit 3
+      ENV["TG_HOME"] = empty_dir
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 3, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      A.assert_equal "", out.string
+
+      # Create logged-in session and export
+      s = Telethon::Session.new(src)
+      s.set_dc(4, "149.154.167.91", 443)
+      s.auth_key = ("s" * 256).b
+      s.save
+
+      ENV["TG_HOME"] = src
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      exported = out.string.strip
+      A.assert exported.start_with?("1")
+      A.assert err.string.include?("WARNING:")
+      A.assert !err.string.include?(exported)
+
+      # Passing string as argv is refused (exit 2)
+      ENV["TG_HOME"] = dst
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 2, Telethon::CLI.run(["import-session", "--string", exported], out: out, err: err)
+
+      # Import via stdin
+      ENV.delete("TG_SESSION_STRING")
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+      A.assert !out.string.include?(exported)
+      reloaded = Telethon::Session.new(dst)
+      A.assert_equal 4, reloaded.dc_id
+      A.assert_equal "149.154.167.91", reloaded.address
+      A.assert_equal ("s" * 256).b, reloaded.auth_key
+
+      # Refuses to overwrite existing session
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+    ensure
+      prev_home ? ENV["TG_HOME"] = prev_home : ENV.delete("TG_HOME")
+      prev_str ? ENV["TG_SESSION_STRING"] = prev_str : ENV.delete("TG_SESSION_STRING")
+    end
+  end
+end

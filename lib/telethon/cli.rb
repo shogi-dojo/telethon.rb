@@ -44,7 +44,9 @@ module Telethon
         logout [--json]                  log out and remove the saved session
         2fa set|remove [--hint H] [--json]
                                          set, change, or remove the account's 2FA password
-        import-session [FILE]            take over a Telethon .session (default: $TG_HOME/manager.session)
+        import-session [FILE | --string]
+                                         take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin)
+        export-session                   print the current session as a Telethon StringSession (stdout only)
         whoami                           show the logged-in account
         topics CHAT                      list a forum's topics
         read CHAT [--limit N] [--topic ID] [--json]

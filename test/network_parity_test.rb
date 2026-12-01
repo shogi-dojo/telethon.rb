@@ -122,3 +122,31 @@ A.test("all codecs round-trip packets over sockets, including FullCodec CRC32 ch
   t.close
   s2.close
 end
+
+A.test("StringSession save and load match Telethon for both IPv4 and IPv6") do
+  key_v4 = (0..255).to_a.pack("C*")
+  s4 = Telethon::StringSession.new
+  s4.set_dc(4, "149.154.167.91", 443)
+  s4.auth_key = key_v4
+  expected_v4 = TelethonNetwork::STRINGS.fetch("string_session_v4")
+  A.assert_equal expected_v4, s4.save
+
+  loaded4 = Telethon::StringSession.new(expected_v4)
+  A.assert_equal 4, loaded4.dc_id
+  A.assert_equal "149.154.167.91", loaded4.address
+  A.assert_equal 443, loaded4.port
+  A.assert_equal key_v4, loaded4.auth_key
+
+  key_v6 = (0..255).map { |i| (i * 7 + 3) & 0xff }.pack("C*")
+  s6 = Telethon::StringSession.new
+  s6.set_dc(2, "2001:67c:4e8:f002::a", 443)
+  s6.auth_key = key_v6
+  expected_v6 = TelethonNetwork::STRINGS.fetch("string_session_v6")
+  A.assert_equal expected_v6, s6.save
+
+  loaded6 = Telethon::StringSession.new(expected_v6)
+  A.assert_equal 2, loaded6.dc_id
+  A.assert_equal "2001:67c:4e8:f002::a", loaded6.address
+  A.assert_equal 443, loaded6.port
+  A.assert_equal key_v6, loaded6.auth_key
+end

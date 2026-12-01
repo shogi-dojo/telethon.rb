@@ -142,6 +142,40 @@ module Telethon
         vals.pack("n8")
       end
 
+      # Unpacks 4 bytes into dotted IPv4 text.
+      def unpack_ipv4(bytes)
+        bytes.unpack("C4").join(".")
+      end
+
+      # Unpacks 16 bytes into RFC 5952 compressed IPv6 text (matching Python ipaddress.compressed).
+      def unpack_ipv6(bytes)
+        groups = bytes.unpack("n8")
+        best_start = -1
+        best_len = 0
+        cur_start = -1
+        cur_len = 0
+        groups.each_with_index do |val, idx|
+          if val.zero?
+            cur_start = idx if cur_len.zero?
+            cur_len += 1
+            if cur_len > best_len
+              best_start = cur_start
+              best_len = cur_len
+            end
+          else
+            cur_len = 0
+          end
+        end
+        if best_len >= 2
+          left = best_start.zero? ? "" : groups[0...best_start].map { |v| v.to_s(16) }.join(":")
+          tail_start = best_start + best_len
+          right = tail_start >= 8 ? "" : groups[tail_start..].map { |v| v.to_s(16) }.join(":")
+          "#{left}::#{right}"
+        else
+          groups.map { |v| v.to_s(16) }.join(":")
+        end
+      end
+
       # Runs the SOCKS5 handshake on an already-connected socket to proxy.
       def connect_socks5(socket, target_host, target_port, username: nil, password: nil)
         stream = SocketStream.new(socket, "socks5")

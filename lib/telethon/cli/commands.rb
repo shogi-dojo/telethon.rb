@@ -20,6 +20,7 @@ module Telethon
         when "logout" then logout(args)
         when "2fa" then two_fa(args)
         when "import-session" then import_session(args)
+        when "export-session" then export_session(args)
         when "whoami" then whoami(args)
         when "topics" then topics(args)
         when "read" then read_command(args)
@@ -254,14 +255,50 @@ module Telethon
       end
 
       def import_session(args)
-        rest, = parse(args, "import-session [FILE]", [])
-        file = rest[0] || File.join(@home, "manager.session")
+        rest, opts = parse(args, "import-session [FILE | --string]", [], "--string" => :flag)
         session = Session.new(@home)
         fail!("#{session.session_path} exists already; remove it to import again.") if session.exists?
-        count = SessionImport.run(file, session)
-        @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+
+        if opts["--string"]
+          unless rest.empty?
+            raise UsageError, "do not pass the session string as an argument; pass it via TG_SESSION_STRING or stdin"
+          end
+
+          str = ENV.fetch("TG_SESSION_STRING", "").strip
+          if str.empty?
+            str = tty? ? ask_hidden("Session string (hidden): ") : @input.gets.to_s.strip
+          end
+          fail!("No session string provided (set TG_SESSION_STRING or pass it on stdin).") if str.empty?
+
+          imported = begin
+                       StringSession.new(str)
+                     rescue ArgumentError => e
+                       fail!(e.message)
+                     end
+          fail!("Session string has no auth key.") unless imported.auth_key
+
+          session.set_dc(imported.dc_id, imported.address, imported.port)
+          session.auth_key = imported.auth_key
+          session.save
+          @out.puts "Imported data center #{session.dc_id} from session string into #{@home}."
+        else
+          file = rest[0] || File.join(@home, "manager.session")
+          count = SessionImport.run(file, session)
+          @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+        end
       rescue SessionImport::Error => e
         fail!(e.message)
+      end
+
+      def export_session(args)
+        parse(args, "export-session", [])
+        session = Session.new(@home)
+        unless session.exists? && session.auth_key
+          raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
+        end
+
+        @err.puts "WARNING: this session string grants full access to the Telegram account. Keep it secret."
+        @out.puts StringSession.save(session)
       end
 
       def whoami(args)

@@ -104,3 +104,36 @@ A.test("MemorySession stores state without touching disk, and Client.new accepts
     A.assert_equal path, c_path.session.directory
   end
 end
+
+A.test("StringSession handles empty sessions, validation errors, and IPv6 compression edge cases") do
+  empty = Telethon::StringSession.new
+  A.assert_equal "", empty.save
+  A.assert_equal "", Telethon::StringSession.save(Telethon::MemorySession.new)
+
+  %w[2abc 1short 1!!!].each do |bad|
+    raised = false
+    begin
+      Telethon::StringSession.new(bad)
+    rescue ArgumentError
+      raised = true
+    end
+    A.assert raised, "expected ArgumentError for #{bad.inspect}"
+  end
+
+  ["::", "::1", "fe80::", "2001:db8:0:1::1", "2001:db8:0:1:1:1:1:1"].each do |addr|
+    packed = Telethon::Network::Proxy.pack_ipv6(addr)
+    A.assert_equal addr, Telethon::Network::Proxy.unpack_ipv6(packed)
+  end
+
+  Dir.mktmpdir do |dir|
+    disk = Telethon::Session.new(File.join(dir, "disk"))
+    disk.set_dc(1, "149.154.175.53", 443)
+    disk.auth_key = ("x" * 256).b
+    str = Telethon::StringSession.save(disk)
+    restored = Telethon::StringSession.new(str)
+    A.assert_equal 1, restored.dc_id
+    A.assert_equal "149.154.175.53", restored.address
+    A.assert_equal 443, restored.port
+    A.assert_equal disk.auth_key, restored.auth_key
+  end
+end
