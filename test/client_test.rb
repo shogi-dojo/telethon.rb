@@ -357,3 +357,53 @@ A.test("start connects and signs in with phone/code/2FA or bot_token, or skips i
   end
   A.assert raised, "expected ArgumentError"
 end
+
+A.test("takeout wraps calls in invokeWithTakeout and finishes cleanly or preserves id") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "account.initTakeoutSession" then make("account.takeout", "id" => 4242)
+    when "invokeWithTakeout"
+      inner = request["query"]
+      case inner.name
+      when "help.getNearestDc" then make("nearestDc", "country" => "UA", "this_dc" => 2, "nearest_dc" => 2)
+      when "account.finishTakeoutSession" then true
+      end
+    end
+  end
+
+  # 1. Normal block finalizes with success: true.
+  client.takeout(users: true, files: true, max_file_size: 1024) do |c|
+    dc = c.call(make("help.getNearestDc"))
+    A.assert_equal "UA", dc["country"]
+  end
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal %w[account.initTakeoutSession invokeWithTakeout invokeWithTakeout], sender.requests.map(&:name)
+  A.assert_equal 4242, sender.requests[1]["takeout_id"]
+  A.assert_equal "help.getNearestDc", sender.requests[1]["query"].name
+  A.assert_equal "account.finishTakeoutSession", sender.requests[2]["query"].name
+  A.assert_equal true, sender.requests[2]["query"]["success"]
+
+  # 2. Exception inside block finalizes with success: false.
+  sender.requests.clear
+  caught = false
+  begin
+    client.takeout(contacts: true) do |_c|
+      raise "boom"
+    end
+  rescue RuntimeError
+    caught = true
+  end
+  A.assert caught
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal false, sender.requests[1]["query"]["success"]
+
+  # 3. finalize: false preserves takeout_id until end_takeout is called.
+  sender.requests.clear
+  client.takeout(false, channels: true) do |c|
+    c.call(make("help.getNearestDc"))
+  end
+  A.assert_equal 4242, client.session.takeout_id
+  A.assert_equal true, client.end_takeout(true)
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal false, client.end_takeout(true)
+end

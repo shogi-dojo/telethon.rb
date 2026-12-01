@@ -15,7 +15,7 @@ module Telethon
                    4 => "149.154.167.91", 5 => "91.108.56.130" }.freeze
     TEST = { 1 => "149.154.175.10", 2 => "149.154.167.40", 3 => "149.154.175.117" }.freeze
 
-    attr_accessor :dc_id, :address, :port, :auth_key, :user_id, :test
+    attr_accessor :dc_id, :address, :port, :auth_key, :user_id, :test, :takeout_id
     # Whether the account is a bot: true, false, or nil until get_me has said (Telethon's self_bot).
     attr_accessor :bot
     # The update state, to catch up on what was missed: {"pts", "qts", "date", "seq"} or nil, and
@@ -31,6 +31,7 @@ module Telethon
       @auth_key = nil
       @user_id = nil
       @bot = nil
+      @takeout_id = nil
       @test = false
       @update_state = nil
       @channel_pts = {}
@@ -88,6 +89,7 @@ module Telethon
       data = { "dc_id" => @dc_id, "address" => @address, "port" => @port,
                "auth_key" => @auth_key ? @auth_key.unpack1("H*") : nil, "user_id" => @user_id, "test" => @test }
       data["bot"] = @bot unless @bot.nil?
+      data["takeout_id"] = @takeout_id unless @takeout_id.nil?
       if @update_state
         data["update_state"] = @update_state
         channels = {}
@@ -114,6 +116,7 @@ module Telethon
       @auth_key = nil
       @user_id = nil
       @bot = nil
+      @takeout_id = nil
       @update_state = nil
       @channel_pts = {}
       @entities = {}
@@ -133,6 +136,7 @@ module Telethon
         @auth_key = key ? [key].pack("H*") : nil
         @user_id = data["user_id"]
         @bot = data["bot"]
+        @takeout_id = data["takeout_id"]
         @test = data["test"] == true
         @update_state = data["update_state"]
         (data["channel_pts"] || {}).each { |id, pts| @channel_pts[id.to_i] = pts }

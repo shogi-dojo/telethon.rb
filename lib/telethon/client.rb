@@ -9,7 +9,8 @@ module Telethon
     MIGRATING = %w[PHONE_MIGRATE NETWORK_MIGRATE USER_MIGRATE].freeze
 
     attr_reader :session, :api_id, :api_hash
-    attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect
+    attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
+                  :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
     attr_writer :random_source, :retry_sleep, :transport_factory
 
@@ -45,6 +46,8 @@ module Telethon
       @on_flood_wait = nil
       @on_handler_error = nil
       @on_updates_error = nil
+      @in_takeout = false
+      @takeout_success = nil
       @parse_mode = Client.parse_mode_name(parse_mode)
       setup_updates(catch_up)
     end
@@ -167,9 +170,74 @@ module Telethon
       [address, 443]
     end
 
+    # Runs calls inside a takeout session (account.initTakeoutSession + invokeWithTakeout) for lower
+    # flood limits when exporting data. With a block, finishes the takeout on exit when finalize is true
+    # (or takeout_success is set). Without a block, enters takeout mode until end_takeout is called.
+    def takeout(finalize = true, contacts: nil, users: nil, chats: nil, megagroups: nil, channels: nil,
+                files: nil, max_file_size: nil)
+      any_arg = [contacts, users, chats, megagroups, channels, files, max_file_size].any? { |v| !v.nil? }
+      if @session.takeout_id && any_arg
+        raise ArgumentError, "Can't send a takeout request while another takeout for the current session has not been finished yet."
+      end
+
+      if @session.takeout_id.nil?
+        files = true if max_file_size && files.nil?
+        file_max_size = files ? (max_file_size || 0) : nil
+        req = TL.make("account.initTakeoutSession",
+                      "contacts" => contacts, "message_users" => users, "message_chats" => chats,
+                      "message_megagroups" => megagroups, "message_channels" => channels,
+                      "files" => files, "file_max_size" => file_max_size)
+        @session.takeout_id = call(req)["id"]
+        @session.save
+      end
+
+      unless block_given?
+        @in_takeout = true
+        return self
+      end
+
+      prev = @in_takeout
+      @in_takeout = true
+      @takeout_success = nil
+      failed = false
+      begin
+        yield self
+      rescue StandardError
+        failed = true
+        raise
+      ensure
+        @in_takeout = prev
+        ok = @takeout_success.nil? ? (finalize ? !failed : nil) : @takeout_success
+        @takeout_success = nil
+        end_takeout(ok) unless ok.nil?
+      end
+    end
+
+    # Finishes the current takeout session (account.finishTakeoutSession wrapped in invokeWithTakeout).
+    def end_takeout(success = true)
+      return false if @session.takeout_id.nil?
+
+      id = @session.takeout_id
+      begin
+        @in_takeout = false
+        result = call(TL.make("invokeWithTakeout", "takeout_id" => id,
+                              "query" => TL.make("account.finishTakeoutSession", "success" => success ? true : false)))
+        raise Error, "Failed to finish the takeout." unless result
+
+        @session.takeout_id = nil
+        @session.save
+        true
+      ensure
+        @in_takeout = false
+      end
+    end
+
     private
 
     def call_unlocked(request)
+      if @in_takeout && @session.takeout_id && !request.is?("account.initTakeoutSession") && !request.is?("invokeWithTakeout")
+        request = TL.make("invokeWithTakeout", "takeout_id" => @session.takeout_id, "query" => request)
+      end
       attempts = 0
       reconnects = 0
       loop do
