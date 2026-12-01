@@ -9,6 +9,10 @@ module Telethon
     BIG_FILE = 10 * 1024 * 1024
     ALBUM_MAX = 10
     PART_READ = 512 * 1024
+    # A big upload or download collects garbage every so many bytes. Each part is copied a few times on
+    # its way (TL, gzip, AES, framing), and neither CRuby's GC nor Spinel's counts those strings' bytes
+    # soon enough to keep a 2 GB transfer near its live size (`rake bench:memory`).
+    COLLECT_EVERY = 32 * 1024 * 1024
     IMAGE_EXTENSION = /\A\.(png|jpe?g)/i
 
     # The mime type Telethon sends a file as: Python's guess from the name, else application/octet-stream.
@@ -157,6 +161,14 @@ module Telethon
       upload_stream(IOParts.new(file), name, size, part_size_kb, file_name, progress_callback, key, iv)
     end
 
+    # Adds bytes to the count moved since the last collection; collects and answers 0 past COLLECT_EVERY.
+    def self.collect_every(moved)
+      return moved if moved < COLLECT_EVERY
+
+      GC.start
+      0
+    end
+
     # The bytes left in an IO that knows its size (File, StringIO), or nil.
     def self.io_left(io)
       return nil unless io.respond_to?(:size)
@@ -277,8 +289,10 @@ module Telethon
       md5 = Digest::MD5.new
       part_count = (file_size + part_size - 1) / part_size
       pos = 0
+      moved = 0
       part_count.times do |index|
         part = source.part(part_size, pos)
+        moved = Client.collect_every(moved + part.bytesize)
         if part.bytesize != part_size && index < part_count - 1
           raise ArgumentError, "read less than #{part_size} before reaching the end; either `file_size` or `read` are wrong"
         end

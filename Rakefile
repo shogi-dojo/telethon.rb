@@ -40,11 +40,11 @@ namespace :bench do
   end
 
   desc "Peak RSS of a big upload (path and IO) and download, native (MB=2048) and CRuby (CRUBY_MB=64); " \
-       "fails over CEILING_MB (256)"
+       "fails over CEILING_MB (192)"
   task :memory do
     native_mb = ENV.fetch("MB", "2048")
     cruby_mb = ENV.fetch("CRUBY_MB", "64")
-    ceiling = ENV.fetch("CEILING_MB", "256").to_i
+    ceiling = ENV.fetch("CEILING_MB", "192").to_i
     rm_f "build/bin/membench"
     sh "#{SPIN} build membench"
     over = []

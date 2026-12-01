@@ -476,7 +476,11 @@ module Telethon
                (limit.nil? || (offset % limit).zero?)
       download = FileDownload.new(self, location, dc_id, offset, request_size, stride, chunk_size, msg_data,
                                   @download_sleep || ->(seconds) { sleep(seconds) })
-      download.each(limit, direct, &block)
+      moved = 0
+      download.each(limit, direct) do |chunk|
+        block.call(chunk)
+        moved = Client.collect_every(moved + chunk.bytesize)
+      end
     end
   end
 
