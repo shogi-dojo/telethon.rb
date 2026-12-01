@@ -130,13 +130,61 @@ A.test("message.download_media downloads through its client") do
   A.assert_equal ["upload.getFile"], telegram.requests.map(&:name)
 end
 
-A.test("an open File uploads under its own name, read whole") do
+A.test("an open File uploads under its own name") do
   client, telegram = ft_client { |_r| true }
   path = File.join(Dir.mktmpdir, "open.txt")
   File.binwrite(path, "opened")
   uploaded = File.open(path, "rb") { |f| client.upload_file(f) }
   A.assert_equal ["open.txt", 1], [uploaded["name"], uploaded["parts"]]
   A.assert_equal "opened", telegram.requests[0]["bytes"]
+end
+
+# An IO that counts what has been read from it; with sized, it answers size as File and StringIO do.
+class FtCountingIO
+  attr_reader :taken
+
+  def initialize(data, sized)
+    @data = data
+    @sized = sized
+    @taken = 0
+  end
+
+  def readpartial(count)
+    raise EOFError, "end of file reached" if @taken >= @data.bytesize
+
+    part = @data.byteslice(@taken, count)
+    @taken += part.bytesize
+    part
+  end
+
+  def size
+    @sized ? @data.bytesize : nil
+  end
+end
+
+A.test("an IO uploads a part at a time: each part is read only when it is sent") do
+  data = ("0123456789abcdef" * 640).b # 10240 bytes: two parts of 4 KB and one of 2 KB
+  io = FtCountingIO.new(data, true)
+  read_when_sent = []
+  client, telegram = ft_client do |_r|
+    read_when_sent << io.taken
+    true
+  end
+  uploaded = client.upload_file(io, part_size_kb: 4)
+  A.assert_equal [4096, 8192, 10_240], read_when_sent
+  A.assert_equal 3, uploaded["parts"]
+  A.assert_equal data, telegram.requests.map { |r| r["bytes"] }.join
+end
+
+A.test("an IO of unknown size is spooled to a temporary file, then removed") do
+  data = ("spooled!" * 1000).b
+  io = FtCountingIO.new(data, false)
+  before = Dir.children(Dir.tmpdir).select { |n| n.start_with?("telethon-upload-") }
+  client, telegram = ft_client { |_r| true }
+  uploaded = client.upload_file(io, part_size_kb: 4)
+  A.assert_equal 2, uploaded["parts"]
+  A.assert_equal data, telegram.requests.map { |r| r["bytes"] }.join
+  A.assert_equal before, Dir.children(Dir.tmpdir).select { |n| n.start_with?("telethon-upload-") }
 end
 
 # A file on a CDN, as https://core.telegram.org/cdn serves it: 200,000 bytes in two hashed parts.

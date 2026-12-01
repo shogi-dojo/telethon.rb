@@ -164,8 +164,9 @@ The port departs from Telethon here:
   reads durations and dimensions with hachoir when they are installed; the oracle runs without them,
   as the port does. `download_media` of a web document (from inline bots) raises, as Telethon does
   without aiohttp. Bot API file ids are not taken (phase 5).
-- **IO objects are read whole before uploading**, through `readpartial` (see the Spinel rules), where
-  Telethon streams one it can seek in. A path streams from disk a part at a time.
+- **IO objects upload a part at a time**, through `readpartial` (see the Spinel rules), as paths do;
+  Telethon reads a stream it cannot seek in whole. An IO that does not know its size (a pipe) is
+  spooled to an owner-only temporary file first, since Telegram needs the part count up front.
 - **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
   part a `Telethon::Error`.
 

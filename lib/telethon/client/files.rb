@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "tmpdir"
 
 module Telethon
   class Client
@@ -143,23 +144,58 @@ module Telethon
       return file if file.is_a?(TL::Object) && (file.is?("inputFile") || file.is?("inputFileBig"))
 
       if file.is_a?(String)
-        return upload_stream(file, nil, File.basename(file), File.size(file), part_size_kb, file_name,
+        return upload_stream(PathParts.new(file), File.basename(file), File.size(file), part_size_kb, file_name,
                              progress_callback, key, iv)
       end
-      # Any other IO is read whole first (Telethon streams one it can seek in), up to file_size when
-      # given, through readpartial: under Spinel, read(n) on an object of unknown class would also
-      # dispatch to IO::Buffer#read, which answers an Integer (DEVELOPING.md).
-      data = +"".b
-      loop do
-        begin
-          data << file.readpartial(PART_READ)
-        rescue EOFError
-          break
-        end
-        break if file_size && data.bytesize >= file_size
+      # Any other IO is read a part at a time, so a big file never sits in memory whole. Its size is
+      # file_size, else what is left of it (size less pos); one of unknown size (a pipe) is spooled to
+      # an owner-only temporary file first, since Telegram needs the part count up front.
+      size = file_size || Client.io_left(file)
+      name = Client.file_name_of(file)
+      return upload_spooled(file, name, part_size_kb, file_name, progress_callback, key, iv) if size.nil?
+
+      upload_stream(IOParts.new(file), name, size, part_size_kb, file_name, progress_callback, key, iv)
+    end
+
+    # The bytes left in an IO that knows its size (File, StringIO), or nil.
+    def self.io_left(io)
+      return nil unless io.respond_to?(:size)
+
+      size = io.size
+      return nil unless size.is_a?(Integer)
+
+      io.respond_to?(:pos) ? size - io.pos : size
+    end
+
+    # The parts of a file on disk, read at their offset.
+    class PathParts
+      def initialize(path)
+        @path = path
       end
-      upload_stream(nil, data, Client.file_name_of(file), file_size || data.bytesize, part_size_kb, file_name,
-                    progress_callback, key, iv)
+
+      def part(size, pos)
+        File.binread(@path, size, pos) || "".b
+      end
+    end
+
+    # The parts of an IO, read in order through readpartial: under Spinel, read(n) on an object of
+    # unknown class would also dispatch to IO::Buffer#read, which answers an Integer (DEVELOPING.md).
+    class IOParts
+      def initialize(io)
+        @io = io
+      end
+
+      def part(size, _pos)
+        part = +"".b
+        while part.bytesize < size
+          begin
+            part << @io.readpartial(size - part.bytesize)
+          rescue EOFError
+            break
+          end
+        end
+        part
+      end
     end
 
     # Sends a file (path, http(s) URL, IO, uploaded inputFile, or media sent before) with caption in
@@ -205,8 +241,25 @@ module Telethon
 
     private
 
-    # Uploads the file at path (read a part at a time), or data when path is nil.
-    def upload_stream(io, data, name, file_size, part_size_kb, file_name, progress_callback, key, iv)
+    # Copies an IO of unknown size to an owner-only temporary file, uploads that, and removes it.
+    def upload_spooled(io, name, part_size_kb, file_name, progress_callback, key, iv)
+      spool = File.join(Dir.tmpdir, "telethon-upload-#{Crypto.random_bytes(8).unpack1('H*')}")
+      PrivateFiles.stream(spool) do |f|
+        loop do
+          begin
+            f.write(io.readpartial(PART_READ))
+          rescue EOFError
+            break
+          end
+        end
+      end
+      upload_stream(PathParts.new(spool), name, File.size(spool), part_size_kb, file_name, progress_callback, key, iv)
+    ensure
+      File.delete(spool) if spool && File.exist?(spool)
+    end
+
+    # Uploads what source gives, a part at a time: only the part being sent is in memory.
+    def upload_stream(source, name, file_size, part_size_kb, file_name, progress_callback, key, iv)
       part_size_kb = Client.appropriated_part_size(file_size) if part_size_kb.nil? || part_size_kb.zero?
       raise ArgumentError, "The part size must be less or equal to 512KB" if part_size_kb > 512
 
@@ -225,11 +278,7 @@ module Telethon
       part_count = (file_size + part_size - 1) / part_size
       pos = 0
       part_count.times do |index|
-        part = if io
-                 File.binread(io, part_size, pos) || "".b
-               else
-                 data.byteslice(pos, part_size) || "".b
-               end
+        part = source.part(part_size, pos)
         if part.bytesize != part_size && index < part_count - 1
           raise ArgumentError, "read less than #{part_size} before reaching the end; either `file_size` or `read` are wrong"
         end
