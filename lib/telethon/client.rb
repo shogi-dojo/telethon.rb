@@ -12,7 +12,7 @@ module Telethon
     attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
                   :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
-    attr_writer :random_source, :retry_sleep, :transport_factory
+    attr_writer :random_source, :retry_sleep, :transport_factory, :iter_sleep
 
     # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
     # "markdown" (Telethon's default), "html", or nil for plain text.
@@ -37,6 +37,7 @@ module Telethon
       @conversations = {}
       @kick_sleep = ->(seconds) { sleep(seconds) }
       @retry_sleep = ->(seconds) { sleep(seconds) }
+      @iter_sleep = ->(seconds) { sleep(seconds) }
       @transport_factory = nil
       @connection_retries = connection_retries
       @retry_delay = retry_delay

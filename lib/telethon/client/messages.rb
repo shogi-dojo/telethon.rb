@@ -84,43 +84,262 @@ module Telethon
 
     # ---- reading ----
 
-    # Yields the chat's messages newest first, as Messages (with their senders and chats): history,
-    # or one forum topic's with reply_to. limit nil means all of them.
-    def iter_messages(entity, limit: nil, reply_to: nil, offset_id: 0)
-      peer = input_peer_for(entity)
-      left = limit
-      offset = offset_id
-      loop do
-        chunk = left ? [left, MAX_CHUNK].min : MAX_CHUNK
-        request = if reply_to
-                    TL.make("messages.getReplies", "peer" => peer, "msg_id" => reply_to, "offset_id" => offset,
-                                                   "offset_date" => 0, "add_offset" => 0, "limit" => chunk,
-                                                   "max_id" => 0, "min_id" => 0, "hash" => 0)
-                  else
-                    TL.make("messages.getHistory", "peer" => peer, "offset_id" => offset, "offset_date" => 0,
-                                                   "add_offset" => 0, "limit" => chunk, "max_id" => 0, "min_id" => 0,
-                                                   "hash" => 0)
-                  end
-        page = call(request)
-        known = entity_map(page)
-        messages = page["messages"]
-        last = nil
-        messages.each do |raw|
-          next if raw.is?("messageEmpty")
+    MESSAGE_FILTERS = {
+      "empty" => "inputMessagesFilterEmpty",
+      "photos" => "inputMessagesFilterPhotos",
+      "photo" => "inputMessagesFilterPhotos",
+      "video" => "inputMessagesFilterVideo",
+      "videos" => "inputMessagesFilterVideo",
+      "photo_video" => "inputMessagesFilterPhotoVideo",
+      "document" => "inputMessagesFilterDocument",
+      "documents" => "inputMessagesFilterDocument",
+      "file" => "inputMessagesFilterDocument",
+      "files" => "inputMessagesFilterDocument",
+      "url" => "inputMessagesFilterUrl",
+      "urls" => "inputMessagesFilterUrl",
+      "gif" => "inputMessagesFilterGif",
+      "gifs" => "inputMessagesFilterGif",
+      "voice" => "inputMessagesFilterVoice",
+      "music" => "inputMessagesFilterMusic",
+      "audio" => "inputMessagesFilterMusic",
+      "chat_photos" => "inputMessagesFilterChatPhotos",
+      "phone_calls" => "inputMessagesFilterPhoneCalls",
+      "round_voice" => "inputMessagesFilterRoundVoice",
+      "round_video" => "inputMessagesFilterRoundVideo",
+      "my_mentions" => "inputMessagesFilterMyMentions",
+      "mentions" => "inputMessagesFilterMyMentions",
+      "geo" => "inputMessagesFilterGeo",
+      "contacts" => "inputMessagesFilterContacts",
+      "pinned" => "inputMessagesFilterPinned"
+    }.freeze
 
-          yield Message.new(raw, self, known, peer)
-          last = raw
-          if left
-            left -= 1
-            return if left.zero?
+    def self.messages_filter(filter)
+      return TL.make("inputMessagesFilterEmpty") if filter.nil?
+      return filter if filter.is_a?(TL::Object)
+
+      raw = filter.to_s
+      mapped = MESSAGE_FILTERS[raw.downcase]
+      return TL.make(mapped) if mapped
+
+      camel = raw.empty? ? raw : raw[0].downcase + raw[1..]
+      return TL.make(camel) if TL.schema.named(camel)
+
+      raise ArgumentError, "Unknown messages filter #{filter.inspect}"
+    end
+
+    # Yields messages matching the given options (Telethon's _MessagesIter and _IDsIter).
+    # Answers the total message count reported by Telegram (or ids.size for ids mode).
+    def iter_messages(entity, limit: nil, offset_date: nil, offset_id: 0, max_id: 0, min_id: 0,
+                      add_offset: 0, search: nil, filter: nil, from_user: nil, wait_time: nil,
+                      ids: nil, reverse: false, reply_to: nil, scheduled: false, &block)
+      unless ids.nil?
+        return iter_messages_by_ids(entity, ids, reverse: reverse, wait_time: wait_time, &block)
+      end
+
+      peer = entity ? get_input_entity(entity) : nil
+      raise ArgumentError, "Cannot reverse global search" if peer.nil? && reverse
+
+      offset_date = offset_date.to_i if offset_date.is_a?(Time)
+      offset_date ||= 0
+      offset_id ||= 0
+      max_id ||= 0
+      min_id ||= 0
+      add_offset ||= 0
+
+      if reverse
+        offset_id = [offset_id, min_id].max
+        return nil if offset_id != 0 && max_id != 0 && (max_id - offset_id <= 1)
+
+        max_bound = max_id.zero? ? nil : max_id
+      else
+        offset_id = [offset_id, max_id].max
+        return nil if offset_id != 0 && min_id != 0 && (offset_id - min_id <= 1)
+
+        max_bound = max_id
+      end
+
+      if reverse
+        if offset_id != 0
+          offset_id += 1
+        elsif offset_date.zero?
+          offset_id = 1
+        end
+      end
+
+      from_peer = nil
+      from_id = nil
+      if from_user
+        from_peer = get_input_entity(from_user)
+        if from_peer.is?("inputPeerSelf")
+          get_me if @session.user_id.nil?
+          from_id = @session.user_id
+        else
+          from_id = Client.peer_id(from_peer)
+        end
+      end
+
+      peer = TL.make("inputPeerEmpty") if peer.nil? && from_peer
+      msg_filter = Client.messages_filter(filter)
+      has_filter = !msg_filter.is?("inputMessagesFilterEmpty")
+
+      request = if peer.nil?
+                  TL.make("messages.searchGlobal", "q" => search || "", "filter" => msg_filter,
+                                                   "min_date" => 0, "max_date" => offset_date,
+                                                   "offset_rate" => 0, "offset_peer" => TL.make("inputPeerEmpty"),
+                                                   "offset_id" => offset_id, "limit" => 1)
+                elsif scheduled
+                  TL.make("messages.getScheduledHistory", "peer" => peer, "hash" => 0)
+                elsif !reply_to.nil?
+                  msg_id = reply_to.is_a?(Message) ? reply_to.id : reply_to
+                  TL.make("messages.getReplies", "peer" => peer, "msg_id" => msg_id, "offset_id" => offset_id,
+                                                 "offset_date" => offset_date, "add_offset" => add_offset,
+                                                 "limit" => 1, "max_id" => 0, "min_id" => 0, "hash" => 0)
+                elsif !search.nil? || has_filter || !from_peer.nil?
+                  if !peer.is?("inputPeerEmpty") && Client.entity_type(peer) == :user
+                    from_peer = nil
+                  else
+                    from_id = nil
+                  end
+                  req = TL.make("messages.search", "peer" => peer, "q" => search || "", "filter" => msg_filter,
+                                                   "min_date" => 0, "max_date" => offset_date,
+                                                   "offset_id" => offset_id, "add_offset" => add_offset,
+                                                   "limit" => 0, "max_id" => 0, "min_id" => 0, "hash" => 0,
+                                                   "from_id" => from_peer)
+                  if has_filter && !offset_date.zero? && search.nil? && offset_id.zero?
+                    iter_messages(peer, limit: 1, offset_date: offset_date) { |m| req["offset_id"] = m.id + 1 }
+                  end
+                  req
+                else
+                  TL.make("messages.getHistory", "peer" => peer, "limit" => 1, "offset_date" => offset_date,
+                                                 "offset_id" => offset_id, "min_id" => 0, "max_id" => 0,
+                                                 "add_offset" => add_offset, "hash" => 0)
+                end
+
+      if !limit.nil? && limit <= 0
+        res = call(request)
+        return res.is?("messages.messagesNotModified") ? res["count"] : (res["count"] || res["messages"].size)
+      end
+
+      left = limit
+      wait = wait_time.nil? ? ((left.nil? || left > 3000) ? 1 : 0) : wait_time
+      request["add_offset"] = request["add_offset"] - MAX_CHUNK if reverse && request.key?("add_offset")
+
+      last_id = reverse ? 0 : nil
+      total = nil
+      chunk_index = 0
+      loop do
+        if chunk_index.positive? && wait && wait.positive?
+          sleep_fn = @iter_sleep
+          sleep_fn.call(wait)
+        end
+        chunk_index += 1
+
+        if request.key?("limit")
+          chunk = left.nil? || left > MAX_CHUNK ? MAX_CHUNK : left
+          request["limit"] = chunk
+          if reverse && chunk != MAX_CHUNK && request.key?("add_offset")
+            request["add_offset"] = add_offset - chunk
           end
         end
-        # As Telethon: a non-slice answer is everything; an empty one, or one reaching id <= limit, the end.
-        break if page.is?("messages.messages") || messages.empty? || messages[0]["id"] <= chunk || last.nil?
 
-        offset = last["id"]
+        page = call(TL.make(request.name, request.fields.dup))
+        total = page["count"] || page["messages"].size
+        known = entity_map(page)
+        raw_list = reverse ? page["messages"].reverse : page["messages"]
+        buffer = []
+        out_of_range = false
+        raw_list.each do |raw|
+          next if raw.is?("messageEmpty")
+          next if from_id && Client.sender_id(raw) != from_id
+
+          if peer
+            if reverse
+              if raw["id"] <= last_id || (max_bound && raw["id"] >= max_bound)
+                out_of_range = true
+                break
+              end
+            elsif (last_id && raw["id"] >= last_id) || raw["id"] <= min_id
+              out_of_range = true
+              break
+            end
+          end
+
+          last_id = raw["id"]
+          buffer << Message.new(raw, self, known, peer)
+        end
+
+        buffer.each do |msg|
+          yield msg if block
+          next if left.nil?
+
+          left -= 1
+          return total if left.zero?
+        end
+
+        break if out_of_range
+        break if page.is?("messages.messages") || !request.key?("limit")
+        break if page["messages"].empty? || (!reverse && page["messages"][0]["id"] <= request["limit"])
+        break if buffer.empty?
+
+        last_msg = buffer[-1]
+        request["offset_id"] = reverse ? last_msg.id + 1 : last_msg.id
+        if request.is?("messages.search")
+          request["max_date"] = 0
+        elsif request.is?("messages.searchGlobal")
+          request["offset_peer"] = last_msg.input_chat || TL.make("inputPeerEmpty")
+          request["offset_rate"] = page["next_rate"] || 0
+        else
+          request["offset_date"] = last_msg.date
+        end
       end
+      total
     end
+
+    def iter_messages_by_ids(entity, ids, reverse: false, wait_time: nil)
+      id_list = ids.is_a?(Array) ? ids.dup : [ids]
+      id_list = id_list.reverse if reverse
+      total = id_list.size
+      peer = entity ? get_input_entity(entity) : nil
+      ty = peer ? Client.entity_type(peer) : nil
+      wait = wait_time.nil? ? (total > 300 ? 10 : 0) : wait_time
+      offset = 0
+      chunk_index = 0
+      while offset < id_list.size
+        if chunk_index.positive? && wait && wait.positive?
+          sleep_fn = @iter_sleep
+          sleep_fn.call(wait)
+        end
+        chunk_index += 1
+        slice = id_list[offset, MAX_CHUNK]
+        offset += MAX_CHUNK
+        inputs = slice.map { |id| id.is_a?(TL::Object) ? id : TL.make("inputMessageID", "id" => id) }
+        from_peer = nil
+        page = if ty == :channel
+                 begin
+                   call(TL.make("channels.getMessages", "channel" => input_channel(peer), "id" => inputs))
+                 rescue MessageIdsEmptyError
+                   TL.make("messages.messagesNotModified", "count" => slice.size)
+                 end
+               else
+                 from_peer = peer_of(peer) if peer
+                 call(TL.make("messages.getMessages", "id" => inputs))
+               end
+        if page.is?("messages.messagesNotModified")
+          slice.size.times { yield nil if block_given? }
+          next
+        end
+        known = entity_map(page)
+        page["messages"].each do |raw|
+          if raw.is?("messageEmpty") || (from_peer && raw["peer_id"] != from_peer)
+            yield nil if block_given?
+          else
+            yield Message.new(raw, self, known, peer) if block_given?
+          end
+        end
+      end
+      total
+    end
+    private :iter_messages_by_ids
 
     # The Messages with these ids, in the order asked, nil for those that do not exist.
     def get_messages(entity, ids)
