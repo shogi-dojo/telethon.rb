@@ -22,14 +22,15 @@ with its public properties. `rake parity` compares that list with the port and p
 table below. A few Python-only items are listed as not applicable, each with the reason (`loop`,
 `disconnected` and the `sync` wrappers are asyncio objects). 1.0 ships when `rake parity` reports 100%.
 
-## Where it stands: about 82% (measured 2026-11-30, after phases 1-4)
+## Where it stands: measured by `rake parity`
 
-- **Public client API:** 49 of 58 methods, or 84%. A `get_x`/`iter_x` pair counts as one. Missing:
-  `start`, `log_out`, `edit_2fa`, `takeout`, `end_takeout`, `set_proxy`, `inline_query`,
-  `build_reply_markup`, and bot-token login in `sign_in`. (`is_connected`, `is_user_authorized`,
-  `send_code_request` and `get_peer_id` are `connected?`, `authorized?`, `send_code` and
-  `Client.peer_id`.) `iter_messages` takes only `limit`, `reply_to` and `offset_id` of Telethon's
-  options.
+- **API surface (`rake parity`):** 61 of 64 client methods (95.3%), 8 of 10 events (80.0%), 8 of 13 custom
+  classes (61.5%) — 77 of 87 overall (88.5%). Missing client methods: `build_reply_markup`, `inline_query`,
+  `set_proxy`. Missing events: `CallbackQuery`, `InlineQuery`. Missing custom classes: `Button`,
+  `InlineBuilder`, `InlineResult`, `InlineResults`, `MessageButton`. (`is_connected`, `is_user_authorized`,
+  `send_code_request`, `get_peer_id` and `File` are `connected?`, `authorized?`, `send_code`,
+  `Client.peer_id` and `FileInfo`.) `iter_messages` takes only `limit`, `reply_to` and `offset_id` of
+  Telethon's options so far.
 - **Hand-written code**, counted as code lines (no blank lines, comments or docstrings; the generated
   `tl/functions`, `tl/types` and `rpcerrorlist.py` left out): about 8,050 of Telethon's 9,870
   non-Python-only lines have an equivalent, or 82%. telethon.rb does it in 7,700 code lines of Ruby

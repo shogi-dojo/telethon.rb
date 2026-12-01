@@ -157,6 +157,13 @@ task :oracle do
      "python -I tools/oracle/telethon_chats.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_files.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_api.py #{TELETHON_COMMIT}"
+end
+
+desc "Compare test/fixtures/telethon_api.rb with telethon.rb and print the coverage table"
+task :parity do
+  ruby "tools/parity.rb"
 end
 
 namespace :tl do
