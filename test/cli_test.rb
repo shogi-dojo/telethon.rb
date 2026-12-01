@@ -386,3 +386,32 @@ A.test("inline lists inline bot results and --pick sends the chosen result") do
   A.assert_equal({ "id" => 701, "query_id" => 555, "result_id" => "a2" }, JSON.parse(out3))
   A.assert_equal "a2", sender3.requests.find { |r| r.name == "messages.sendInlineBotResult" }["id"]
 end
+
+A.test("click triggers inline callback or URL button by index or text, with --json") do
+  markup = Telethon::Client.build_reply_markup([
+    [Telethon::Button.inline("Approve", "ok".b), Telethon::Button.url("Open", "https://example.com")]
+  ])
+  btn_msg = make("message", "id" => 42, "peer_id" => make("peerChannel", "channel_id" => 123),
+                            "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600,
+                            "message" => "Choose", "reply_markup" => markup)
+  answers = {
+    "channels.getMessages" => history(btn_msg),
+    "messages.getBotCallbackAnswer" => make("messages.botCallbackAnswer", "message" => "Approved!", "cache_time" => 0)
+  }
+  status, out, err, sender = tg(%w[click -1000000000123 42 0], answers)
+  A.assert_equal 0, status
+  A.assert_equal "Approved!\n", out
+  A.assert_equal "", err
+  A.assert_equal "ok".b, sender.requests.find { |r| r.name == "messages.getBotCallbackAnswer" }["data"]
+
+  status2, out2, = tg(%w[click -1000000000123 42 Approve --json], answers)
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true, "message" => "Approved!", "url" => nil, "alert" => false }, JSON.parse(out2))
+
+  status3, out3, = tg(%w[click -1000000000123 42 Open], answers)
+  A.assert_equal 0, status3
+  A.assert_equal "https://example.com\n", out3
+
+  A.assert_equal 1, tg(%w[click -1000000000123 42 Missing], answers)[0]
+  A.assert_equal 1, tg(%w[click -1000000000123 42 99], answers)[0]
+end

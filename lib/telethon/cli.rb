@@ -62,6 +62,7 @@ module Telethon
                                          forward without the "Forwarded from" header (default from: me)
         inline BOT QUERY [--pick N] [--to CHAT] [--json]
                                          query an inline bot, optionally sending result N
+        click CHAT ID BUTTON [--json]    click a message's button by index or text
         --version
 
       exit codes:

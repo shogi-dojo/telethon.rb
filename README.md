@@ -33,7 +33,7 @@ gem install telethon
 
 | Command | What it does |
 |---|---|
-| `tg login [--qr]` | Log in: API id/hash, then phone + code or QR, then 2FA |
+| `tg login [--qr \| --bot-token]` | Log in: API id/hash, then phone + code, QR, or bot token |
 | `tg logout [--json]` | Log out and remove the saved session |
 | `tg 2fa set\|remove [--hint H] [--json]` | Set, change, or remove the 2FA password |
 | `tg import-session [FILE]` | Take over a Telethon `.session` instead |
@@ -47,6 +47,8 @@ gem install telethon
 | `tg send CHAT TEXT [--topic ID] [--file PATH ...]` | Post as the account |
 | `tg edit CHAT ID TEXT` | Replace a message's text |
 | `tg forward CHAT ID... [--from CHAT] [--delete-source]` | Forward without the "Forwarded from" header |
+| `tg inline BOT QUERY [--pick N] [--to CHAT] [--json]` | Query an inline bot (and optionally send result N) |
+| `tg click CHAT ID BUTTON [--json]` | Click a message's button by index or text |
 
 `CHAT` is a numeric id, a `@username`, or `me`. Only `login` and `2fa` prompt, so everything else works over
 `ssh`. The session lives in `$TG_HOME` (default `~/.config/tg`), owner-only: whoever can read it owns
