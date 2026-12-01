@@ -36,45 +36,7 @@ module Telethon
     EXIT_RPC_ERROR = 4
     EXIT_CONNECTION = 5
 
-    USAGE = <<~TEXT
-      usage: tg COMMAND [ARGS]
-
-      commands:
-        login [--qr | --bot-token]       log in interactively (or as a bot via TG_BOT_TOKEN/stdin)
-        logout [--json]                  log out and remove the saved session
-        2fa set|remove [--hint H] [--json]
-                                         set, change, or remove the account's 2FA password
-        import-session [FILE | --string]
-                                         take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin)
-        export-session                   print the current session as a Telethon StringSession (stdout only)
-        whoami                           show the logged-in account
-        topics CHAT                      list a forum's topics
-        read CHAT [--limit N] [--topic ID] [--json]
-                                         human-readable message history
-        search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
-                                         search messages in a chat or globally
-        export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]
-                                         newest messages as JSON
-        download CHAT ID... [--out DIR]  save messages' attachments (owner-only files)
-        delete CHAT ID... [--yes]        delete messages for everyone
-        send CHAT TEXT [--topic ID] [--file PATH]...
-                                         send a message; with --file, documents with TEXT as caption
-        edit CHAT ID TEXT                replace the text (or caption) of a message you sent
-        forward CHAT ID... [--from CHAT] [--delete-source]
-                                         forward without the "Forwarded from" header (default from: me)
-        inline BOT QUERY [--pick N] [--to CHAT] [--json]
-                                         query an inline bot, optionally sending result N
-        click CHAT ID BUTTON [--json]    click a message's button by index or text
-        --version
-
-      exit codes:
-        0  ok
-        1  failure
-        2  usage error
-        3  not logged in
-        4  Telegram refused (RPC error)
-        5  connection failed
-    TEXT
+    USAGE = Table.format_help
 
     module_function
 
@@ -89,13 +51,30 @@ module Telethon
     def run(argv, client_factory: nil, input: $stdin, out: $stdout, err: $stderr)
       args = argv.dup
       command = args.shift
-      if command.nil? || %w[-h --help help].include?(command)
-        out.print USAGE
-        return command.nil? ? 2 : 0
+      if command.nil? || %w[-h --help].include?(command)
+        out.print Table.format_help
+        return command.nil? ? EXIT_USAGE : EXIT_OK
+      end
+      if command == "help"
+        if args.empty?
+          out.print Table.format_help
+          return EXIT_OK
+        end
+        entry = Table.find(args[0])
+        unless entry
+          err.puts "tg: unknown command #{args[0]} (see tg --help)"
+          return EXIT_USAGE
+        end
+        out.print Table.format_command_help(entry)
+        return EXIT_OK
       end
       if %w[--version -v].include?(command)
         out.puts "tg #{VERSION} (telethon.rb, a port of #{UPSTREAM}, layer #{TL::LAYER})"
-        return 0
+        return EXIT_OK
+      end
+      if (args == ["--help"] || args == ["-h"]) && (entry = Table.find(command))
+        out.print Table.format_command_help(entry)
+        return EXIT_OK
       end
       begin
         Commands.new(home, client_factory, input, out, err).dispatch(command, args)

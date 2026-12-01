@@ -93,6 +93,19 @@ module Telethon
       def parse(args, usage, positional, spec = {})
         Args.parse(args, usage, positional, spec)
       end
+
+      def parse_for(name, args)
+        entry = Table.find(name)
+        raise Failure, "unknown table entry #{name}" unless entry
+
+        Args.parse(args, entry[:usage], entry[:positionals], entry[:spec])
+      end
+
+      def usage_error(name, message)
+        entry = Table.find(name)
+        raise UsageError, "#{message}\nusage: tg #{entry[:usage]}"
+      end
+
       def tty?
         @input.respond_to?(:tty?) && @input.tty?
       end
@@ -121,7 +134,7 @@ module Telethon
       # ---- login ----
 
       def login(args)
-        _rest, options = parse(args, "login [--qr | --bot-token]", [], "--qr" => :flag, "--bot-token" => :flag)
+        _rest, options = parse_for("login", args)
         raise UsageError, "--qr and --bot-token cannot go together" if options["--qr"] && options["--bot-token"]
 
         config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
@@ -208,7 +221,7 @@ module Telethon
       end
 
       def logout(args)
-        _rest, opts = parse(args, "logout [--json]", [], "--json" => :flag)
+        _rest, opts = parse_for("logout", args)
         with_client do |client|
           fail!("Log out failed.") unless client.log_out
           if opts["--json"]
@@ -220,12 +233,9 @@ module Telethon
       end
 
       def two_fa(args)
-        rest, opts = parse(args, "2fa set|remove [--hint HINT] [--email EMAIL] [--json]", ["ACTION"],
-                           "--hint" => :value, "--email" => :value, "--json" => :flag)
+        rest, opts = parse_for("2fa", args)
         action = rest[0]
-        unless %w[set remove].include?(action)
-          raise UsageError, "2fa action must be set or remove\nusage: tg 2fa set|remove [--hint HINT] [--email EMAIL] [--json]"
-        end
+        usage_error("2fa", "2fa action must be set or remove") unless %w[set remove].include?(action)
         fail!("2fa needs an interactive terminal: ssh -t ...") unless tty?
 
         with_client do |client|
@@ -259,7 +269,7 @@ module Telethon
       end
 
       def import_session(args)
-        rest, opts = parse(args, "import-session [FILE | --string]", [], "--string" => :flag)
+        rest, opts = parse_for("import-session", args)
         session = Session.new(@home)
         fail!("#{session.session_path} exists already; remove it to import again.") if session.exists?
 
@@ -295,7 +305,7 @@ module Telethon
       end
 
       def export_session(args)
-        parse(args, "export-session", [])
+        parse_for("export-session", args)
         session = Session.new(@home)
         unless session.exists? && session.auth_key
           raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
@@ -306,7 +316,7 @@ module Telethon
       end
 
       def whoami(args)
-        parse(args, "whoami", [])
+        parse_for("whoami", args)
         with_client do |client|
           me = client.get_me
           @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
@@ -314,7 +324,7 @@ module Telethon
       end
 
       def topics(args)
-        rest, = parse(args, "topics CHAT", ["CHAT"])
+        rest, = parse_for("topics", args)
         with_client do |client|
           chat = client.get_entity(rest[0])
           client.forum_topics(chat).each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
@@ -322,8 +332,7 @@ module Telethon
       end
 
       def read_command(args)
-        rest, opts = parse(args, "read CHAT [--limit N] [--topic ID] [--json]", ["CHAT"],
-                           "--limit" => :value, "--topic" => :value, "--json" => :flag)
+        rest, opts = parse_for("read", args)
         limit = Args.positive_int(opts["--limit"] || "20", "--limit")
         topic = opts["--topic"] && Args.integer(opts["--topic"], "--topic")
         with_client do |client|
@@ -340,11 +349,8 @@ module Telethon
       end
 
       def search_command(args)
-        rest, opts = parse(args, "search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]", [],
-                           "--from" => :value, "--filter" => :value, "--limit" => :value, "--json" => :flag)
-        if rest.empty? && opts["--filter"].nil? && opts["--from"].nil?
-          raise UsageError, "missing QUERY\nusage: tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]"
-        end
+        rest, opts = parse_for("search", args)
+        usage_error("search", "missing QUERY") if rest.empty? && opts["--filter"].nil? && opts["--from"].nil?
         limit = Args.positive_int(opts["--limit"] || "20", "--limit")
         chat_ref, query = if rest.size >= 2
                             [rest[0], rest[1..].join(" ")]
@@ -380,9 +386,7 @@ module Telethon
       end
 
       def export(args)
-        rest, opts = parse(args, "export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]", ["CHAT"],
-                           "--topic" => :value, "--limit" => :value, "--all" => :flag, "--before" => :value,
-                           "--out" => :value)
+        rest, opts = parse_for("export", args)
         raise UsageError, "--limit and --all cannot go together" if opts["--limit"] && opts["--all"]
 
         options = { topic: opts["--topic"] && Args.integer(opts["--topic"], "--topic"),
@@ -427,7 +431,7 @@ module Telethon
       end
 
       def download(args)
-        rest, opts = parse(args, "download CHAT ID... [--out DIR]", %w[CHAT ID], "--out" => :value)
+        rest, opts = parse_for("download", args)
         options = { out: opts["--out"] || "." }
         ids = message_ids(rest[1..])
         saved = 0
@@ -459,7 +463,7 @@ module Telethon
       end
 
       def delete(args)
-        rest, opts = parse(args, "delete CHAT ID... [--yes]", %w[CHAT ID], "--yes" => :flag)
+        rest, opts = parse_for("delete", args)
         options = { yes: opts["--yes"] }
         ids = rest[1..].map { |v| Args.integer(v, "message id") }
         with_client do |client|
@@ -482,8 +486,7 @@ module Telethon
       end
 
       def send_command(args)
-        rest, opts = parse(args, "send CHAT TEXT [--topic ID] [--file PATH]...", %w[CHAT TEXT],
-                           "--topic" => :value, "--file" => :list)
+        rest, opts = parse_for("send", args)
         options = { topic: opts["--topic"] && Args.integer(opts["--topic"], "--topic") }
         files = opts["--file"] || []
         files.each { |path| fail!("no such file: #{path}") unless File.file?(path) }
@@ -502,7 +505,7 @@ module Telethon
       end
 
       def edit(args)
-        rest, = parse(args, "edit CHAT ID TEXT", %w[CHAT ID TEXT])
+        rest, = parse_for("edit", args)
         id = Args.positive_int(rest[1], "message id")
         with_client do |client|
           edited = client.edit_message(client.get_entity(rest[0]), id, rest[2])
@@ -511,8 +514,7 @@ module Telethon
       end
 
       def forward(args)
-        rest, opts = parse(args, "forward CHAT ID... [--from CHAT] [--delete-source]", %w[CHAT ID],
-                           "--from" => :value, "--delete-source" => :flag)
+        rest, opts = parse_for("forward", args)
         options = { from: opts["--from"] || "me", delete_source: opts["--delete-source"] }
         ids = message_ids(rest[1..])
         with_client do |client|
@@ -528,8 +530,7 @@ module Telethon
       end
 
       def inline_command(args)
-        rest, opts = parse(args, "inline BOT QUERY [--pick N] [--to CHAT] [--json]", %w[BOT QUERY],
-                           "--pick" => :value, "--to" => :value, "--json" => :flag)
+        rest, opts = parse_for("inline", args)
         bot_ref = rest[0]
         query = rest[1..].join(" ")
         pick = opts["--pick"] && Args.integer(opts["--pick"], "--pick")
@@ -564,7 +565,7 @@ module Telethon
       end
 
       def click_command(args)
-        rest, opts = parse(args, "click CHAT ID BUTTON [--json]", %w[CHAT ID BUTTON], "--json" => :flag)
+        rest, opts = parse_for("click", args)
         msg_id = Args.positive_int(rest[1], "message id")
         button_spec = rest[2..].join(" ")
         with_client do |client|
