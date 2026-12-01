@@ -1,5 +1,6 @@
 # Runs every test file in one CRuby program (`rake test`). `spin test` compiles and runs each test/*.rb
 # on its own and diffs it against CRuby; that is the gate. Files are listed, not globbed: see meta_test.
+require_relative "../test/bots_parity_test"
 require_relative "../test/chats_parity_test"
 require_relative "../test/chats_test"
 require_relative "../test/cli_test"

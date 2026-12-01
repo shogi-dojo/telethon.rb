@@ -342,14 +342,15 @@ module Telethon
     end
 
     # Sends text to the same chat; answers the new Message.
-    def respond(text, parse_mode: :default, link_preview: true, silent: false)
-      @client.send_message(target, text, parse_mode: parse_mode, link_preview: link_preview, silent: silent)
+    def respond(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
+      @client.send_message(target, text, parse_mode: parse_mode, link_preview: link_preview, silent: silent,
+                                         buttons: buttons)
     end
 
     # Sends text as a reply to this message; answers the new Message.
-    def reply(text, parse_mode: :default, link_preview: true, silent: false)
+    def reply(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
       @client.send_message(target, text, reply_to: id, parse_mode: parse_mode, link_preview: link_preview,
-                                         silent: silent)
+                                         silent: silent, buttons: buttons)
     end
 
     # Forwards to another chat; answers the new Message.
@@ -358,9 +359,9 @@ module Telethon
     end
 
     # Edits the text. As Telethon's Message#edit, keeps the link preview the message has unless told.
-    def edit(text, parse_mode: :default, link_preview: nil)
+    def edit(text, parse_mode: :default, link_preview: nil, buttons: nil)
       link_preview = !web_preview.nil? if link_preview.nil?
-      @client.edit_message(target, id, text, parse_mode: parse_mode, link_preview: link_preview)
+      @client.edit_message(target, id, text, parse_mode: parse_mode, link_preview: link_preview, buttons: buttons)
     end
 
     def delete(revoke: true)

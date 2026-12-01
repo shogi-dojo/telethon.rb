@@ -160,6 +160,8 @@ task :oracle do
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_messages.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_bots.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_api.py #{TELETHON_COMMIT}"
 end
 

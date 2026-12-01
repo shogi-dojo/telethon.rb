@@ -218,7 +218,7 @@ module Telethon
     def send_file(entity, file, caption: nil, force_document: false, mime_type: nil, file_size: nil,
                   clear_draft: false, progress_callback: nil, reply_to: nil, attributes: nil, thumb: nil,
                   parse_mode: :default, formatting_entities: nil, voice_note: false, video_note: false,
-                  silent: nil, background: nil, supports_streaming: false, schedule: nil, ttl: nil,
+                  buttons: nil, silent: nil, background: nil, supports_streaming: false, schedule: nil, ttl: nil,
                   nosound_video: nil, send_as: nil, message_effect_id: nil)
       raise ArgumentError, "Cannot use #{file.inspect} as file" if file.nil? || (file.is_a?(Array) && file.empty?)
 
@@ -245,7 +245,8 @@ module Telethon
 
       fields = { "peer" => peer, "media" => media, "message" => caption, "entities" => entities, "silent" => silent,
                  "schedule_date" => schedule, "clear_draft" => clear_draft, "background" => background,
-                 "send_as" => sender, "effect" => message_effect_id, "random_id" => random_id }
+                 "send_as" => sender, "effect" => message_effect_id, "random_id" => random_id,
+                 "reply_markup" => build_reply_markup(buttons) }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
       request = TL.make("messages.sendMedia", fields)
       response_message(request, call(request), peer)

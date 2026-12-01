@@ -399,14 +399,14 @@ module Telethon
     # with formatting_entities as they are. reply_to is a message id, or a forum topic's. Answers the
     # sent Message.
     def send_message(entity, text, reply_to: nil, parse_mode: :default, formatting_entities: nil, link_preview: true,
-                     silent: nil, clear_draft: false, noforwards: false)
+                     silent: nil, clear_draft: false, noforwards: false, buttons: nil)
       peer = input_peer_for(entity)
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       raise ArgumentError, "The message cannot be empty unless a file is provided" if message.nil? || message.empty?
 
       fields = { "peer" => peer, "message" => message, "random_id" => random_id, "entities" => entities,
                  "no_webpage" => !link_preview, "clear_draft" => clear_draft, "noforwards" => noforwards,
-                 "silent" => silent ? true : false }
+                 "silent" => silent ? true : false, "reply_markup" => build_reply_markup(buttons) }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
       request = TL.make("messages.sendMessage", fields)
       result = call(request)
@@ -421,11 +421,13 @@ module Telethon
     end
 
     # Replaces a message's text (in parse_mode, as send_message). Answers the edited Message.
-    def edit_message(entity, id, text, parse_mode: :default, formatting_entities: nil, link_preview: true)
+    def edit_message(entity, id, text, parse_mode: :default, formatting_entities: nil, link_preview: true,
+                     buttons: nil)
       peer = input_peer_for(entity)
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       request = TL.make("messages.editMessage", "peer" => peer, "id" => id, "message" => message,
-                                                "no_webpage" => !link_preview, "entities" => entities)
+                                                "no_webpage" => !link_preview, "entities" => entities,
+                                                "reply_markup" => build_reply_markup(buttons))
       response_message(request, call(request), peer)
     end
 
