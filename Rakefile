@@ -64,6 +64,42 @@ task :build_linux do
   ENV.fetch("ARCH", "amd64 arm64").split.each { |arch| sh "tools/build_linux.sh #{arch}" }
 end
 
+# The release archives: each holds tg and LICENSE; SHA256SUMS lists them. install.sh reads both.
+DIST_TARGETS = { "macos-arm64" => "build/bin/tg", "linux-amd64" => "build/linux-amd64/tg",
+                 "linux-arm64" => "build/linux-arm64/tg" }.freeze
+
+desc "Build tg for every target, then package build/dist (archives and SHA256SUMS)"
+task dist: %i[build_native build_linux] do
+  Rake::Task["dist:package"].invoke
+end
+
+namespace :dist do
+  desc "Package the tg binaries already built into build/dist, without building them"
+  task :package do
+    require "digest"
+    require_relative "lib/telethon/version"
+    missing = DIST_TARGETS.reject { |_, bin| File.exist?(bin) }
+    abort "not built: #{missing.values.join(', ')} (run rake dist)" unless missing.empty?
+
+    rm_rf "build/dist"
+    mkdir_p "build/dist"
+    sums = DIST_TARGETS.map do |target, bin|
+      dir = "build/dist/tg-#{target}"
+      mkdir_p dir
+      cp bin, "#{dir}/tg"
+      chmod 0o755, "#{dir}/tg"
+      cp "LICENSE", dir
+      archive = "tg-#{target}.tar.gz"
+      # COPYFILE_DISABLE keeps macOS's tar from adding ._ metadata files.
+      sh({ "COPYFILE_DISABLE" => "1" }, "tar", "-czf", "build/dist/#{archive}", "-C", dir, "tg", "LICENSE")
+      rm_rf dir
+      "#{Digest::SHA256.file("build/dist/#{archive}").hexdigest}  #{archive}\n"
+    end
+    File.write("build/dist/SHA256SUMS", sums.join)
+    puts "build/dist: tg #{Telethon::VERSION} for #{DIST_TARGETS.keys.join(', ')}"
+  end
+end
+
 # The Telethon commit data/api.tl was copied from; the oracle runs that exact Telethon.
 TELETHON_COMMIT = "6eee46295bc3de278277fdbfdd6ed73bfccfb0ce"
 
