@@ -59,9 +59,9 @@ namespace :bench do
   end
 end
 
-desc "Compile tg for Linux x86_64 in a debian:trixie container into build/linux-amd64/tg (needs spin and podman)"
+desc "Compile static tg binaries for Linux (ARCH=amd64|arm64, default both) into build/linux-$ARCH/tg (needs spin and podman)"
 task :build_linux do
-  sh "tools/build_linux.sh"
+  ENV.fetch("ARCH", "amd64 arm64").split.each { |arch| sh "tools/build_linux.sh #{arch}" }
 end
 
 # The Telethon commit data/api.tl was copied from; the oracle runs that exact Telethon.
