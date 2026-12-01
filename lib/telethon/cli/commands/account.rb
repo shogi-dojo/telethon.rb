@@ -221,6 +221,10 @@ module Telethon
         with_client do |client|
           if opts["--terminate"]
             hash = Args.integer(opts["--terminate"], "--terminate")
+            unless opts["--yes"]
+              fail!("Refusing to terminate a session without a terminal to confirm in; pass --yes.") unless tty?
+              fail!("Nothing terminated.") unless ask("Log out session #{hash}? Type yes: ") == "yes"
+            end
             client.call(TL.make("account.resetAuthorization", "hash" => hash))
             if opts["--json"]
               @out.puts JSON.generate("ok" => true, "terminated" => hash)

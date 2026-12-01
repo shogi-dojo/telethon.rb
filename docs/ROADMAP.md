@@ -53,7 +53,7 @@ All 45 commands, grouped as `tg --help` and [docs/cli.md](cli.md) show them:
 
 - **Account:** `login`, `logout`, `2fa`, `import-session`, `export-session`, `whoami`, `sessions`, `profile`.
 - **Reading:** `chats`, `info`, `listen`, `topics`, `read`, `search`, `export`, `download`.
-- **Writing:** `delete`, `send` (with `--at`, `--file`, `--voice`, `--video-note`, `--album`, `--force-document`), `reply`, `pin`, `unpin`, `mark-read`, `react`, `draft`, `typing`, `edit`, `forward`.
+- **Writing:** `delete`, `send` (with `--at`, `--file`, `--voice`, `--video-note`, `--album`, `--media`), `reply`, `pin`, `unpin`, `mark-read`, `react`, `draft`, `typing`, `edit`, `forward`.
 - **Chats:** `members`, `admin`, `ban`, `kick`, `unban`, `permissions`, `admin-log`, `stats`, `join`, `leave`, `archive`, `unarchive`, `delete-chat`, `profile-photos`.
 - **Bots:** `inline`, `click` (plus `login --bot-token`).
 - **Other:** `call`, `completion`.

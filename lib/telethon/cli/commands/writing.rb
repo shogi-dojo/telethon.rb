@@ -50,7 +50,8 @@ module Telethon
         end
         voice_note = opts["--voice"] ? true : false
         video_note = opts["--video-note"] ? true : false
-        force_document = opts["--force-document"] ? true : false
+        # Files go as documents unless --media, as tg send always did: scripts rely on the file arriving intact.
+        force_document = !(opts["--media"] || voice_note || video_note)
         with_client do |client|
           chat = client.get_entity(rest[0])
           if inputs.empty?

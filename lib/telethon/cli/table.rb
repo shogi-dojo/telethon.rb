@@ -110,13 +110,14 @@ module Telethon
         {
           name: "sessions",
           group: "Account",
-          usage: "sessions [--terminate HASH] [--json]",
+          usage: "sessions [--terminate HASH [--yes]] [--json]",
           summary: "list active Telegram sessions or terminate one by hash",
           positionals: [],
-          spec: { "--terminate" => :value, "--json" => :flag },
+          spec: { "--terminate" => :value, "--yes" => :flag, "--json" => :flag },
           json: true,
           options: {
-            "--terminate" => "terminate the authorization with the given numeric hash",
+            "--terminate" => "terminate the authorization with the given numeric hash (asks first)",
+            "--yes" => "terminate without asking",
             "--json" => "print sessions or result as JSON"
           },
           example: "tg sessions",
@@ -285,20 +286,20 @@ module Telethon
         {
           name: "send",
           group: "Writing",
-          usage: "send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--force-document] [--json]",
+          usage: "send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--json]",
           summary: "send a message or media (supports scheduling via --at)",
           positionals: %w[CHAT TEXT],
           spec: { "--topic" => :value, "--at" => :value, "--file" => :list, "--voice" => :flag,
-                  "--video-note" => :flag, "--album" => :flag, "--force-document" => :flag, "--json" => :flag },
+                  "--video-note" => :flag, "--album" => :flag, "--media" => :flag, "--json" => :flag },
           json: true,
           options: {
             "--topic" => "forum topic ID to post in",
-            "--at" => "schedule delivery (ISO-8601, Unix timestamp, or +10m/+2h/+1d)",
+            "--at" => "schedule delivery (ISO-8601, UTC unless it names a zone; Unix timestamp; or +10m/+2h/+1d)",
             "--file" => "attach a file (repeatable; use - to read from stdin)",
             "--voice" => "send audio file as a voice note",
             "--video-note" => "send video file as a round video note",
             "--album" => "group attached files as an album",
-            "--force-document" => "send images/videos as uncompressed documents",
+            "--media" => "send photos and videos as media (default: as documents, uncompressed)",
             "--json" => "print sent messages as JSON"
           },
           example: "tg send me \"hello world\" --at +10m",
@@ -498,7 +499,7 @@ module Telethon
           spec: { "--until" => :value, "--json" => :flag },
           json: true,
           options: {
-            "--until" => "ban expiry (ISO-8601, Unix timestamp, or +10m/+2h/+1d; default forever)",
+            "--until" => "ban expiry (ISO-8601, UTC unless it names a zone; Unix timestamp; or +10m/+2h/+1d; default forever)",
             "--json" => "print result as JSON"
           },
           example: "tg ban @example_group @example_user --until +24h",

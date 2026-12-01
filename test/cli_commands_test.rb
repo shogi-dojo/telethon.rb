@@ -289,7 +289,7 @@ A.test("reply, pin, unpin, mark-read, react, typing send exact requests and supp
   A.assert_equal 2, H.run_tg(%w[typing -1000000000123 --action bogus], answers)[0]
 end
 
-A.test("send supports --at scheduling, --voice/--video-note/--force-document, and TTY progress on stderr") do
+A.test("send supports --at scheduling, --voice/--video-note, documents unless --media, and TTY progress on stderr") do
   send_ans = lambda do |req|
     m = H.msg(88, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 88, "random_id" => req["random_id"]),
@@ -323,6 +323,17 @@ A.test("send supports --at scheduling, --voice/--video-note/--force-document, an
   A.assert e.include?("Uploading 16/16 bytes"), e
   mreq = sender.requests.find { |r| r.name == "messages.sendMedia" }
   A.assert mreq["media"]["attributes"].any? { |a| a.is?("documentAttributeAudio") && a["voice"] }
+
+  # A photo goes as a document, as tg send always did; --media sends it as a photo
+  photo = File.join(dir, "pic.jpg")
+  File.binwrite(photo, "\xFF\xD8\xFF\xE0jpeg-bytes".b)
+  s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", photo],
+                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+  A.assert_equal "inputMediaUploadedDocument", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"].name
+  s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", photo, "--media"],
+                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+  A.assert_equal 0, s
+  A.assert_equal "inputMediaUploadedPhoto", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"].name
 end
 
 A.test("draft lists, inspects, sets, sends, and clears drafts with --json") do
@@ -492,7 +503,12 @@ A.test("sessions lists authorizations and terminates by hash; profile shows and 
   list = JSON.parse(o)
   A.assert_equal [0, true, "tg"], [list[0]["hash"], list[0]["current"], list[0]["app_name"]]
 
-  s, o, _e, sender = H.run_tg(%w[sessions --terminate 98765 --json], answers)
+  s, _o, e, sender = H.run_tg(%w[sessions --terminate 98765 --json], answers)
+  A.assert_equal 1, s
+  A.assert e.include?("pass --yes"), e
+  A.assert sender.requests.none? { |r| r.name == "account.resetAuthorization" }
+
+  s, o, _e, sender = H.run_tg(%w[sessions --terminate 98765 --yes --json], answers)
   A.assert_equal 0, s
   A.assert_equal({ "ok" => true, "terminated" => 98765 }, JSON.parse(o))
   A.assert_equal 98765, sender.requests.find { |r| r.name == "account.resetAuthorization" }["hash"]

@@ -274,14 +274,15 @@ tg whoami
 list active Telegram sessions or terminate one by hash.
 
 ```sh
-tg sessions [--terminate HASH] [--json]
+tg sessions [--terminate HASH [--yes]] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
-| `--terminate` | terminate the authorization with the given numeric hash |
+| `--terminate` | terminate the authorization with the given numeric hash (asks first) |
+| `--yes` | terminate without asking |
 | `--json` | print sessions or result as JSON |
 
 **JSON output**
@@ -584,7 +585,7 @@ tg delete me 42 --yes
 send a message or media (supports scheduling via --at).
 
 ```sh
-tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--force-document] [--json]
+tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--json]
 ```
 
 **Options**
@@ -592,12 +593,12 @@ tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-n
 | Flag | Description |
 |---|---|
 | `--topic` | forum topic ID to post in |
-| `--at` | schedule delivery (ISO-8601, Unix timestamp, or +10m/+2h/+1d) |
+| `--at` | schedule delivery (ISO-8601, UTC unless it names a zone; Unix timestamp; or +10m/+2h/+1d) |
 | `--file` | attach a file (repeatable; use - to read from stdin) |
 | `--voice` | send audio file as a voice note |
 | `--video-note` | send video file as a round video note |
 | `--album` | group attached files as an album |
-| `--force-document` | send images/videos as uncompressed documents |
+| `--media` | send photos and videos as media (default: as documents, uncompressed) |
 | `--json` | print sent messages as JSON |
 
 **JSON output**
@@ -940,7 +941,7 @@ tg ban CHAT USER [--until TIME] [--json]
 
 | Flag | Description |
 |---|---|
-| `--until` | ban expiry (ISO-8601, Unix timestamp, or +10m/+2h/+1d; default forever) |
+| `--until` | ban expiry (ISO-8601, UTC unless it names a zone; Unix timestamp; or +10m/+2h/+1d; default forever) |
 | `--json` | print result as JSON |
 
 **JSON output**
