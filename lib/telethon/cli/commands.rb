@@ -29,6 +29,9 @@ module Telethon
         when "import-session" then import_session(args)
         when "export-session" then export_session(args)
         when "whoami" then whoami(args)
+        when "chats" then chats_command(args)
+        when "info" then info_command(args)
+        when "listen" then listen_command(args)
         when "topics" then topics(args)
         when "read" then read_command(args)
         when "search" then search_command(args)
@@ -147,18 +150,23 @@ module Telethon
         directory
       end
 
+      def entity_kind(entity)
+        return "unknown" unless entity.is_a?(TL::Object)
+
+        case entity.name
+        when "user", "userEmpty" then "user"
+        when "channel", "channelForbidden" then entity["megagroup"] ? "supergroup" : "channel"
+        when "chat", "chatForbidden" then "group"
+        else entity.name
+        end
+      end
+
       def entity_summary(entity)
         return nil unless entity.is_a?(TL::Object)
 
-        kind = case entity.name
-               when "user", "userEmpty" then "user"
-               when "channel", "channelForbidden" then entity["megagroup"] ? "supergroup" : "channel"
-               when "chat", "chatForbidden" then "group"
-               else entity.name
-               end
         {
           "id" => Client.peer_id(entity),
-          "kind" => kind,
+          "kind" => entity_kind(entity),
           "username" => entity["username"],
           "name" => name_of(entity),
           "first_name" => entity["first_name"],
@@ -166,6 +174,21 @@ module Telethon
           "title" => entity["title"],
           "bot" => entity["bot"] ? true : false,
           "forum" => entity["forum"] ? true : false
+        }
+      end
+
+      def dialog_summary(d)
+        {
+          "id" => d.id,
+          "kind" => entity_kind(d.entity),
+          "name" => d.name,
+          "username" => d.entity && d.entity["username"],
+          "unread_count" => d.unread_count,
+          "pinned" => d.pinned,
+          "archived" => d.archived,
+          "folder_id" => d.folder_id,
+          "date" => d.date && CLI.iso_date(d.date),
+          "last_message" => d.message && d.message.raw_text
         }
       end
 

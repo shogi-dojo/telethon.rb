@@ -3,6 +3,7 @@
 require_relative "../test/bots_parity_test"
 require_relative "../test/chats_parity_test"
 require_relative "../test/chats_test"
+require_relative "../test/cli_commands_test"
 require_relative "../test/cli_table_test"
 require_relative "../test/cli_test"
 require_relative "../test/client_test"

@@ -108,6 +108,51 @@ module Telethon
           json_shape: '{"id": 1, "kind": "user", "username": "example_user", "name": "...", "first_name": "...", "last_name": null, "title": null, "bot": false, "forum": false}'
         },
         {
+          name: "chats",
+          group: "Reading",
+          usage: "chats [--archived] [--folder N] [--limit N] [--json]",
+          summary: "list chats (dialogs)",
+          positionals: [],
+          spec: { "--archived" => :flag, "--folder" => :value, "--limit" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--archived" => "list archived chats (folder 1)",
+            "--folder" => "list chats in folder N (0 main, 1 archive)",
+            "--limit" => "maximum number of chats to list",
+            "--json" => "print chats as JSON"
+          },
+          example: "tg chats --limit 20",
+          json_shape: '[{"id": 1, "kind": "user", "name": "...", "username": "...", "unread_count": 0, "pinned": false, "archived": false, "folder_id": null, "date": "...", "last_message": "..."}]'
+        },
+        {
+          name: "info",
+          group: "Reading",
+          usage: "info CHAT [--json]",
+          summary: "show details about a user, group, or channel",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print entity info as JSON"
+          },
+          example: "tg info me",
+          json_shape: '{"id": 1, "kind": "user", "username": "example_user", "name": "...", "first_name": "...", "last_name": null, "title": null, "bot": false, "forum": false}'
+        },
+        {
+          name: "listen",
+          group: "Reading",
+          usage: "listen [CHAT...] [--json]",
+          summary: "stream new, edited, and deleted messages until Ctrl-C",
+          positionals: [],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print one JSON object per line (NDJSON)"
+          },
+          example: "tg listen @example_group --json",
+          json_shape: '{"event": "new|edit|delete", "id": 1, "chat_id": 1, ...}'
+        },
+        {
           name: "topics",
           group: "Reading",
           usage: "topics CHAT [--json]",

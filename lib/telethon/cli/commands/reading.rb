@@ -5,6 +5,78 @@ module Telethon
     module ReadingCommands
       private
 
+      def chats_command(args)
+        _rest, opts = parse_for("chats", args)
+        raise UsageError, "--archived and --folder cannot go together" if opts["--archived"] && opts["--folder"]
+
+        limit = opts["--limit"] && Args.positive_int(opts["--limit"], "--limit")
+        folder = opts["--folder"] && Args.integer(opts["--folder"], "--folder")
+        archived = opts["--archived"] ? true : nil
+        with_client do |client|
+          dialogs = []
+          client.iter_dialogs(limit: limit, folder: folder, archived: archived) { |d| dialogs << d }
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(dialogs.map { |d| dialog_summary(d) })
+          else
+            dialogs.each do |d|
+              @out.puts "#{d.id}\t#{entity_kind(d.entity)}\t#{d.name}\t#{d.unread_count}"
+            end
+          end
+        end
+      end
+
+      def info_command(args)
+        rest, opts = parse_for("info", args)
+        with_client do |client|
+          entity = client.get_entity(rest[0])
+          summary = entity_summary(entity)
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(summary)
+          else
+            @out.puts "id: #{summary['id']}"
+            @out.puts "kind: #{summary['kind']}"
+            @out.puts "name: #{summary['name']}" if summary["name"] && !summary["name"].empty?
+            @out.puts "username: @#{summary['username']}" if summary["username"]
+            @out.puts "bot: true" if summary["bot"]
+            @out.puts "forum: true" if summary["forum"]
+          end
+        end
+      end
+
+      def listen_command(args)
+        rest, opts = parse_for("listen", args)
+        json = opts["--json"] ? true : false
+        with_client do |client|
+          chats = rest.empty? ? nil : rest.map { |ref| client.get_entity(ref) }
+          out = @out
+          client.on(Events::NewMessage.new(chats: chats)) do |event|
+            emit_listen_message("new", event.message, json, out)
+          end
+          client.on(Events::MessageEdited.new(chats: chats)) do |event|
+            emit_listen_message("edit", event.message, json, out)
+          end
+          client.on(Events::MessageDeleted.new(chats: chats)) do |event|
+            if json
+              out.puts JSON.generate("event" => "delete", "chat_id" => event.chat_id, "deleted_ids" => event.deleted_ids)
+            else
+              out.puts "delete\t#{event.chat_id}\t#{event.deleted_ids.join(',')}"
+            end
+            out.flush
+          end
+          client.run_until_disconnected
+        end
+      end
+
+      def emit_listen_message(kind, msg, json, out)
+        if json
+          payload = { "event" => kind }.merge(message_summary(msg))
+          out.puts JSON.generate(payload)
+        else
+          out.puts "#{kind}\t#{msg.chat_id}\t#{format_message_line(msg)}"
+        end
+        out.flush
+      end
+
       def topics(args)
         rest, opts = parse_for("topics", args)
         with_client do |client|
