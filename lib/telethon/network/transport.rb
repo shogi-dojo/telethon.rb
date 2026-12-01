@@ -102,48 +102,34 @@ module Telethon
       end
     end
 
-    # Intermediate packet framing: 4-byte little-endian length prefix followed by payload.
-    class IntermediateCodec
-      TAG = "\xee\xee\xee\xee".b
-
-      def tag
-        TAG
-      end
-
-      def obfuscate_tag
-        TAG
-      end
-
-      def encode_packet(data)
-        [data.bytesize].pack("l<") + data
-      end
-
-      def read_packet(io)
-        length = io.read_exactly(4).unpack1("l<")
-        raise TransportError.new("transport error #{length}", length) if length.negative?
-
-        data = io.read_exactly(length)
-        if length == 4
-          code = data.unpack1("l<")
-          raise TransportError.new("transport error #{code}", code) if code.negative?
-        end
-        data
-      end
-    end
-
     # Composes a socket stream (optionally obfuscated) with a packet framing codec.
-    # Defaults to obfuscated intermediate mode, preserving the original Transport behaviour.
+    # Defaults to obfuscated intermediate mode; supports :tcp_full, :tcp_abridged,
+    # :tcp_intermediate, :tcp_obfuscated, :tcp_obfuscated_intermediate, and :http.
     class Transport
       TAG = IntermediateCodec::TAG
       FORBIDDEN = ObfuscatedStream::FORBIDDEN
 
       attr_reader :host, :port, :connection
 
+      def self.normalize_connection(conn)
+        return :tcp_obfuscated_intermediate if conn.nil?
+
+        case conn.to_s.downcase.delete("_")
+        when "tcpfull", "connectiontcpfull", "full" then :tcp_full
+        when "tcpabridged", "connectiontcpabridged", "abridged" then :tcp_abridged
+        when "tcpintermediate", "connectiontcpintermediate", "intermediate" then :tcp_intermediate
+        when "tcpobfuscated", "connectiontcpobfuscated", "obfuscated", "obfuscatedabridged" then :tcp_obfuscated
+        when "tcpobfuscatedintermediate", "obfuscatedintermediate" then :tcp_obfuscated_intermediate
+        when "http", "connectionhttp" then :http
+        else raise ArgumentError, "Unknown connection type #{conn.inspect}"
+        end
+      end
+
       def initialize(host, port, timeout: 15, connection: :tcp_obfuscated_intermediate, dc_id: 2)
         @host = host
         @port = port
         @timeout = timeout
-        @connection = connection || :tcp_obfuscated_intermediate
+        @connection = Transport.normalize_connection(connection)
         @dc_id = dc_id
         @io = nil
         @codec = nil
@@ -158,8 +144,14 @@ module Telethon
       # Wraps an already-connected socket (used by connect and by tests/proxies).
       def attach_socket(socket)
         stream = SocketStream.new(socket, @host)
-        @codec = IntermediateCodec.new
-        @io = ObfuscatedStream.new(stream, @codec.obfuscate_tag)
+        @codec, obfuscated = build_codec
+        if obfuscated
+          @io = ObfuscatedStream.new(stream, @codec.obfuscate_tag)
+        else
+          tag = @codec.tag
+          stream.write(tag) if tag
+          @io = stream
+        end
         self
       end
 
@@ -183,6 +175,19 @@ module Telethon
 
       def recv_packet
         @codec.read_packet(@io)
+      end
+
+      private
+
+      def build_codec
+        case @connection
+        when :tcp_full then [FullCodec.new, false]
+        when :tcp_abridged then [AbridgedCodec.new, false]
+        when :tcp_intermediate then [IntermediateCodec.new, false]
+        when :tcp_obfuscated then [AbridgedCodec.new, true]
+        when :tcp_obfuscated_intermediate then [IntermediateCodec.new, true]
+        when :http then [HttpCodec.new(@host, @port), false]
+        end
       end
     end
   end
