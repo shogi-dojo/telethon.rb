@@ -3,5 +3,5 @@
 # Verified with spinel 719eae49 on macOS arm64.
 [package]
 name = "telethon"
-version = "0.3.0"
+version = "0.4.0"
 sources = ["native/*.c"]

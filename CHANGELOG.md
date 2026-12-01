@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-01
+
+Milestones M3 to M6 of [the roadmap](docs/ROADMAP.md): `rake parity` now finds every public Telethon
+client method, event and custom class in the port (87 of 87).
+
+### Added
+
+- Robustness: auto-reconnect and resend on a dropped connection (`connection_retries`, `retry_delay`,
+  `auto_reconnect`), and the update loop catches up after a reconnect. Typed errors from Telethon's
+  `errors.csv` (`FloodWaitError`, `SessionPasswordNeededError`, `BadRequestError`, …) that keep
+  `RPCError#name`/`value`. `Client#start`, `log_out`, `edit_2fa`, `takeout`/`end_takeout`.
+- `tg logout`, `tg 2fa set|remove`, and documented exit codes: 0 ok, 1 failure, 2 usage, 3 not logged in,
+  4 Telegram refused (FLOOD_WAIT prints "wait N seconds"), 5 connection failed.
+- Messages: every `iter_messages` option Telethon has (`search`, `filter`, `from_user`, `min_id`/`max_id`,
+  `offset_date`, `add_offset`, `reverse`, `ids`, `wait_time`, `scheduled`, global search) and Telethon's
+  `get_messages` semantics. `tg read` and `tg search`.
+- Bots: `sign_in(bot_token:)` and `tg login --bot-token`; `Button`/`build_reply_markup` and `buttons:`;
+  `Message#buttons`/`click`; `CallbackQuery` and `InlineQuery` events; `InlineBuilder`, `inline_query`;
+  Bot API file ids. `tg inline` and `tg click`.
+- Network: full, abridged, intermediate, obfuscated and HTTP transports (`connection:`); SOCKS5, HTTP
+  CONNECT and MTProxy proxies (`proxy:`, `set_proxy`, `TG_PROXY`).
+- Sessions: `MemorySession`, Telethon's `StringSession` (both ways), `tg export-session`,
+  `tg import-session --string`, and export to a Telethon SQLite session through `sqlite3`.
+- `rake parity`: the coverage table against Telethon itself.
+
+### Changed
+
+- `ChatAction#start` is now `start_action`, since `Client#start` is Telethon's login helper.
+- A local file error in `tg` exits 1 with its message; only network errors exit 5.
+
 ## [0.3.0] — 2026-12-01
 
 ### Added
