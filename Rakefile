@@ -22,6 +22,43 @@ task :build_native do
   sh "#{SPIN} build tg"
 end
 
+namespace :bench do
+  # Peak RSS of `cmd` in bytes, read from /usr/bin/time (-l on macOS answers bytes, -v on Linux kbytes).
+  def peak_rss(cmd)
+    require "open3"
+    flag = RUBY_PLATFORM.include?("darwin") ? "-l" : "-v"
+    out, err, status = Open3.capture3("/usr/bin/time", flag, *cmd)
+    abort "#{cmd.join(' ')} failed:\n#{out}#{err}" unless status.success?
+    puts out
+    if (m = err.match(/(\d+)\s+maximum resident set size/))
+      m[1].to_i
+    elsif (m = err.match(/Maximum resident set size \(kbytes\): (\d+)/))
+      m[1].to_i * 1024
+    else
+      abort "no peak RSS in /usr/bin/time's output:\n#{err}"
+    end
+  end
+
+  desc "Peak RSS of a big upload (path and IO) and download, native (MB=2048) and CRuby (CRUBY_MB=64); " \
+       "fails over CEILING_MB (256)"
+  task :memory do
+    native_mb = ENV.fetch("MB", "2048")
+    cruby_mb = ENV.fetch("CRUBY_MB", "64")
+    ceiling = ENV.fetch("CEILING_MB", "256").to_i
+    rm_f "build/bin/membench"
+    sh "#{SPIN} build membench"
+    over = []
+    [["native", "build/bin/membench", native_mb], ["CRuby", "#{RbConfig.ruby} bin/membench.rb", cruby_mb]].each do |runtime, exe, mb|
+      %w[path io download].each do |mode|
+        rss = peak_rss(exe.split + [mode, mb]) / (1024 * 1024)
+        puts format("  %-6s %-8s %5s MB file: peak RSS %4d MB", runtime, mode, mb, rss)
+        over << "#{runtime} #{mode}: #{rss} MB" if rss > ceiling
+      end
+    end
+    abort "over the #{ceiling} MB ceiling: #{over.join(', ')}" unless over.empty?
+  end
+end
+
 desc "Compile tg for Linux x86_64 in a debian:trixie container into build/linux-amd64/tg (needs spin and podman)"
 task :build_linux do
   sh "tools/build_linux.sh"
