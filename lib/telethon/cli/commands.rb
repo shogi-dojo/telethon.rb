@@ -60,7 +60,9 @@ module Telethon
       def new_client(config)
         return @client_factory.call(config) if @client_factory
 
-        Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s)
+        proxy = ENV.fetch("TG_PROXY", "")
+        proxy = nil if proxy.empty?
+        Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s, proxy: proxy)
       end
 
       # A connected, logged-in client, or a failure: nothing here may prompt.

@@ -8,7 +8,7 @@ module Telethon
     FLOOD_SLEEP_THRESHOLD = 60
     MIGRATING = %w[PHONE_MIGRATE NETWORK_MIGRATE USER_MIGRATE].freeze
 
-    attr_reader :session, :api_id, :api_hash, :connection
+    attr_reader :session, :api_id, :api_hash, :connection, :proxy
     attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
                   :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
@@ -20,7 +20,7 @@ module Telethon
     # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
                    lang_code: "en", catch_up: false, parse_mode: "markdown",
-                   connection: nil, connection_retries: 5, retry_delay: 1, auto_reconnect: true)
+                   connection: nil, proxy: nil, connection_retries: 5, retry_delay: 1, auto_reconnect: true)
       @session = session
       @api_id = api_id
       @api_hash = api_hash
@@ -29,6 +29,7 @@ module Telethon
       @app_version = app_version
       @lang_code = lang_code
       @connection = connection || :tcp_obfuscated_intermediate
+      @proxy = Network::Proxy.parse(proxy)
       @sender = nil
       @dc_options = nil
       @exported = {}
@@ -62,6 +63,11 @@ module Telethon
         @session.save
       end
       self
+    end
+
+    # Changes the proxy used on subsequent connections (Telethon's set_proxy).
+    def set_proxy(proxy)
+      @proxy = Network::Proxy.parse(proxy)
     end
 
     # Replaces the connection, for tests that script Telegram's answers: the home data center's, or
@@ -294,7 +300,7 @@ module Telethon
       factory = @transport_factory
       return factory.call(address, port) if factory
 
-      Network::Transport.new(address, port, connection: @connection, dc_id: dc_id).connect
+      Network::Transport.new(address, port, connection: @connection, dc_id: dc_id, proxy: @proxy).connect
     end
 
     def fetch_dc_options

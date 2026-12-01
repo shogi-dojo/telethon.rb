@@ -40,6 +40,16 @@ A.test("ObfuscatedStream headers and encrypted frames match Telethon for abridge
   hdr_i, enc_i, = NET::ObfuscatedStream.build_header(NET::IntermediateCodec::TAG, nf("obf_int_random"))
   A.assert_equal NF.fetch("obf_int_header"), nhex(hdr_i)
   A.assert_equal NF.fetch("obf_int_pkt"), nhex(enc_i.update(NET::IntermediateCodec.new.encode_packet(SHORT_PKT)))
+
+  mt_secret = ["00112233445566778899aabbccddeeff"].pack("H*")
+  hdr_ma, enc_ma, = NET::MTProxyStream.build_header(mt_secret, 2, NET::AbridgedCodec::OBFUSCATE_TAG, nf("mt_abr_random"))
+  A.assert_equal NF.fetch("mt_abr_header"), nhex(hdr_ma)
+  A.assert_equal NF.fetch("mt_abr_pkt"), nhex(enc_ma.update(NET::AbridgedCodec.new.encode_packet(SHORT_PKT)))
+
+  hdr_md, enc_md, = NET::MTProxyStream.build_header("\xdd".b + mt_secret, 4,
+                                                    NET::RandomizedIntermediateCodec::OBFUSCATE_TAG, nf("mt_dd_random"))
+  A.assert_equal NF.fetch("mt_dd_header"), nhex(hdr_md)
+  A.assert_equal NF.fetch("mt_dd_pkt"), nhex(enc_md.update(NET::IntermediateCodec.new.encode_packet(SHORT_PKT)))
 end
 
 A.test("all codecs round-trip packets over sockets, including FullCodec CRC32 check and HttpCodec") do

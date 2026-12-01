@@ -42,6 +42,7 @@ from telethon.network.connection.tcpintermediate import (  # noqa: E402
     IntermediatePacketCodec, RandomizedIntermediatePacketCodec
 )
 from telethon.network.connection.tcpobfuscated import ObfuscatedIO  # noqa: E402
+from telethon.network.connection.tcpmtproxy import MTProxyIO  # noqa: E402
 from telethon.network.connection.http import HttpPacketCodec  # noqa: E402
 
 SHORT = b"12345678"
@@ -77,6 +78,19 @@ fixtures["obf_abr_pkt"] = enc_abr.encrypt(abridged.encode_packet(SHORT))
 fixtures["obf_int_random"] = drawn_int[-64:]
 fixtures["obf_int_header"] = bytes(hdr_int)
 fixtures["obf_int_pkt"] = enc_int.encrypt(inter.encode_packet(SHORT))
+
+MT_SECRET = bytes.fromhex("00112233445566778899aabbccddeeff")
+(hdr_mt_abr, enc_mt_abr, _), drawn_mt_abr = with_random(
+    "mt_abr", lambda: MTProxyIO.init_header(MT_SECRET, 2, AbridgedPacketCodec))
+fixtures["mt_abr_random"] = drawn_mt_abr[-64:]
+fixtures["mt_abr_header"] = bytes(hdr_mt_abr)
+fixtures["mt_abr_pkt"] = enc_mt_abr.encrypt(abridged.encode_packet(SHORT))
+
+(hdr_mt_dd, enc_mt_dd, _), drawn_mt_dd = with_random(
+    "mt_dd", lambda: MTProxyIO.init_header(b"\xdd" + MT_SECRET, 4, RandomizedIntermediatePacketCodec))
+fixtures["mt_dd_random"] = drawn_mt_dd[-64:]
+fixtures["mt_dd_header"] = bytes(hdr_mt_dd)
+fixtures["mt_dd_pkt"] = enc_mt_dd.encrypt(inter.encode_packet(SHORT))
 
 with open(OUT, "w") as out:
     out.write("# frozen_string_literal: true\n\n")

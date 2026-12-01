@@ -304,3 +304,122 @@ A.test("transport seam separates socket stream, obfuscation, and intermediate co
   t.close
   s2.close
 end
+
+A.test("SOCKS5 proxy handshake (no-auth and user/pass) over local loopback TCP server") do
+  # 1. No-auth SOCKS5 server
+  srv1 = TCPServer.new("127.0.0.1", 0)
+  port1 = srv1.addr[1]
+  seen1 = []
+  th1 = Thread.new do
+    c = srv1.accept
+    st = NET::SocketStream.new(c, "client")
+    seen1 << st.read_exactly(3) # \x05\x01\x00
+    st.write("\x05\x00".b)
+    seen1 << st.read_exactly(10) # \x05\x01\x00\x01 + 4B IP + 2B port
+    st.write("\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00".b)
+    # Now intermediate tag + packet
+    seen1 << st.read_exactly(4)
+    inter = NET::IntermediateCodec.new
+    seen1 << inter.read_packet(st)
+    st.write(inter.encode_packet("ok5!".b))
+    c.close
+  ensure
+    srv1.close
+  end
+
+  t1 = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
+                          proxy: "socks5://127.0.0.1:#{port1}").connect
+  t1.send_packet("hi5!".b)
+  A.assert_equal "ok5!".b, t1.recv_packet
+  t1.close
+  th1.join
+  A.assert_equal "\x05\x01\x00".b, seen1[0]
+  A.assert_equal "\x05\x01\x00\x01\x95\x9a\xa7\x33\x01\xbb".b, seen1[1]
+  A.assert_equal "\xee\xee\xee\xee".b, seen1[2]
+  A.assert_equal "hi5!".b, seen1[3]
+
+  # 2. Username/password SOCKS5 server
+  srv2 = TCPServer.new("127.0.0.1", 0)
+  port2 = srv2.addr[1]
+  auth_got = nil
+  th2 = Thread.new do
+    c = srv2.accept
+    st = NET::SocketStream.new(c, "client")
+    st.read_exactly(4) # \x05\x02\x00\x02
+    st.write("\x05\x02".b)
+    _ver = st.read_exactly(1)
+    ulen = st.read_exactly(1).unpack1("C")
+    u = st.read_exactly(ulen)
+    plen = st.read_exactly(1).unpack1("C")
+    p = st.read_exactly(plen)
+    auth_got = [u, p]
+    st.write("\x01\x00".b)
+    st.read_exactly(10)
+    st.write("\x05\x00\x00\x01\x7f\x00\x00\x01\x00\x00".b)
+    st.read_exactly(4)
+    inter = NET::IntermediateCodec.new
+    inter.read_packet(st)
+    st.write(inter.encode_packet("auth".b))
+    c.close
+  ensure
+    srv2.close
+  end
+
+  t2 = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
+                          proxy: "socks5://alice:secret@127.0.0.1:#{port2}").connect
+  t2.send_packet("ping".b)
+  A.assert_equal "auth".b, t2.recv_packet
+  t2.close
+  th2.join
+  A.assert_equal %w[alice secret], auth_got
+end
+
+A.test("HTTP CONNECT proxy handshake, proxy parsing, Client#set_proxy, and FakeTLS refusal") do
+  srv = TCPServer.new("127.0.0.1", 0)
+  port = srv.addr[1]
+  req_lines = []
+  th = Thread.new do
+    c = srv.accept
+    st = NET::SocketStream.new(c, "client")
+    loop do
+      line = st.read_line
+      break if line == "\r\n"
+      req_lines << line.strip
+    end
+    st.write("HTTP/1.1 200 Connection Established\r\n\r\n".b)
+    st.read_exactly(4)
+    inter = NET::IntermediateCodec.new
+    inter.read_packet(st)
+    st.write(inter.encode_packet("http".b))
+    c.close
+  ensure
+    srv.close
+  end
+
+  t = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
+                         proxy: "http://bob:pw@127.0.0.1:#{port}").connect
+  t.send_packet("ping".b)
+  A.assert_equal "http".b, t.recv_packet
+  t.close
+  th.join
+  A.assert_equal "CONNECT 149.154.167.51:443 HTTP/1.1", req_lines[0]
+  A.assert req_lines.any? { |l| l.start_with?("Proxy-Authorization: Basic ") }
+
+  # Proxy parsing & Client#set_proxy
+  dir = Dir.mktmpdir
+  client = Telethon::Client.new(Telethon::Session.new(File.join(dir, "s")), api_id: 1, api_hash: "h",
+                                proxy: [:socks5, "127.0.0.1", 1080, true, "u", "p"])
+  A.assert_equal [:socks5, "127.0.0.1", 1080, "u", "p"],
+                 [client.proxy.type, client.proxy.host, client.proxy.port, client.proxy.username, client.proxy.password]
+  client.set_proxy("mtproxy://dd00112233445566778899aabbccddeeff@127.0.0.1:443")
+  A.assert_equal :mtproxy, client.proxy.type
+
+  # FakeTLS ee secret is rejected clearly (not in Telethon).
+  refused = false
+  begin
+    NET::Proxy.normalize_mtproxy_secret("ee00112233445566778899aabbccddeeff676f6f676c652e636f6d")
+  rescue ArgumentError
+    refused = true
+  end
+  A.assert refused, "expected FakeTLS ee secret to raise ArgumentError"
+end

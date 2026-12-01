@@ -120,30 +120,57 @@ module Telethon
         when "tcpintermediate", "connectiontcpintermediate", "intermediate" then :tcp_intermediate
         when "tcpobfuscated", "connectiontcpobfuscated", "obfuscated", "obfuscatedabridged" then :tcp_obfuscated
         when "tcpobfuscatedintermediate", "obfuscatedintermediate" then :tcp_obfuscated_intermediate
+        when "tcpmtproxyabridged", "connectiontcpmtproxyabridged" then :tcp_mtproxy_abridged
+        when "tcpmtproxyintermediate", "connectiontcpmtproxyintermediate" then :tcp_mtproxy_intermediate
+        when "tcpmtproxyrandomizedintermediate", "connectiontcpmtproxyrandomizedintermediate", "mtproxy"
+          :tcp_mtproxy_randomized_intermediate
         when "http", "connectionhttp" then :http
         else raise ArgumentError, "Unknown connection type #{conn.inspect}"
         end
       end
 
-      def initialize(host, port, timeout: 15, connection: :tcp_obfuscated_intermediate, dc_id: 2)
+      def initialize(host, port, timeout: 15, connection: :tcp_obfuscated_intermediate, dc_id: 2, proxy: nil)
         @host = host
         @port = port
         @timeout = timeout
         @connection = Transport.normalize_connection(connection)
         @dc_id = dc_id
+        @proxy = Proxy.parse(proxy)
         @io = nil
         @codec = nil
       end
 
       def connect
-        socket = TCPSocket.new(@host, @port, connect_timeout: @timeout)
-        socket.timeout = @timeout * 4
+        socket = if @proxy
+                   s = TCPSocket.new(@proxy.host, @proxy.port, connect_timeout: @timeout)
+                   s.timeout = @timeout * 4
+                   case @proxy.type
+                   when :socks5
+                     Proxy.connect_socks5(s, @host, @port, username: @proxy.username, password: @proxy.password)
+                   when :http
+                     Proxy.connect_http(s, @host, @port, username: @proxy.username, password: @proxy.password)
+                   when :mtproxy
+                     s
+                   end
+                 else
+                   s = TCPSocket.new(@host, @port, connect_timeout: @timeout)
+                   s.timeout = @timeout * 4
+                   s
+                 end
         attach_socket(socket)
       end
 
       # Wraps an already-connected socket (used by connect and by tests/proxies).
       def attach_socket(socket)
         stream = SocketStream.new(socket, @host)
+        if @proxy && @proxy.type == :mtproxy
+          secret_bytes, is_dd = Proxy.normalize_mtproxy_secret(@proxy.secret)
+          @codec = build_mtproxy_codec(is_dd)
+          raw_secret = is_dd ? "\xdd".b + secret_bytes : secret_bytes
+          @io = MTProxyStream.new(stream, raw_secret, @dc_id, @codec.obfuscate_tag)
+          return self
+        end
+
         @codec, obfuscated = build_codec
         if obfuscated
           @io = ObfuscatedStream.new(stream, @codec.obfuscate_tag)
@@ -179,6 +206,16 @@ module Telethon
 
       private
 
+      def build_mtproxy_codec(is_dd)
+        return RandomizedIntermediateCodec.new if is_dd
+
+        case @connection
+        when :tcp_mtproxy_abridged then AbridgedCodec.new
+        when :tcp_mtproxy_intermediate then IntermediateCodec.new
+        else RandomizedIntermediateCodec.new
+        end
+      end
+
       def build_codec
         case @connection
         when :tcp_full then [FullCodec.new, false]
@@ -187,6 +224,7 @@ module Telethon
         when :tcp_obfuscated then [AbridgedCodec.new, true]
         when :tcp_obfuscated_intermediate then [IntermediateCodec.new, true]
         when :http then [HttpCodec.new(@host, @port), false]
+        else [IntermediateCodec.new, true]
         end
       end
     end
