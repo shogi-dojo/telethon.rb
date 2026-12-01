@@ -409,6 +409,227 @@ module Telethon
           json_shape: '{"ok": true, "ids": [900], "deleted_source": []}'
         },
         {
+          name: "members",
+          group: "Chats",
+          usage: "members CHAT [--admins] [--search Q] [--limit N] [--json]",
+          summary: "list participants of a group or channel",
+          positionals: ["CHAT"],
+          spec: { "--admins" => :flag, "--search" => :value, "--limit" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--admins" => "list administrators only",
+            "--search" => "filter members by name or username",
+            "--limit" => "maximum number of members to list",
+            "--json" => "print members as JSON"
+          },
+          example: "tg members @example_group --admins",
+          json_shape: '[{"id": 7, "kind": "user", "username": "example_user", "name": "...", "role": "channelParticipantAdmin"}]'
+        },
+        {
+          name: "admin",
+          group: "Chats",
+          usage: "admin CHAT USER [--title T] [--revoke] [--change-info] [--post-messages] [--edit-messages] [--delete-messages] [--ban-users] [--invite-users] [--pin-messages] [--add-admins] [--manage-call] [--anonymous] [--json]",
+          summary: "promote, update, or demote an administrator",
+          positionals: %w[CHAT USER],
+          spec: { "--title" => :value, "--revoke" => :flag, "--change-info" => :flag, "--post-messages" => :flag,
+                  "--edit-messages" => :flag, "--delete-messages" => :flag, "--ban-users" => :flag,
+                  "--invite-users" => :flag, "--pin-messages" => :flag, "--add-admins" => :flag,
+                  "--manage-call" => :flag, "--anonymous" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--title" => "custom admin title (rank)",
+            "--revoke" => "demote user and remove admin rights",
+            "--change-info" => "allow editing chat info",
+            "--post-messages" => "allow posting channel messages",
+            "--edit-messages" => "allow editing channel messages",
+            "--delete-messages" => "allow deleting messages",
+            "--ban-users" => "allow banning users",
+            "--invite-users" => "allow inviting users",
+            "--pin-messages" => "allow pinning messages",
+            "--add-admins" => "allow promoting other admins",
+            "--manage-call" => "allow managing voice/video chats",
+            "--anonymous" => "remain anonymous in the group",
+            "--json" => "print result as JSON"
+          },
+          example: "tg admin @example_group @example_user --delete-messages --pin-messages",
+          json_shape: '{"ok": true, "admin": true}'
+        },
+        {
+          name: "ban",
+          group: "Chats",
+          usage: "ban CHAT USER [--until TIME] [--json]",
+          summary: "ban a user from a group or channel",
+          positionals: %w[CHAT USER],
+          spec: { "--until" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--until" => "ban expiry (ISO-8601, Unix timestamp, or +10m/+2h/+1d; default forever)",
+            "--json" => "print result as JSON"
+          },
+          example: "tg ban @example_group @example_user --until +24h",
+          json_shape: '{"ok": true, "until_date": null}'
+        },
+        {
+          name: "kick",
+          group: "Chats",
+          usage: "kick CHAT USER [--json]",
+          summary: "remove a user from a group or channel without banning them",
+          positionals: %w[CHAT USER],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg kick @example_group @example_user",
+          json_shape: '{"ok": true}'
+        },
+        {
+          name: "unban",
+          group: "Chats",
+          usage: "unban CHAT USER [--json]",
+          summary: "unban a user in a group or channel",
+          positionals: %w[CHAT USER],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg unban @example_group @example_user",
+          json_shape: '{"ok": true}'
+        },
+        {
+          name: "permissions",
+          group: "Chats",
+          usage: "permissions CHAT [USER] [--json]",
+          summary: "show a user's permissions or the chat's default restrictions",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print permissions as JSON"
+          },
+          example: "tg permissions @example_group @example_user",
+          json_shape: '{"admin": true, "creator": false, "banned": false, "left": false, ...}'
+        },
+        {
+          name: "admin-log",
+          group: "Chats",
+          usage: "admin-log CHAT [--limit N] [--search Q] [--json]",
+          summary: "list recent admin log events for a channel or supergroup",
+          positionals: ["CHAT"],
+          spec: { "--limit" => :value, "--search" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--limit" => "maximum number of events (default 20)",
+            "--search" => "filter events by query",
+            "--json" => "print events as JSON"
+          },
+          example: "tg admin-log @example_group --limit 10",
+          json_shape: '[{"id": 1, "date": "...", "user_id": 7, "action": "channelAdminLogEventActionChangeTitle"}]'
+        },
+        {
+          name: "stats",
+          group: "Chats",
+          usage: "stats CHAT [MSG_ID] [--json]",
+          summary: "show broadcast, supergroup, or message statistics",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print raw TL stats object as JSON"
+          },
+          example: "tg stats @example_channel --json",
+          json_shape: '{"_": "stats.broadcastStats", ...}'
+        },
+        {
+          name: "join",
+          group: "Chats",
+          usage: "join CHAT_OR_INVITE [--json]",
+          summary: "join a public channel/group or accept an invite link",
+          positionals: ["CHAT_OR_INVITE"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg join @example_channel",
+          json_shape: '{"ok": true, "target": "@example_channel"}'
+        },
+        {
+          name: "leave",
+          group: "Chats",
+          usage: "leave CHAT [--json]",
+          summary: "leave a channel or group",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg leave @example_channel",
+          json_shape: '{"ok": true, "chat": "@example_channel"}'
+        },
+        {
+          name: "archive",
+          group: "Chats",
+          usage: "archive CHAT... [--json]",
+          summary: "move one or more chats to the archive folder",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg archive @example_group",
+          json_shape: '{"ok": true, "folder": 1, "count": 1}'
+        },
+        {
+          name: "unarchive",
+          group: "Chats",
+          usage: "unarchive CHAT... [--json]",
+          summary: "move one or more chats back to the main list",
+          positionals: ["CHAT"],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
+          example: "tg unarchive @example_group",
+          json_shape: '{"ok": true, "folder": 0, "count": 1}'
+        },
+        {
+          name: "delete-chat",
+          group: "Chats",
+          usage: "delete-chat CHAT [--revoke] [--yes] [--json]",
+          summary: "leave a group/channel and delete its dialog/history",
+          positionals: ["CHAT"],
+          spec: { "--revoke" => :flag, "--yes" => :flag, "--json" => :flag },
+          json: true,
+          options: {
+            "--revoke" => "also delete history for the other side where supported",
+            "--yes" => "skip interactive confirmation prompt",
+            "--json" => "print result as JSON"
+          },
+          example: "tg delete-chat @example_group --yes",
+          json_shape: '{"ok": true, "chat": "@example_group", "revoke": false}'
+        },
+        {
+          name: "profile-photos",
+          group: "Chats",
+          usage: "profile-photos CHAT [--limit N] [--out DIR] [--json]",
+          summary: "list (and optionally download) profile photos of a user or chat",
+          positionals: ["CHAT"],
+          spec: { "--limit" => :value, "--out" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--limit" => "maximum number of photos to list",
+            "--out" => "download photos into DIR (owner-only)",
+            "--json" => "print photo info as JSON"
+          },
+          example: "tg profile-photos me --limit 5",
+          json_shape: '[{"id": 1, "date": "...", "path": null}]'
+        },
+        {
           name: "inline",
           group: "Bots",
           usage: "inline BOT QUERY [--pick N] [--to CHAT] [--json]",

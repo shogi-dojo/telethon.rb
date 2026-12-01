@@ -120,6 +120,8 @@ module CLICommandsTestHelper
       "updates.getState" => make("updates.state", "pts" => 1, "qts" => 0, "date" => 1, "seq" => 1, "unread_count" => 0),
       "updates.getDifference" => make("updates.differenceEmpty", "date" => 1, "seq" => 1),
       "channels.getChannels" => make("messages.chats", "chats" => [forum]),
+      "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 7),
+                                                                  "chats" => [], "users" => [tester]),
       "users.getUsers" => ->(req) {
         ids = req["id"]
         if ids.any? { |u| u.is?("inputUserSelf") }
@@ -355,4 +357,112 @@ A.test("draft lists, inspects, sets, sends, and clears drafts with --json") do
   A.assert_equal 0, s
   A.assert_equal({ "ok" => true, "cleared" => true }, JSON.parse(o))
   A.assert_equal "", sender.requests.find { |r| r.name == "messages.saveDraft" }["message"]
+end
+
+A.test("members, admin, ban, kick, unban, permissions work with human and --json output") do
+  empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
+  p_admin = H.make("channelParticipantAdmin", "user_id" => 7, "inviter_id" => 1, "promoted_by" => 1, "date" => 1,
+                                              "admin_rights" => H.make("chatAdminRights", "delete_messages" => true, "ban_users" => true))
+  answers = {
+    "channels.getParticipants" => H.make("channels.channelParticipants", "count" => 1, "participants" => [p_admin],
+                                                                         "chats" => [], "users" => [H.tester]),
+    "channels.editAdmin" => empty_upd,
+    "channels.editBanned" => empty_upd,
+    "channels.getParticipant" => H.make("channels.channelParticipant", "participant" => p_admin, "chats" => [], "users" => [H.tester])
+  }
+
+  s, o, _e, sender = H.run_tg(%w[members -1000000000123 --admins --json], answers)
+  A.assert_equal 0, s
+  parsed = JSON.parse(o)
+  A.assert_equal [7, "channelParticipantAdmin"], [parsed[0]["id"], parsed[0]["role"]]
+  A.assert sender.requests.any? { |r| r.name == "channels.getParticipants" && r["filter"].is?("channelParticipantsAdmins") }
+
+  s, o, _e, sender = H.run_tg(%w[admin -1000000000123 @test --delete-messages --title Mod --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "admin" => true }, JSON.parse(o))
+  adm_req = sender.requests.find { |r| r.name == "channels.editAdmin" }
+  A.assert_equal [true, false, "Mod"], [adm_req["admin_rights"]["delete_messages"], adm_req["admin_rights"]["ban_users"], adm_req["rank"]]
+
+  s, o, _e, sender = H.run_tg(%w[ban -1000000000123 @test --until 1800000000 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "until_date" => 1_800_000_000 }, JSON.parse(o))
+  ban_req = sender.requests.find { |r| r.name == "channels.editBanned" }
+  A.assert_equal [true, 1_800_000_000], [ban_req["banned_rights"]["view_messages"], ban_req["banned_rights"]["until_date"]]
+
+  s, o, _e, sender = H.run_tg(%w[kick -1000000000123 @test --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true }, JSON.parse(o))
+  A.assert_equal 2, sender.requests.count { |r| r.name == "channels.editBanned" }
+
+  s, o, _e, sender = H.run_tg(%w[unban -1000000000123 @test --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true }, JSON.parse(o))
+  A.assert_equal false, sender.requests.find { |r| r.name == "channels.editBanned" }["banned_rights"]["view_messages"]
+
+  s, o, = H.run_tg(%w[permissions -1000000000123 @test --json], answers)
+  A.assert_equal 0, s
+  perms = JSON.parse(o)
+  A.assert_equal [true, false, true, true], [perms["admin"], perms["creator"], perms["delete_messages"], perms["ban_users"]]
+end
+
+A.test("admin-log, stats, join, leave, archive, unarchive, delete-chat, profile-photos work") do
+  empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
+  log_ev = H.make("channelAdminLogEvent", "id" => 99, "date" => 1_795_953_600, "user_id" => 7,
+                                          "action" => H.make("channelAdminLogEventActionChangeTitle", "prev_value" => "Old", "new_value" => "New"))
+  stats_res = H.make("stats.messageStats", "views_graph" => H.make("statsGraphError", "error" => "none"),
+                                           "reactions_by_emotion_graph" => H.make("statsGraphError", "error" => "none"))
+  photo_obj = H.make("photo", "id" => 501, "access_hash" => 9, "file_reference" => "r".b, "date" => 1_795_953_600,
+                              "sizes" => [], "dc_id" => 2)
+  answers = {
+    "channels.getAdminLog" => H.make("channels.adminLogResults", "events" => [log_ev], "chats" => [H.forum], "users" => [H.tester]),
+    "stats.getMessageStats" => stats_res,
+    "channels.joinChannel" => empty_upd,
+    "messages.importChatInvite" => empty_upd,
+    "channels.leaveChannel" => empty_upd,
+    "folders.editPeerFolders" => empty_upd,
+    "photos.getUserPhotos" => H.make("photos.photos", "photos" => [photo_obj], "users" => [H.tester])
+  }
+
+  s, o, = H.run_tg(%w[admin-log -1000000000123 --limit 5 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal [99, "channelAdminLogEventActionChangeTitle"], [JSON.parse(o)[0]["id"], JSON.parse(o)[0]["action"]]
+
+  s, o, = H.run_tg(%w[stats -1000000000123 42 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal "stats.messageStats", JSON.parse(o)["_"]
+
+  s, o, _e, sender = H.run_tg(%w[join -1000000000123 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "target" => "-1000000000123" }, JSON.parse(o))
+  A.assert sender.requests.any? { |r| r.name == "channels.joinChannel" }
+
+  s, _o, _e, sender = H.run_tg(%w[join https://t.me/+abc123], answers)
+  A.assert_equal 0, s
+  A.assert_equal "abc123", sender.requests.find { |r| r.name == "messages.importChatInvite" }["hash"]
+
+  s, o, _e, sender = H.run_tg(%w[leave -1000000000123 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "chat" => "-1000000000123" }, JSON.parse(o))
+  A.assert sender.requests.any? { |r| r.name == "channels.leaveChannel" }
+
+  s, o, _e, sender = H.run_tg(%w[archive -1000000000123 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "folder" => 1, "count" => 1 }, JSON.parse(o))
+  A.assert_equal 1, sender.requests.find { |r| r.name == "folders.editPeerFolders" }["folder_peers"][0]["folder_id"]
+
+  s, o, _e, sender = H.run_tg(%w[unarchive -1000000000123 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "folder" => 0, "count" => 1 }, JSON.parse(o))
+  A.assert_equal 0, sender.requests.find { |r| r.name == "folders.editPeerFolders" }["folder_peers"][0]["folder_id"]
+
+  # delete-chat refuses without --yes on non-tty
+  A.assert_equal 1, H.run_tg(%w[delete-chat -1000000000123], answers)[0]
+  s, o, _e, sender = H.run_tg(%w[delete-chat -1000000000123 --yes --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "chat" => "-1000000000123", "revoke" => false }, JSON.parse(o))
+  A.assert sender.requests.any? { |r| r.name == "channels.leaveChannel" }
+
+  s, o, = H.run_tg(%w[profile-photos @test --limit 5 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal 501, JSON.parse(o)[0]["id"]
 end

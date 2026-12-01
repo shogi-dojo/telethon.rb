@@ -48,6 +48,20 @@ module Telethon
         when "typing" then typing_command(args)
         when "edit" then edit(args)
         when "forward" then forward(args)
+        when "members" then members_command(args)
+        when "admin" then admin_command(args)
+        when "ban" then ban_command(args)
+        when "kick" then kick_command(args)
+        when "unban" then unban_command(args)
+        when "permissions" then permissions_command(args)
+        when "admin-log" then admin_log_command(args)
+        when "stats" then stats_command(args)
+        when "join" then join_command(args)
+        when "leave" then leave_command(args)
+        when "archive" then archive_command(args)
+        when "unarchive" then unarchive_command(args)
+        when "delete-chat" then delete_chat_command(args)
+        when "profile-photos" then profile_photos_command(args)
         when "inline" then inline_command(args)
         when "click" then click_command(args)
         else raise Failure, "tg: unknown command #{command} (see tg --help)"
@@ -211,6 +225,25 @@ module Telethon
         text = m.raw_text.to_s
         body = text.empty? ? (m.file_name ? "<#{m.file_name}>" : "<media>") : text.tr("\n", " ")
         "#{m.id}\t#{CLI.iso_date(m.date)}\t#{sender}\t#{body}"
+      end
+
+      def tl_to_json(value)
+        case value
+        when TL::Object
+          out = { "_" => value.name }
+          value.fields.each { |k, v| out[k] = tl_to_json(v) }
+          out
+        when Array
+          value.map { |v| tl_to_json(v) }
+        when String
+          if value.encoding == Encoding::BINARY || !value.valid_encoding?
+            [value].pack("m0")
+          else
+            value
+          end
+        else
+          value
+        end
       end
     end
   end
