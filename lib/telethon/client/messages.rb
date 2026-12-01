@@ -341,22 +341,41 @@ module Telethon
     end
     private :iter_messages_by_ids
 
-    # The Messages with these ids, in the order asked, nil for those that do not exist.
-    def get_messages(entity, ids)
-      peer = input_peer_for(entity)
-      inputs = ids.map { |id| TL.make("inputMessageID", "id" => id) }
-      page = if channel?(peer)
-               call(TL.make("channels.getMessages", "channel" => input_channel(peer), "id" => inputs))
-             else
-               call(TL.make("messages.getMessages", "id" => inputs))
-             end
-      known = entity_map(page)
-      by_id = {}
-      page["messages"].each { |m| by_id[m["id"]] = m unless m.is?("messageEmpty") }
-      ids.map do |id|
-        raw = by_id[id]
-        raw && Message.new(raw, self, known, peer)
+    # Telethon's get_messages: answers one Message (or nil) for a single ids:, else a TotalList.
+    # Without ids:, takes iter_messages' options and defaults limit to 1 (or nil when both min_id and
+    # max_id are set). Keeps positional `get_messages(entity, [id, ...])` working for existing callers.
+    def get_messages(entity, positional = :unset, limit: :unset, offset_date: nil, offset_id: 0,
+                     max_id: 0, min_id: 0, add_offset: 0, search: nil, filter: nil, from_user: nil,
+                     wait_time: nil, ids: nil, reverse: false, reply_to: nil, scheduled: false)
+      if positional != :unset
+        if positional.is_a?(Array) && ids.nil?
+          ids = positional
+        elsif limit == :unset
+          limit = positional
+        end
       end
+      if limit == :unset
+        limit = !min_id.zero? && !max_id.zero? ? nil : 1
+      end
+
+      if !ids.nil? && !ids.is_a?(Array)
+        found = nil
+        iter_messages(entity, limit: limit, offset_date: offset_date, offset_id: offset_id,
+                              max_id: max_id, min_id: min_id, add_offset: add_offset, search: search,
+                              filter: filter, from_user: from_user, wait_time: wait_time, ids: ids,
+                              reverse: reverse, reply_to: reply_to, scheduled: scheduled) do |m|
+          found = m
+          break
+        end
+        return found
+      end
+
+      list = TotalList.new
+      list.total = iter_messages(entity, limit: limit, offset_date: offset_date, offset_id: offset_id,
+                                         max_id: max_id, min_id: min_id, add_offset: add_offset, search: search,
+                                         filter: filter, from_user: from_user, wait_time: wait_time, ids: ids,
+                                         reverse: reverse, reply_to: reply_to, scheduled: scheduled) { |m| list << m }
+      list
     end
 
     def forum_topics(entity, limit: 100)

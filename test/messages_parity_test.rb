@@ -48,6 +48,15 @@ def mf_collect(client, &block)
   "iter:#{tot_s}:#{parts.join(',')}"
 end
 
+def mf_describe(result)
+  return "None" if result.nil?
+  return "msg:#{result.id}:#{result.raw_text}" if result.is_a?(Telethon::Message)
+
+  items = result.map { |m| m.nil? ? "None" : "msg:#{m.id}:#{m.raw_text}" }
+  tot = result.is_a?(Telethon::TotalList) && !result.total.nil? ? result.total.to_s : "None"
+  "list:#{tot}:#{items.join(',')}"
+end
+
 def mf_run(name, client)
   case name
   when "history paged"
@@ -96,6 +105,18 @@ def mf_run(name, client)
     mf_collect(client) { |out| client.iter_messages(MF_GROUP, ids: [10, 11], reverse: true) { |m| out << m } }
   when "ids single"
     mf_collect(client) { |out| client.iter_messages(MF_GROUP, ids: 10) { |m| out << m } }
+  when "get_messages default limit 1"
+    mf_describe(client.get_messages(MF_GROUP))
+  when "get_messages limit 0 total"
+    mf_describe(client.get_messages(MF_GROUP, 0, filter: "photos"))
+  when "get_messages single id"
+    mf_describe(client.get_messages(MF_GROUP, ids: 10))
+  when "get_messages single id missing"
+    mf_describe(client.get_messages(MF_GROUP, ids: 99))
+  when "get_messages ids list"
+    mf_describe(client.get_messages(MF_GROUP, ids: [10, 11]))
+  when "get_messages min_id max_id range"
+    mf_describe(client.get_messages(MF_GROUP, min_id: 5, max_id: 8))
   else
     raise "unknown case #{name}"
   end

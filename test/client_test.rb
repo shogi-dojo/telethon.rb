@@ -215,7 +215,7 @@ A.test("get_me remembers the account's id, which makes messages to Saved Message
   found = client.get_messages("me", [4])[0]
   A.assert_equal true, found.out?
   A.assert_equal "inputPeerSelf", found.input_chat.name
-  A.assert_equal %w[users.getUsers users.getUsers messages.getMessages], sender.requests.map(&:name)
+  A.assert_equal %w[users.getUsers messages.getMessages], sender.requests.map(&:name)
 end
 
 A.test("log_out sends auth.logOut, disconnects, and deletes session files") do
@@ -406,4 +406,17 @@ A.test("takeout wraps calls in invokeWithTakeout and finishes cleanly or preserv
   A.assert_equal true, client.end_takeout(true)
   A.assert_equal nil, client.session.takeout_id
   A.assert_equal false, client.end_takeout(true)
+end
+
+A.test("iter_messages supports global search with from_user (where Telethon raises TypeError)") do
+  client, sender, = client_with do |_request|
+    make("messages.messages", "messages" => [message(7, from: 11, text: "found")], "topics" => [],
+                              "chats" => [CHANNEL], "users" => [ALICE])
+  end
+  client.remember(ALICE)
+  found = client.get_messages(nil, from_user: ALICE, limit: 2)
+  A.assert_equal [7], found.map(&:id)
+  A.assert_equal "messages.search", sender.requests[0].name
+  A.assert_equal "inputPeerEmpty", sender.requests[0]["peer"].name
+  A.assert_equal "inputPeerUser", sender.requests[0]["from_id"].name
 end

@@ -103,6 +103,10 @@ def describe(result):
     return repr(result)
 
 
+async def describe_coro(coro):
+    return describe(await coro)
+
+
 async def collect_iter(it):
     items = []
     async for m in it:
@@ -181,6 +185,24 @@ CASES = [
     ("ids single",
      lambda: collect_iter(client.iter_messages(GROUP_PEER, ids=10)),
      [ch_slice([msg(10, group_p, "only")], count=1)]),
+    ("get_messages default limit 1",
+     lambda: describe_coro(client.get_messages(GROUP_PEER)),
+     [ch_slice([msg(50, group_p, "latest")], count=99)]),
+    ("get_messages limit 0 total",
+     lambda: describe_coro(client.get_messages(GROUP_PEER, 0, filter=t.InputMessagesFilterPhotos)),
+     [ch_slice([], count=17)]),
+    ("get_messages single id",
+     lambda: describe_coro(client.get_messages(GROUP_PEER, ids=10)),
+     [ch_slice([msg(10, group_p, "one")], count=1)]),
+    ("get_messages single id missing",
+     lambda: describe_coro(client.get_messages(GROUP_PEER, ids=99)),
+     [ch_slice([empty(99)], count=1)]),
+    ("get_messages ids list",
+     lambda: describe_coro(client.get_messages(GROUP_PEER, ids=[10, 11])),
+     [ch_slice([msg(10, group_p, "a"), msg(11, group_p, "b")], count=2)]),
+    ("get_messages min_id max_id range",
+     lambda: describe_coro(client.get_messages(GROUP_PEER, min_id=5, max_id=8)),
+     [ch_slice([msg(7, group_p, "x"), msg(6, group_p, "y")], count=10)]),
 ]
 
 
