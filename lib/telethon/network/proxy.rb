@@ -41,7 +41,8 @@ module Telethon
         return nil if str.empty?
 
         m = str.match(%r{\A(socks5|socks5h|http|mtproxy|mtproto)://(?:([^/@]+)@)?(\[[^\]]+\]|[^:/]+):(\d+)/?\z}i)
-        raise ArgumentError, "Invalid proxy URL #{url.inspect}" unless m
+        # The URL may carry a password or an MTProxy secret: name the expected forms, never echo it.
+        raise ArgumentError, "Invalid proxy URL (expected socks5://, http:// or mtproxy://[userinfo@]host:port)" unless m
 
         scheme = m[1].downcase
         userinfo = m[2]

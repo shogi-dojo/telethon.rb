@@ -119,9 +119,14 @@ module Telethon
         err.puts "Telegram refused: #{e.message}"
       end
       EXIT_RPC_ERROR
-    rescue TransportError, IOError, SystemCallError => e
+    rescue TransportError => e
+      # The client wraps every network error in TransportError once its reconnects run out, so a
+      # SystemCallError or IOError here is local (a file that can't be written): a plain failure.
       err.puts "Connection failed: #{e.message}"
       EXIT_CONNECTION
+    rescue SystemCallError, IOError => e
+      err.puts "tg: #{e.message}"
+      EXIT_FAILURE
     rescue Error => e
       err.puts e.message
       EXIT_FAILURE

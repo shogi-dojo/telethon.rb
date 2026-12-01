@@ -62,9 +62,14 @@ module Telethon
     def connect
       return self if @sender
 
-      @sender = open_sender(@session.address, @session.port, @session.auth_key, dc_id: @session.dc_id) do |key|
-        @session.auth_key = key.key
-        @session.save
+      begin
+        @sender = open_sender(@session.address, @session.port, @session.auth_key, dc_id: @session.dc_id) do |key|
+          @session.auth_key = key.key
+          @session.save
+        end
+      rescue SystemCallError, IOError => e
+        # A refused or reset socket is a connection failure, whoever called connect (tg exits 5 on it).
+        raise TransportError, "can't connect to data center #{@session.dc_id}: #{e.message}"
       end
       self
     end

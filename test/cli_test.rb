@@ -271,6 +271,22 @@ A.test("exit codes distinguish not-logged-in (3), Telegram refused + FLOOD_WAIT 
   s_conn, _o, e_conn = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::TransportError, "socket reset" })
   A.assert_equal 5, s_conn
   A.assert e_conn.include?("Connection failed:"), e_conn
+
+  # 1: a local IO error is a plain failure, not a connection failure
+  s_io, _o, e_io = tg(["whoami"], "users.getUsers" => ->(_r) { raise IOError, "closed stream" })
+  A.assert_equal 1, s_io
+  A.assert e_io.include?("tg: closed stream"), e_io
+end
+
+A.test("a malformed proxy URL is refused without echoing its password") do
+  message = begin
+              Telethon::Network::Proxy.parse("socks5://user:hunter2@host")
+              "parsed"
+            rescue ArgumentError => e
+              e.message
+            end
+  A.assert message.include?("Invalid proxy URL"), message
+  A.assert !message.include?("hunter2"), message
 end
 
 A.test("read prints human-readable history oldest-first and supports --topic and --json") do
