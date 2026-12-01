@@ -12,20 +12,22 @@ messages of any age, which the Bot API can't.
 
 ## Install
 
+The `tg` binary needs no Ruby. On macOS (Apple Silicon) and Linux (amd64 or arm64, any distro):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh
+```
+
+It checks the download against the release's `SHA256SUMS` and puts `tg` in `~/.local/bin`
+(`sh -s -- --dir DIR` for elsewhere, `--version V` for an older release). The Linux binaries are
+static, so they run on Debian, Ubuntu, RHEL, Alpine and the like. The archives are also on the
+[releases page](https://github.com/shogi-dojo/telethon.rb/releases).
+
+The library is a gem:
+
 ```sh
 gem install telethon
 ```
-
-Or take the `tg` binary, which needs no Ruby, from the
-[releases page](https://github.com/shogi-dojo/telethon.rb/releases):
-
-```sh
-curl -LO https://github.com/shogi-dojo/telethon.rb/releases/latest/download/tg-macos-arm64.tar.gz
-curl -LO https://github.com/shogi-dojo/telethon.rb/releases/latest/download/tg-linux-amd64.tar.gz  # glibc 2.41+
-tar xzf tg-*.tar.gz && ./tg --version
-```
-
-The macOS binary is unsigned: `xattr -d com.apple.quarantine tg` if macOS refuses it.
 
 ## The `tg` command
 

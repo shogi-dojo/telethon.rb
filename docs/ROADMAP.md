@@ -43,8 +43,8 @@ chats (3), files and CDN downloads (4).
 
 | | Milestone | Content |
 |---|---|---|
-| M1 | Big files in constant memory | `rake bench:memory` measures peak RSS on a 2 GB upload and download under CRuby and as a native binary, and fails over the ceiling; IO uploads read a part at a time; part buffers are released as soon as they are sent |
-| M2 | Distribution | `install.sh` (`curl … \| sh`), checked against `SHA256SUMS`; Linux amd64 and arm64 binaries built against glibc 2.31; `rake dist` builds every archive |
+| M1 | Big files in constant memory (**done**) | `rake bench:memory` measures peak RSS on a 2 GB upload and download under CRuby and as a native binary, and fails over the ceiling; IO uploads read a part at a time; part buffers are released as soon as they are sent |
+| M2 | Distribution (**done**, waiting on a release) | `install.sh` (`curl … \| sh`), checked against `SHA256SUMS`; Linux amd64 and arm64 binaries built against glibc 2.31; `rake dist` builds every archive |
 | M3 | Robustness | Auto-reconnect and resend with backoff; typed errors from Telethon's `errors.csv` (`FloodWaitError` and the rest); `start`, `log_out`, `edit_2fa`, `takeout`/`end_takeout`; `tg` exit codes documented (0 ok, 1 usage, 2 Telegram error, 3 not logged in) |
 | M4 | Messages parity | `iter_messages`/`get_messages` with all of Telethon's options (`search`, `filter`, `from_user`, `min_id`/`max_id`, `offset_date`, `add_offset`, `reverse`, `ids`, `wait_time`, `reply_to`, `scheduled`); global search; `telethon_api.py` and `rake parity` |
 | M5 | Bots | Bot-token `sign_in`; `Button` and `build_reply_markup`; `CallbackQuery` and `InlineQuery` events; `inline_query`, `InlineBuilder`, `InlineResult(s)`; `Message#buttons` and `click`; Bot API file ids |
