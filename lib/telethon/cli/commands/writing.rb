@@ -13,18 +13,25 @@ module Telethon
           chat = client.get_entity(rest[0])
           found = client.get_messages(chat, ids).compact
           fail!("None of those messages exist.") if found.empty?
-          found.each do |message|
-            text = message.raw_text.to_s
-            preview = (text.empty? ? "<media>" : text).tr("\n", " ")[0, 80]
-            @out.puts "#{message.id}\t#{name_of(message.sender)}\t#{preview}"
+          unless opts["--json"]
+            found.each do |message|
+              text = message.raw_text.to_s
+              preview = (text.empty? ? "<media>" : text).tr("\n", " ")[0, 80]
+              @out.puts "#{message.id}\t#{name_of(message.sender)}\t#{preview}"
+            end
           end
           unless options[:yes]
             fail!("Refusing to delete without a terminal to confirm in; pass --yes to skip the prompt.") unless tty?
             answer = ask("Delete these #{found.size} messages for everyone? Type yes: ")
             fail!("Nothing deleted.") unless answer == "yes"
           end
-          client.delete_messages(chat, found.map(&:id), revoke: true)
-          @out.puts "Deleted #{found.size} messages."
+          deleted_ids = found.map(&:id)
+          client.delete_messages(chat, deleted_ids, revoke: true)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "deleted" => deleted_ids, "count" => deleted_ids.size)
+          else
+            @out.puts "Deleted #{found.size} messages."
+          end
         end
       end
 
@@ -36,23 +43,39 @@ module Telethon
         with_client do |client|
           chat = client.get_entity(rest[0])
           if files.empty?
-            @out.puts "Sent message #{client.send_message(chat, rest[1], reply_to: options[:topic])&.id}."
+            sent = client.send_message(chat, rest[1], reply_to: options[:topic])
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "ids" => [sent&.id],
+                                      "messages" => sent ? [message_summary(sent)] : [])
+            else
+              @out.puts "Sent message #{sent&.id}."
+            end
           else
             # One file goes as one message, several as albums, as Telethon sends a file and a list.
             sent = client.send_file(chat, files.size == 1 ? files[0] : files, caption: rest[1],
                                           reply_to: options[:topic], force_document: true)
             sent = [sent] unless sent.is_a?(Array)
-            @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
+                                      "messages" => sent.compact.map { |m| message_summary(m) })
+            else
+              @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
+            end
           end
         end
       end
 
       def edit(args)
-        rest, = parse_for("edit", args)
+        rest, opts = parse_for("edit", args)
         id = Args.positive_int(rest[1], "message id")
         with_client do |client|
           edited = client.edit_message(client.get_entity(rest[0]), id, rest[2])
-          @out.puts "Edited message #{edited ? edited.id : id}."
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "id" => edited ? edited.id : id,
+                                    "message" => edited && message_summary(edited))
+          else
+            @out.puts "Edited message #{edited ? edited.id : id}."
+          end
         end
       end
 
@@ -64,10 +87,15 @@ module Telethon
           source = client.get_entity(options[:from])
           target = client.get_entity(rest[0])
           sent = client.forward_messages(target, ids, source, drop_author: true)
-          @out.puts "Forwarded as message #{sent.map { |m| m&.id }.join(', ')}."
           if options[:delete_source]
             client.delete_messages(source, ids)
-            @out.puts "Deleted #{ids.size} source messages."
+          end
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
+                                    "deleted_source" => options[:delete_source] ? ids : [])
+          else
+            @out.puts "Forwarded as message #{sent.map { |m| m&.id }.join(', ')}."
+            @out.puts "Deleted #{ids.size} source messages." if options[:delete_source]
           end
         end
       end

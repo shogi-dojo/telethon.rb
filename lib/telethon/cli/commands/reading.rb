@@ -6,10 +6,15 @@ module Telethon
       private
 
       def topics(args)
-        rest, = parse_for("topics", args)
+        rest, opts = parse_for("topics", args)
         with_client do |client|
           chat = client.get_entity(rest[0])
-          client.forum_topics(chat).each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
+          list = client.forum_topics(chat)
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(list.map { |t| { "id" => t["id"], "title" => t["title"] } })
+          else
+            list.each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
+          end
         end
       end
 
@@ -98,7 +103,7 @@ module Telethon
         rest, opts = parse_for("download", args)
         options = { out: opts["--out"] || "." }
         ids = message_ids(rest[1..])
-        saved = 0
+        saved = []
         with_client do |client|
           chat = client.get_entity(rest[0])
           target = private_target(options[:out])
@@ -114,11 +119,12 @@ module Telethon
               @err.puts "#{id}\tno media"
               next
             end
-            saved += 1
-            @out.puts "#{id}\t#{path}"
+            saved << { "id" => id, "path" => path }
+            @out.puts "#{id}\t#{path}" unless opts["--json"]
           end
         end
-        fail!("Nothing downloaded.") if saved.zero?
+        fail!("Nothing downloaded.") if saved.empty?
+        @out.puts JSON.pretty_generate(saved) if opts["--json"]
       end
     end
   end

@@ -21,17 +21,18 @@ module Telethon
         {
           name: "login",
           group: "Account",
-          usage: "login [--qr | --bot-token]",
+          usage: "login [--qr | --bot-token] [--json]",
           summary: "log in interactively (or as a bot via TG_BOT_TOKEN/stdin)",
           positionals: [],
-          spec: { "--qr" => :flag, "--bot-token" => :flag },
-          json: false,
+          spec: { "--qr" => :flag, "--bot-token" => :flag, "--json" => :flag },
+          json: true,
           options: {
             "--qr" => "log in by scanning a QR code from another device",
-            "--bot-token" => "log in as a bot (reads TG_BOT_TOKEN or stdin, never argv)"
+            "--bot-token" => "log in as a bot (reads TG_BOT_TOKEN or stdin, never argv)",
+            "--json" => "print result as JSON"
           },
           example: "tg login --qr",
-          json_shape: nil
+          json_shape: '{"ok": true, "user": {"id": 1, "kind": "user", "username": "example_user", "name": "..."}, "session_path": "..."}'
         },
         {
           name: "logout",
@@ -66,52 +67,59 @@ module Telethon
         {
           name: "import-session",
           group: "Account",
-          usage: "import-session [FILE | --string]",
+          usage: "import-session [FILE | --string] [--json]",
           summary: "take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin)",
           positionals: [],
-          spec: { "--string" => :flag },
-          json: false,
+          spec: { "--string" => :flag, "--json" => :flag },
+          json: true,
           options: {
-            "--string" => "import a Telethon StringSession from TG_SESSION_STRING or stdin"
+            "--string" => "import a Telethon StringSession from TG_SESSION_STRING or stdin",
+            "--json" => "print result as JSON"
           },
           example: "tg import-session ./account.session",
-          json_shape: nil
+          json_shape: '{"ok": true, "dc_id": 2, "entities": 0, "home": "..."}'
         },
         {
           name: "export-session",
           group: "Account",
-          usage: "export-session",
+          usage: "export-session [--json]",
           summary: "print the current session as a Telethon StringSession (stdout only)",
           positionals: [],
-          spec: {},
-          json: false,
-          options: {},
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print result as JSON"
+          },
           example: "tg export-session",
-          json_shape: nil
+          json_shape: '{"session": "1..."}'
         },
         {
           name: "whoami",
           group: "Account",
-          usage: "whoami",
+          usage: "whoami [--json]",
           summary: "show the logged-in account",
           positionals: [],
-          spec: {},
-          json: false,
-          options: {},
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print account info as JSON"
+          },
           example: "tg whoami",
-          json_shape: nil
+          json_shape: '{"id": 1, "kind": "user", "username": "example_user", "name": "...", "first_name": "...", "last_name": null, "title": null, "bot": false, "forum": false}'
         },
         {
           name: "topics",
           group: "Reading",
-          usage: "topics CHAT",
+          usage: "topics CHAT [--json]",
           summary: "list a forum's topics",
           positionals: ["CHAT"],
-          spec: {},
-          json: false,
-          options: {},
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print topics as JSON"
+          },
           example: "tg topics @example_forum",
-          json_shape: nil
+          json_shape: '[{"id": 1, "title": "General"}]'
         },
         {
           name: "read",
@@ -167,72 +175,78 @@ module Telethon
         {
           name: "download",
           group: "Reading",
-          usage: "download CHAT ID... [--out DIR]",
+          usage: "download CHAT ID... [--out DIR] [--json]",
           summary: "save messages' attachments (owner-only files)",
           positionals: %w[CHAT ID],
-          spec: { "--out" => :value },
-          json: false,
+          spec: { "--out" => :value, "--json" => :flag },
+          json: true,
           options: {
-            "--out" => "destination directory (default .)"
+            "--out" => "destination directory (default .)",
+            "--json" => "print downloaded file paths as JSON"
           },
           example: "tg download me 42 --out ./downloads",
-          json_shape: nil
+          json_shape: '[{"id": 42, "path": "./downloads/a.txt"}]'
         },
         {
           name: "delete",
           group: "Writing",
-          usage: "delete CHAT ID... [--yes]",
+          usage: "delete CHAT ID... [--yes] [--json]",
           summary: "delete messages for everyone",
           positionals: %w[CHAT ID],
-          spec: { "--yes" => :flag },
-          json: false,
+          spec: { "--yes" => :flag, "--json" => :flag },
+          json: true,
           options: {
-            "--yes" => "skip interactive confirmation prompt"
+            "--yes" => "skip interactive confirmation prompt",
+            "--json" => "print result as JSON"
           },
           example: "tg delete me 42 --yes",
-          json_shape: nil
+          json_shape: '{"ok": true, "deleted": [42], "count": 1}'
         },
         {
           name: "send",
           group: "Writing",
-          usage: "send CHAT TEXT [--topic ID] [--file PATH]...",
+          usage: "send CHAT TEXT [--topic ID] [--file PATH]... [--json]",
           summary: "send a message; with --file, documents with TEXT as caption",
           positionals: %w[CHAT TEXT],
-          spec: { "--topic" => :value, "--file" => :list },
-          json: false,
+          spec: { "--topic" => :value, "--file" => :list, "--json" => :flag },
+          json: true,
           options: {
             "--topic" => "forum topic ID to post in",
-            "--file" => "attach a file (repeatable)"
+            "--file" => "attach a file (repeatable)",
+            "--json" => "print sent messages as JSON"
           },
           example: "tg send me \"hello world\"",
-          json_shape: nil
+          json_shape: '{"ok": true, "ids": [42], "messages": [...]}'
         },
         {
           name: "edit",
           group: "Writing",
-          usage: "edit CHAT ID TEXT",
+          usage: "edit CHAT ID TEXT [--json]",
           summary: "replace the text (or caption) of a message you sent",
           positionals: %w[CHAT ID TEXT],
-          spec: {},
-          json: false,
-          options: {},
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print edited message as JSON"
+          },
           example: "tg edit me 42 \"updated text\"",
-          json_shape: nil
+          json_shape: '{"ok": true, "id": 42, "message": {...}}'
         },
         {
           name: "forward",
           group: "Writing",
-          usage: "forward CHAT ID... [--from CHAT] [--delete-source]",
+          usage: "forward CHAT ID... [--from CHAT] [--delete-source] [--json]",
           summary: "forward without the \"Forwarded from\" header (default from: me)",
           positionals: %w[CHAT ID],
-          spec: { "--from" => :value, "--delete-source" => :flag },
-          json: false,
+          spec: { "--from" => :value, "--delete-source" => :flag, "--json" => :flag },
+          json: true,
           options: {
             "--from" => "source chat (default me)",
-            "--delete-source" => "delete source messages after forwarding"
+            "--delete-source" => "delete source messages after forwarding",
+            "--json" => "print forwarded message IDs as JSON"
           },
           example: "tg forward @example_group 42 --from me",
-          json_shape: nil
+          json_shape: '{"ok": true, "ids": [900], "deleted_source": []}'
         },
         {
           name: "inline",

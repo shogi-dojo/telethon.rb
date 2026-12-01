@@ -17,6 +17,9 @@ A.test("CLI command table is well-formed and has unique names") do
     A.assert entry[:usage].start_with?(entry[:name]), "usage #{entry[:usage]} should start with #{entry[:name]}"
     A.assert !entry[:summary].empty?, "empty summary for #{entry[:name]}"
     A.assert_equal entry[:spec].keys.sort, entry[:options].keys.sort
+    if entry[:json]
+      A.assert entry[:json_shape] && !entry[:json_shape].empty?, "missing json_shape for #{entry[:name]}"
+    end
   end
 end
 

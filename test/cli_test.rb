@@ -483,9 +483,89 @@ A.test("export-session and import-session --string round-trip without exposing s
       out = StringIO.new
       err = StringIO.new
       A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+
+      # --json on export-session and import-session
+      ENV["TG_HOME"] = src
+      jout = StringIO.new
+      jerr = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[export-session --json], out: jout, err: jerr)
+      A.assert_equal exported, JSON.parse(jout.string)["session"]
+      A.assert jerr.string.include?("WARNING:")
+
+      dst2 = File.join(dir, "dst2")
+      ENV["TG_HOME"] = dst2
+      iout = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string --json], input: StringIO.new("#{exported}\n"), out: iout, err: StringIO.new)
+      parsed_import = JSON.parse(iout.string)
+      A.assert_equal true, parsed_import["ok"]
+      A.assert_equal 4, parsed_import["dc_id"]
     ensure
       prev_home ? ENV["TG_HOME"] = prev_home : ENV.delete("TG_HOME")
       prev_str ? ENV["TG_SESSION_STRING"] = prev_str : ENV.delete("TG_SESSION_STRING")
     end
   end
+end
+
+A.test("--json works on whoami, topics, download, delete, send, edit, forward") do
+  me = make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me", "username" => "me_user")
+  s, o, = tg(%w[whoami --json], "users.getUsers" => [me])
+  A.assert_equal 0, s
+  who = JSON.parse(o)
+  A.assert_equal [1, "user", "me_user", "Me"], [who["id"], who["kind"], who["username"], who["name"]]
+
+  s, o, = tg(%w[topics -1000000000123 --json],
+             "messages.getForumTopics" => make("messages.forumTopics", "count" => 1,
+                                               "topics" => [make("forumTopic", "id" => 1, "title" => "General")],
+                                               "messages" => [], "chats" => [], "users" => [], "pts" => 0))
+  A.assert_equal 0, s
+  A.assert_equal([{ "id" => 1, "title" => "General" }], JSON.parse(o))
+
+  target = File.join(Dir.mktmpdir, "dl")
+  dl_answers = { "channels.getMessages" => history(text_message(10, "x", media: make("messageMediaDocument", "document" => DOC))),
+                 "upload.getFile" => make("upload.file", "type" => make("storage.fileUnknown"), "mtime" => 0, "bytes" => "hello".b) }
+  s, o, = tg(["download", "-1000000000123", "10", "--out", target, "--json"], dl_answers)
+  A.assert_equal 0, s
+  A.assert_equal([{ "id" => 10, "path" => File.join(target, "a.txt") }], JSON.parse(o))
+
+  s, o, = tg(%w[delete -1000000000123 10 --yes --json],
+             "channels.getMessages" => history(text_message(10, "bye")),
+             "channels.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1))
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "deleted" => [10], "count" => 1 }, JSON.parse(o))
+
+  send_ans = lambda do |req|
+    msg = text_message(55, req["message"])
+    make("updates", "updates" => [make("updateMessageID", "id" => 55, "random_id" => req["random_id"]),
+                                  make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[send -1000000000123 hello --json], "messages.sendMessage" => send_ans)
+  A.assert_equal 0, s
+  sent_json = JSON.parse(o)
+  A.assert_equal true, sent_json["ok"]
+  A.assert_equal [55], sent_json["ids"]
+  A.assert_equal "hello", sent_json["messages"][0]["text"]
+
+  edit_ans = lambda do |req|
+    msg = text_message(req["id"], req["message"])
+    make("updates", "updates" => [make("updateEditChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[edit -1000000000123 55 updated --json], "messages.editMessage" => edit_ans)
+  A.assert_equal 0, s
+  edited_json = JSON.parse(o)
+  A.assert_equal true, edited_json["ok"]
+  A.assert_equal 55, edited_json["id"]
+  A.assert_equal "updated", edited_json["message"]["text"]
+
+  fwd_ans = lambda do |req|
+    msg = text_message(901, "")
+    make("updates", "updates" => [make("updateMessageID", "id" => 901, "random_id" => req["random_id"][0]),
+                                  make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[forward -1000000000123 5 --json],
+             "users.getUsers" => [me], "messages.forwardMessages" => fwd_ans)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "ids" => [901], "deleted_source" => [] }, JSON.parse(o))
 end

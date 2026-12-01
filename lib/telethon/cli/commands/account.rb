@@ -51,7 +51,11 @@ module Telethon
         me = client.get_me
         config["account"] = me["username"]
         save_config(config)
-        @out.puts "Logged in as @#{me['username']} (#{me['id']}). Session: #{client.session.session_path}"
+        if options["--json"]
+          @out.puts JSON.generate("ok" => true, "user" => entity_summary(me), "session_path" => client.session.session_path)
+        else
+          @out.puts "Logged in as @#{me['username']} (#{me['id']}). Session: #{client.session.session_path}"
+        end
       ensure
         client&.disconnect
       end
@@ -166,32 +170,49 @@ module Telethon
           session.set_dc(imported.dc_id, imported.address, imported.port)
           session.auth_key = imported.auth_key
           session.save
-          @out.puts "Imported data center #{session.dc_id} from session string into #{@home}."
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "dc_id" => session.dc_id, "entities" => 0, "home" => @home)
+          else
+            @out.puts "Imported data center #{session.dc_id} from session string into #{@home}."
+          end
         else
           file = rest[0] || File.join(@home, "manager.session")
           count = SessionImport.run(file, session)
-          @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "dc_id" => session.dc_id, "entities" => count, "home" => @home)
+          else
+            @out.puts "Imported data center #{session.dc_id} and #{count} entities from #{file} into #{@home}."
+          end
         end
       rescue SessionImport::Error => e
         fail!(e.message)
       end
 
       def export_session(args)
-        parse_for("export-session", args)
+        _rest, opts = parse_for("export-session", args)
         session = Session.new(@home)
         unless session.exists? && session.auth_key
           raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
         end
 
         @err.puts "WARNING: this session string grants full access to the Telegram account. Keep it secret."
-        @out.puts StringSession.save(session)
+        encoded = StringSession.save(session)
+        if opts["--json"]
+          @out.puts JSON.generate("session" => encoded)
+        else
+          @out.puts encoded
+        end
       end
 
       def whoami(args)
-        parse_for("whoami", args)
+        _rest, opts = parse_for("whoami", args)
         with_client do |client|
           me = client.get_me
-          @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(entity_summary(me))
+          else
+            @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
+          end
         end
       end
     end

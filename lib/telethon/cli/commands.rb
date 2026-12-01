@@ -147,6 +147,28 @@ module Telethon
         directory
       end
 
+      def entity_summary(entity)
+        return nil unless entity.is_a?(TL::Object)
+
+        kind = case entity.name
+               when "user", "userEmpty" then "user"
+               when "channel", "channelForbidden" then entity["megagroup"] ? "supergroup" : "channel"
+               when "chat", "chatForbidden" then "group"
+               else entity.name
+               end
+        {
+          "id" => Client.peer_id(entity),
+          "kind" => kind,
+          "username" => entity["username"],
+          "name" => name_of(entity),
+          "first_name" => entity["first_name"],
+          "last_name" => entity["last_name"],
+          "title" => entity["title"],
+          "bot" => entity["bot"] ? true : false,
+          "forum" => entity["forum"] ? true : false
+        }
+      end
+
       def message_summary(m)
         sender = m.sender
         { "id" => m.id, "chat_id" => m.chat_id, "date" => CLI.iso_date(m.date), "from_id" => m.sender_id,
