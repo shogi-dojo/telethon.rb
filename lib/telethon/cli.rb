@@ -26,14 +26,33 @@ module Telethon
     class Failure < StandardError
     end
 
+    class NotLoggedIn < Failure
+    end
+
+    EXIT_OK = 0
+    EXIT_FAILURE = 1
+    EXIT_USAGE = 2
+    EXIT_NOT_LOGGED_IN = 3
+    EXIT_RPC_ERROR = 4
+    EXIT_CONNECTION = 5
+
     USAGE = <<~TEXT
       usage: tg COMMAND [ARGS]
 
       commands:
-        login [--qr]                     log in once, interactively
-        import-session [FILE]            take over a Telethon .session (default: $TG_HOME/manager.session)
+        login [--qr | --bot-token]       log in interactively (or as a bot via TG_BOT_TOKEN/stdin)
+        logout [--json]                  log out and remove the saved session
+        2fa set|remove [--hint H] [--json]
+                                         set, change, or remove the account's 2FA password
+        import-session [FILE | --string]
+                                         take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin)
+        export-session                   print the current session as a Telethon StringSession (stdout only)
         whoami                           show the logged-in account
         topics CHAT                      list a forum's topics
+        read CHAT [--limit N] [--topic ID] [--json]
+                                         human-readable message history
+        search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
+                                         search messages in a chat or globally
         export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]
                                          newest messages as JSON
         download CHAT ID... [--out DIR]  save messages' attachments (owner-only files)
@@ -43,7 +62,18 @@ module Telethon
         edit CHAT ID TEXT                replace the text (or caption) of a message you sent
         forward CHAT ID... [--from CHAT] [--delete-source]
                                          forward without the "Forwarded from" header (default from: me)
+        inline BOT QUERY [--pick N] [--to CHAT] [--json]
+                                         query an inline bot, optionally sending result N
+        click CHAT ID BUTTON [--json]    click a message's button by index or text
         --version
+
+      exit codes:
+        0  ok
+        1  failure
+        2  usage error
+        3  not logged in
+        4  Telegram refused (RPC error)
+        5  connection failed
     TEXT
 
     module_function
@@ -72,22 +102,34 @@ module Telethon
       ensure
         out.flush # what a command printed comes before its failure on stderr, even when piped
       end
-      0
+      EXIT_OK
+    rescue NotLoggedIn => e
+      err.puts e.message
+      EXIT_NOT_LOGGED_IN
     rescue Failure => e
       err.puts e.message
-      1
+      EXIT_FAILURE
     rescue UsageError => e
       err.puts "tg: #{e.message}"
-      2
+      EXIT_USAGE
     rescue RPCError => e
-      err.puts "Telegram refused: #{e.message}"
-      1
+      if e.flood_wait?
+        err.puts "Telegram refused: wait #{e.value} seconds (#{e.message_text})"
+      else
+        err.puts "Telegram refused: #{e.message}"
+      end
+      EXIT_RPC_ERROR
     rescue TransportError => e
+      # The client wraps every network error in TransportError once its reconnects run out, so a
+      # SystemCallError or IOError here is local (a file that can't be written): a plain failure.
       err.puts "Connection failed: #{e.message}"
-      1
+      EXIT_CONNECTION
+    rescue SystemCallError, IOError => e
+      err.puts "tg: #{e.message}"
+      EXIT_FAILURE
     rescue Error => e
       err.puts e.message
-      1
+      EXIT_FAILURE
     end
 
     # The pure parts of export, as in tg.py, so that tests can reach them.

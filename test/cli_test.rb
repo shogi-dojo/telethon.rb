@@ -65,7 +65,8 @@ def tg(argv, answers = {}, tty = false, input = "")
           "channels.getChannels" => make("messages.chats", "chats" => [FORUM]) }.merge(answers)
   sender = ScriptedSender.new(all)
   factory = lambda do |config|
-    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"])
+    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
+                                  auto_reconnect: false)
     client.use_sender(sender)
     client
   end
@@ -188,4 +189,303 @@ A.test("send refuses a missing file; forward sends from Saved without the header
   A.assert_equal 0, status
   A.assert_equal "Forwarded as message 900.\nDeleted 1 source messages.\n", out
   A.assert_equal true, sender.requests.find { |r| r.name == "messages.forwardMessages" }["drop_author"]
+end
+
+A.test("logout calls auth.logOut and removes the session files") do
+  status, out, err, sender, home = tg(["logout"], "auth.logOut" => make("auth.loggedOut"))
+  A.assert_equal 0, status
+  A.assert_equal "Logged out.\n", out
+  A.assert_equal "", err
+  A.assert sender.requests.any? { |r| r.name == "auth.logOut" }
+  A.assert !File.exist?(File.join(home, "session.json"))
+  A.assert !File.exist?(File.join(home, "entities.json"))
+
+  status2, out2, = tg(["logout", "--json"], "auth.logOut" => make("auth.loggedOut"))
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true }, JSON.parse(out2))
+end
+
+A.test("2fa set and remove update 2FA settings and support --json") do
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_off = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                     "secure_random" => "".b, "has_password" => false)
+  pwd_on = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                    "srp_B" => srp_b, "srp_id" => 9)
+
+  # Refuses without a tty.
+  A.assert_equal 1, tg(%w[2fa set], {}, false)[0]
+  # Refuses invalid subcommand with usage exit 2.
+  A.assert_equal 2, tg(%w[2fa bogus], {}, true)[0]
+
+  status, out, err, sender = tg(%w[2fa set --hint myhint],
+                                { "account.getPassword" => pwd_off, "account.updatePasswordSettings" => true },
+                                true, "pass123\npass123\n")
+  A.assert_equal 0, status
+  A.assert out.end_with?("2FA password updated.\n"), out
+  A.assert_equal "", err
+  upd = sender.requests.find { |r| r.name == "account.updatePasswordSettings" }
+  A.assert_equal "myhint", upd["new_settings"]["hint"]
+  A.assert_equal 256, upd["new_settings"]["new_password_hash"].bytesize
+
+  status2, out2, = tg(%w[2fa remove --json],
+                      { "account.getPassword" => pwd_on, "account.updatePasswordSettings" => true },
+                      true, "pass123\n")
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true, "action" => "remove" }, JSON.parse(out2.lines.last))
+end
+
+A.test("exit codes distinguish not-logged-in (3), Telegram refused + FLOOD_WAIT (4), and connection failed (5)") do
+  # 3: not set up (no config.json)
+  empty_home = Dir.mktmpdir
+  saved = ENV.fetch("TG_HOME", nil)
+  ENV["TG_HOME"] = empty_home
+  out = StringIO.new
+  err = StringIO.new
+  status_unauth = Telethon::CLI.run(["whoami"], out: out, err: err)
+  ENV["TG_HOME"] = saved
+  A.assert_equal 3, status_unauth
+  A.assert err.string.include?("tg login"), err.string
+
+  # 3: unauthorized session
+  s_unauth, _o, e_unauth = tg(["whoami"], "updates.getState" => ->(_r) { raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", "updates.getState") })
+  A.assert_equal 3, s_unauth
+  A.assert e_unauth.include?("not logged in"), e_unauth
+
+  # 4: Telegram refused (FLOOD_WAIT prints "wait N seconds")
+  s_flood, _o, e_flood = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::RPCError.from_rpc(420, "FLOOD_WAIT_120", "users.getUsers") })
+  A.assert_equal 4, s_flood
+  A.assert e_flood.include?("wait 120 seconds"), e_flood
+
+  # 4: other RPCError
+  s_rpc, _o, e_rpc = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::RPCError.from_rpc(400, "USER_ID_INVALID", "users.getUsers") })
+  A.assert_equal 4, s_rpc
+  A.assert e_rpc.include?("Telegram refused:"), e_rpc
+
+  # 5: connection failed
+  s_conn, _o, e_conn = tg(["whoami"], "users.getUsers" => ->(_r) { raise Telethon::TransportError, "socket reset" })
+  A.assert_equal 5, s_conn
+  A.assert e_conn.include?("Connection failed:"), e_conn
+
+  # 1: a local IO error is a plain failure, not a connection failure
+  s_io, _o, e_io = tg(["whoami"], "users.getUsers" => ->(_r) { raise IOError, "closed stream" })
+  A.assert_equal 1, s_io
+  A.assert e_io.include?("tg: closed stream"), e_io
+end
+
+A.test("a malformed proxy URL is refused without echoing its password") do
+  message = begin
+              Telethon::Network::Proxy.parse("socks5://user:hunter2@host")
+              "parsed"
+            rescue ArgumentError => e
+              e.message
+            end
+  A.assert message.include?("Invalid proxy URL"), message
+  A.assert !message.include?("hunter2"), message
+end
+
+A.test("read prints human-readable history oldest-first and supports --topic and --json") do
+  answers = { "messages.getHistory" => history(text_message(20, "second"), text_message(19, "first")),
+              "messages.getReplies" => history(text_message(30, "in topic")) }
+  status, out, err, sender = tg(%w[read -1000000000123 --limit 2], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  lines = out.lines
+  A.assert_equal 2, lines.size
+  A.assert_equal "19\t2026-11-29T12:00:00+00:00\tTest\tfirst\n", lines[0]
+  A.assert_equal "20\t2026-11-29T12:00:00+00:00\tTest\tsecond\n", lines[1]
+  A.assert_equal 2, sender.requests.find { |r| r.name == "messages.getHistory" }["limit"]
+
+  status2, out2, _err2, sender2 = tg(%w[read -1000000000123 --topic 77 --json], answers)
+  A.assert_equal 0, status2
+  parsed = JSON.parse(out2)
+  A.assert_equal 1, parsed.size
+  A.assert_equal [30, "in topic"], [parsed[0]["id"], parsed[0]["text"]]
+  A.assert_equal 77, sender2.requests.find { |r| r.name == "messages.getReplies" }["msg_id"]
+end
+
+A.test("search searches in a chat with --filter/--from or globally, and supports --json") do
+  answers = {
+    "messages.search" => history(text_message(5, "hello dojo")),
+    "messages.searchGlobal" => history(text_message(9, "global hit")),
+    "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 7),
+                                                                "chats" => [], "users" => [TESTER])
+  }
+  status, out, err, sender = tg(%w[search -1000000000123 dojo --filter photos --from @test --limit 5], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  A.assert_equal "5\t2026-11-29T12:00:00+00:00\tTest\thello dojo\n", out
+  req = sender.requests.find { |r| r.name == "messages.search" }
+  A.assert_equal "dojo", req["q"]
+  A.assert_equal "inputMessagesFilterPhotos", req["filter"].name
+  A.assert_equal 7, req["from_id"]["user_id"]
+
+  # Global search with --json (1 positional = query only).
+  status2, out2, _err2, sender2 = tg(%w[search globalhit --json], answers)
+  A.assert_equal 0, status2
+  parsed = JSON.parse(out2)
+  A.assert_equal 9, parsed[0]["id"]
+  A.assert_equal "globalhit", sender2.requests.find { |r| r.name == "messages.searchGlobal" }["q"]
+
+  # Missing query/filter/from -> usage exit 2.
+  A.assert_equal 2, tg(["search"])[0]
+end
+
+A.test("login --bot-token reads token from stdin or TG_BOT_TOKEN (never argv)") do
+  bot = make("user", "id" => 88, "bot" => true, "access_hash" => 9, "first_name" => "Bot", "username" => "mybot")
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 1, "api_hash": "h"}')
+  sender = ScriptedSender.new(
+    "auth.importBotAuthorization" => make("auth.authorization", "user" => bot),
+    "users.getUsers" => [bot]
+  )
+  factory = lambda do |config|
+    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
+                                  auto_reconnect: false)
+    client.use_sender(sender)
+    client
+  end
+  out = StringIO.new
+  err = StringIO.new
+  saved_home = ENV.fetch("TG_HOME", nil)
+  saved_tok = ENV.fetch("TG_BOT_TOKEN", nil)
+  ENV["TG_HOME"] = home
+  ENV.delete("TG_BOT_TOKEN")
+  status = Telethon::CLI.run(["login", "--bot-token"], client_factory: factory,
+                             input: FakeInput.new("88:FROM_STDIN\n", false), out: out, err: err)
+  ENV["TG_HOME"] = saved_home
+  ENV["TG_BOT_TOKEN"] = saved_tok if saved_tok
+  A.assert_equal 0, status
+  A.assert out.string.include?("Logged in as @mybot (88)"), out.string
+  A.assert_equal "88:FROM_STDIN", sender.requests.find { |r| r.name == "auth.importBotAuthorization" }["bot_auth_token"]
+
+  # --bot-token refuses a value on argv (--bot-token=...)
+  A.assert_equal 2, tg(["login", "--bot-token=secret"])[0]
+end
+
+A.test("inline lists inline bot results and --pick sends the chosen result") do
+  bot = make("user", "id" => 99, "bot" => true, "access_hash" => 7, "first_name" => "InlineBot", "username" => "inbot")
+  res_obj = make("messages.botResults", "query_id" => 555, "cache_time" => 30, "users" => [], "results" => [
+    make("botInlineResult", "id" => "a1", "type" => "article", "title" => "First", "description" => "Desc 1",
+                            "send_message" => make("botInlineMessageText", "message" => "m1")),
+    make("botInlineResult", "id" => "a2", "type" => "article", "title" => "Second", "description" => "Desc 2",
+                            "send_message" => make("botInlineMessageText", "message" => "m2"))
+  ])
+  send_inline = lambda do |req|
+    sent = text_message(701, "m2")
+    make("updates", "updates" => [make("updateMessageID", "id" => 701, "random_id" => req["random_id"]),
+                                  make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
+                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  answers = {
+    "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 99),
+                                                                "chats" => [], "users" => [bot]),
+    "messages.getInlineBotResults" => res_obj,
+    "messages.sendInlineBotResult" => send_inline
+  }
+  status, out, err = tg(%w[inline @inbot hello], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  A.assert_equal "0\tarticle\tFirst\tDesc 1\n1\tarticle\tSecond\tDesc 2\n", out
+
+  status2, out2, = tg(%w[inline @inbot hello --json], answers)
+  A.assert_equal 0, status2
+  A.assert_equal "a1", JSON.parse(out2)[0]["id"]
+
+  status3, out3, _err3, sender3 = tg(%w[inline @inbot hello --pick 1 --to -1000000000123 --json], answers)
+  A.assert_equal 0, status3
+  A.assert_equal({ "id" => 701, "query_id" => 555, "result_id" => "a2" }, JSON.parse(out3))
+  A.assert_equal "a2", sender3.requests.find { |r| r.name == "messages.sendInlineBotResult" }["id"]
+end
+
+A.test("click triggers inline callback or URL button by index or text, with --json") do
+  markup = Telethon::Client.build_reply_markup([
+    [Telethon::Button.inline("Approve", "ok".b), Telethon::Button.url("Open", "https://example.com")]
+  ])
+  btn_msg = make("message", "id" => 42, "peer_id" => make("peerChannel", "channel_id" => 123),
+                            "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600,
+                            "message" => "Choose", "reply_markup" => markup)
+  answers = {
+    "channels.getMessages" => history(btn_msg),
+    "messages.getBotCallbackAnswer" => make("messages.botCallbackAnswer", "message" => "Approved!", "cache_time" => 0)
+  }
+  status, out, err, sender = tg(%w[click -1000000000123 42 0], answers)
+  A.assert_equal 0, status
+  A.assert_equal "Approved!\n", out
+  A.assert_equal "", err
+  A.assert_equal "ok".b, sender.requests.find { |r| r.name == "messages.getBotCallbackAnswer" }["data"]
+
+  status2, out2, = tg(%w[click -1000000000123 42 Approve --json], answers)
+  A.assert_equal 0, status2
+  A.assert_equal({ "ok" => true, "message" => "Approved!", "url" => nil, "alert" => false }, JSON.parse(out2))
+
+  status3, out3, = tg(%w[click -1000000000123 42 Open], answers)
+  A.assert_equal 0, status3
+  A.assert_equal "https://example.com\n", out3
+
+  A.assert_equal 1, tg(%w[click -1000000000123 42 Missing], answers)[0]
+  A.assert_equal 1, tg(%w[click -1000000000123 42 99], answers)[0]
+end
+
+A.test("export-session and import-session --string round-trip without exposing secrets in argv") do
+  Dir.mktmpdir do |dir|
+    src = File.join(dir, "src")
+    dst = File.join(dir, "dst")
+    empty_dir = File.join(dir, "empty")
+    prev_home = ENV["TG_HOME"]
+    prev_str = ENV["TG_SESSION_STRING"]
+    begin
+      # Not logged in -> exit 3
+      ENV["TG_HOME"] = empty_dir
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 3, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      A.assert_equal "", out.string
+
+      # Create logged-in session and export
+      s = Telethon::Session.new(src)
+      s.set_dc(4, "149.154.167.91", 443)
+      s.auth_key = ("s" * 256).b
+      s.save
+
+      ENV["TG_HOME"] = src
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      exported = out.string.strip
+      A.assert exported.start_with?("1")
+      A.assert err.string.include?("WARNING:")
+      A.assert !err.string.include?(exported)
+
+      # Passing string as argv is refused (exit 2)
+      ENV["TG_HOME"] = dst
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 2, Telethon::CLI.run(["import-session", "--string", exported], out: out, err: err)
+
+      # Import via stdin
+      ENV.delete("TG_SESSION_STRING")
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+      A.assert !out.string.include?(exported)
+      reloaded = Telethon::Session.new(dst)
+      A.assert_equal 4, reloaded.dc_id
+      A.assert_equal "149.154.167.91", reloaded.address
+      A.assert_equal ("s" * 256).b, reloaded.auth_key
+
+      # Refuses to overwrite existing session
+      out = StringIO.new
+      err = StringIO.new
+      A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+    ensure
+      prev_home ? ENV["TG_HOME"] = prev_home : ENV.delete("TG_HOME")
+      prev_str ? ENV["TG_SESSION_STRING"] = prev_str : ENV.delete("TG_SESSION_STRING")
+    end
+  end
 end

@@ -51,6 +51,15 @@ module Telethon
         sha256(salt2, hash3, salt2)
       end
 
+      # Telethon's password.compute_digest: g^x mod p for setting a new 2FA password.
+      def compute_digest(salt1:, salt2:, g:, p:, password:)
+        raise Error, "unknown 2FA prime" unless p == GOOD_PRIME && [3, 4, 5, 7].include?(g)
+
+        x = password_hash(salt1, salt2, password)
+        g_bytes = Num.from_int(g, 1)
+        for_hash(Num.modpow(g_bytes, x, p))
+      end
+
       # Answers [A, M1] for InputCheckPasswordSRP. random_a is for tests; it is 256 random bytes otherwise.
       def compute(salt1:, salt2:, g:, p:, srp_b:, password:, random_a: nil)
         raise Error, "unknown 2FA prime" unless p == GOOD_PRIME && [3, 4, 5, 7].include?(g)

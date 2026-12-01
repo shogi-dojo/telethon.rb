@@ -304,7 +304,7 @@ module Telethon
       chat_action = ChatAction.new(self, entity, action, delay, auto_cancel)
       return chat_action unless block_given?
 
-      chat_action.start
+      chat_action.start_action
       begin
         yield chat_action
       ensure
@@ -436,7 +436,7 @@ module Telethon
         chat["full_chat"]["participants"]["participants"].each do |participant|
           return ParticipantPermissions.new(participant, true) if participant["user_id"] == user_id
         end
-        raise RPCError.new(400, "USER_NOT_PARTICIPANT", "messages.getFullChat")
+        raise RPCError.from_rpc(400, "USER_NOT_PARTICIPANT", "messages.getFullChat")
       else
         raise ArgumentError, "You must pass either a channel or a chat"
       end
@@ -522,7 +522,7 @@ module Telethon
       @lock = Mutex.new
     end
 
-    def start
+    def start_action
       @chat = @client.get_input_entity(@chat)
       @running = true
       @thread = Thread.new { repeat }

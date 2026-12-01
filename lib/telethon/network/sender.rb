@@ -31,13 +31,15 @@ module Telethon
       # Calls a TL function and answers its result, or raises RPCError.
       def call(request)
         body = TL.encode(request)
+        inner = request
+        inner = inner["query"] while inner.is_a?(TL::Object) && inner.is?("invokeWithTakeout")
         if @wrapper
           body = @wrapper.call(body)
-          result = send_and_wait(body, request.name)
+          result = send_and_wait(body, inner.name)
           @wrapper = nil
           return result
         end
-        send_and_wait(body, request.name)
+        send_and_wait(body, inner.name)
       end
 
       # Reads what the server sends for up to timeout seconds (updates, for QR login). Answers the
@@ -89,7 +91,7 @@ module Telethon
         if data.byteslice(0, 4).unpack1("L<") == 0x2144ca19 # rpc_error
           reader.uint
           code = reader.int
-          raise RPCError.new(code, reader.tl_string, function_name)
+          raise RPCError.from_rpc(code, reader.tl_string, function_name)
         end
         TL.read_result(reader, function_name)
       rescue Zlib::Error => e

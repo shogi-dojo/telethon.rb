@@ -60,6 +60,11 @@ OBJECTS = {
                                                                                        "thumb_size" => "")),
   "send_code" => make("auth.sendCode", "phone_number" => "+380000000000", "api_id" => 12_345,
                                        "api_hash" => "0123abcd", "settings" => make("codeSettings")),
+  "log_out" => make("auth.logOut"),
+  "init_takeout" => make("account.initTakeoutSession", "contacts" => true, "message_users" => true,
+                                                       "files" => true, "file_max_size" => 1_048_576),
+  "invoke_takeout" => make("invokeWithTakeout", "takeout_id" => 999, "query" => make("ping", "ping_id" => 7)),
+  "finish_takeout" => make("account.finishTakeoutSession", "success" => true),
   "export_token" => make("auth.exportLoginToken", "api_id" => 12_345, "api_hash" => "0123abcd", "except_ids" => []),
   "forum_topics" => make("messages.getForumTopics", "peer" => PEER, "offset_date" => 0, "offset_id" => 0,
                                                     "offset_topic" => 0, "limit" => 100),
@@ -128,6 +133,22 @@ A.test("SRP 2FA check") do
   A.assert_equal F.fetch("srp_m1"), hex(m1)
   check = make("auth.checkPassword", "password" => make("inputCheckPasswordSRP", "srp_id" => 42, "A" => a, "M1" => m1))
   A.assert_equal F.fetch("tl_check_password"), hex(TL.encode(check))
+
+  digest = c::SRP.compute_digest(salt1: fx("srp_salt1"), salt2: fx("srp_salt2"), g: 3, p: c::SRP::GOOD_PRIME,
+                                 password: "new пароль")
+  A.assert_equal F.fetch("srp_digest"), hex(digest)
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => fx("srp_salt1"), "salt2" => fx("srp_salt2"), "g" => 3, "p" => c::SRP::GOOD_PRIME)
+  set_req = make("account.updatePasswordSettings",
+                 "password" => make("inputCheckPasswordEmpty"),
+                 "new_settings" => make("account.passwordInputSettings",
+                                        "new_algo" => algo, "new_password_hash" => digest, "hint" => "my hint"))
+  A.assert_equal F.fetch("tl_edit_2fa_set"), hex(TL.encode(set_req))
+  rm_req = make("account.updatePasswordSettings",
+                "password" => make("inputCheckPasswordSRP", "srp_id" => 42, "A" => a, "M1" => m1),
+                "new_settings" => make("account.passwordInputSettings",
+                                       "new_algo" => algo, "new_password_hash" => "".b, "hint" => ""))
+  A.assert_equal F.fetch("tl_edit_2fa_remove"), hex(TL.encode(rm_req))
 end
 
 QR_URL = "tg://login?token=AQJxk3Vb9pZ0sT4mQwErTyUi8OpAsDfGhJkLzXcVbNm-_0aZ"
@@ -146,4 +167,43 @@ A.test("QR version, chosen mask and terminal drawing match qrcode") do
   A.assert_equal fx("qr_best_mask"), code.mask.to_s
   drawn = fx("qr_terminal").dup.force_encoding(Encoding::UTF_8)
   A.assert_equal drawn, code.to_terminal
+end
+
+ERROR_PARITY = [
+  ["flood_wait", 420, "FLOOD_WAIT_7", true],
+  ["flood_premium", 420, "FLOOD_PREMIUM_WAIT_15", true],
+  ["slowmode", 420, "SLOWMODE_WAIT_30", true],
+  ["takeout_delay", 420, "TAKEOUT_INIT_DELAY_120", true],
+  ["user_migrate", 303, "USER_MIGRATE_4", true],
+  ["file_migrate", 303, "FILE_MIGRATE_5", true],
+  ["email_unconfirmed", 400, "EMAIL_UNCONFIRMED_6", true],
+  ["file_part_missing", 400, "FILE_PART_3_MISSING", true],
+  ["session_password", 401, "SESSION_PASSWORD_NEEDED", true],
+  ["phone_code_invalid", 400, "PHONE_CODE_INVALID", true],
+  ["channel_private", 400, "CHANNEL_PRIVATE", true],
+  ["chat_write_forbidden", 403, "CHAT_WRITE_FORBIDDEN", true],
+  ["auth_key_duplicated", 406, "AUTH_KEY_DUPLICATED", true],
+  ["not_found", 404, "METHOD_INVALID", false],
+  ["server_error", -500, "NO_WORKERS_RUNNING", false],
+  ["timed_out", -503, "Timeout", false],
+  ["unknown_400", 400, "ABOUT_TOO_LONG", false]
+].freeze
+
+A.test("RPC error mapping matches Telethon's hierarchy and descriptions") do
+  ERROR_PARITY.each do |label, code, raw_msg, has_specific|
+    expected_cls, expected_base, expected_desc = fx("err_#{label}").split("|", 3)
+    err = Telethon::RPCError.from_rpc(code, raw_msg, "ping")
+    actual_cls = err.class.name.split("::").last
+    actual_base = err.class.superclass.name.split("::").last
+    if has_specific
+      A.assert_equal [label, expected_cls], [label, actual_cls]
+      A.assert_equal [label, expected_base], [label, actual_base]
+      A.assert_equal [label, expected_desc], [label, err.description]
+    else
+      # Unlisted specific errors fall back to their Telethon base class and keep the table description.
+      want_cls = expected_base == "RPCError" ? expected_cls : expected_base
+      A.assert_equal [label, want_cls], [label, actual_cls]
+      A.assert_equal [label, expected_desc], [label, err.description] if Telethon::ErrorData::EXACT.key?(raw_msg.upcase)
+    end
+  end
 end

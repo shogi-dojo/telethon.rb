@@ -333,3 +333,122 @@ A.test("edits and deletions that only a difference brings reach their handlers (
   A.assert_equal 102, client.message_box.map[U::ACCOUNT].pts
   A.assert_equal 31, client.message_box.map[CHANNEL_ID].pts
 end
+
+class DroppingPollTransport
+  attr_reader :closed
+
+  def initialize(auth_key, drop_on_poll:, &answer)
+    @auth_key = auth_key
+    @state = Telethon::Network::State.new(auth_key)
+    @drop_on_poll = drop_on_poll
+    @answer = answer
+    @inbox = []
+    @closed = false
+    @server_msg_id = (Time.now.to_i << 32) + 1
+  end
+
+  def send_packet(packet)
+    msg_key = packet.byteslice(8, 16)
+    aes_key, aes_iv = @state.derive(msg_key, 0)
+    plain = Telethon::Crypto.ige_decrypt(packet.byteslice(24, packet.bytesize - 24), aes_key, aes_iv)
+    r = TL::Reader.new(plain)
+    r.long
+    @state.session_id = r.bytes(8)
+    msg_id = r.long
+    _seq = r.int
+    body = r.bytes(r.int)
+    req_name = decode_request_name(body)
+    return if req_name == "msgs_ack"
+
+    resp = @answer.call(req_name)
+    encoded = TL.encode(resp)
+    rpc = TL::Writer.new.uint(TL::RPC_RESULT).long(msg_id).raw(encoded).to_s
+    @server_msg_id += 4
+    @inbox << @state.encrypt_as_server(@server_msg_id, 1, rpc)
+  end
+
+  def recv_packet
+    @inbox.shift
+  end
+
+  def ready?(_timeout)
+    raise Telethon::TransportError, "connection reset" if @drop_on_poll
+
+    !@inbox.empty?
+  end
+
+  def close
+    @closed = true
+  end
+
+  private
+
+  def decode_request_name(body)
+    reader = TL::Reader.new(body)
+    loop do
+      id = reader.uint
+      if id == TL::GZIP_PACKED
+        reader = TL::Reader.new(Zlib.gunzip(reader.tl_bytes))
+        next
+      end
+      ctor = TL.schema.function_with_id(id) || TL.schema.with_id(id)
+      return "?" unless ctor
+      if ctor.name == "invokeWithLayer"
+        reader.int # layer
+        next
+      end
+      if ctor.name == "initConnection"
+        reader.uint # flags
+        reader.int  # api_id
+        6.times { reader.tl_string } # device_model..lang_code
+        next
+      end
+      return ctor.name
+    end
+  end
+end
+
+A.test("update loop reconnects on transport drop and catches up missed updates") do
+  dir = Dir.mktmpdir
+  sess = Telethon::Session.new(File.join(dir, "s"))
+  key_bytes = Telethon::Crypto.sha512("updates-reconnect") * 4
+  sess.auth_key = key_bytes
+  sess.user_id = SELF
+  auth_key = Telethon::Network::AuthKey.new(key_bytes)
+
+  diff_calls = 0
+  connects = 0
+  sleeps = []
+  client = Telethon::Client.new(sess, api_id: 1, api_hash: "h")
+  clock = ManualClock.new
+  client.clock = clock
+  client.retry_sleep = ->(secs) { sleeps << secs }
+  client.transport_factory = lambda do |_host, _port|
+    connects += 1
+    DroppingPollTransport.new(auth_key, drop_on_poll: connects == 1) do |req_name|
+      case req_name
+      when "updates.getState" then state(100)
+      when "updates.getDifference"
+        diff_calls += 1
+        if diff_calls == 1
+          make("updates.differenceEmpty", "date" => DATE, "seq" => 1)
+        else
+          make("updates.difference", "new_messages" => [user_msg(9, "missed during drop")],
+                                     "new_encrypted_messages" => [], "other_updates" => [],
+                                     "chats" => [], "users" => [ALICE], "state" => state(101, 2))
+        end
+      else raise "unscripted #{req_name}"
+      end
+    end
+  end
+
+  seen = []
+  client.on(E::NewMessage.new) do |event|
+    seen << event.text
+    client.disconnect
+  end
+  client.run_until_disconnected
+  A.assert_equal 2, connects
+  A.assert_equal [1], sleeps
+  A.assert_equal ["missed during drop"], seen
+end

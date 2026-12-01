@@ -10,6 +10,11 @@ module Telethon
       @media = media
     end
 
+    # The Bot API-style file_id for this photo or document (Telethon's File.id).
+    def id
+      Utils.pack_bot_file_id(@media)
+    end
+
     def photo?
       @media.is?("photo")
     end

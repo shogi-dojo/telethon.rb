@@ -197,11 +197,44 @@ module Telethon
           break if !@update_queue.empty? || wait <= 0
         end
       rescue TransportError, IOError, SystemCallError => e
-        @on_updates_error&.call(e)
+        if @auto_reconnect
+          reconnect_for_updates(e)
+          return nil
+        end
+        cb = @on_updates_error
+        cb.call(e) if cb
         disconnect
         raise
       end
       @update_queue.shift
+    end
+
+    def reconnect_for_updates(error)
+      last_error = error
+      attempt = 0
+      loop do
+        attempt += 1
+        if attempt > @connection_retries
+          err = TransportError.new("gave up reconnecting updates after #{@connection_retries} attempts: #{last_error.message}")
+          cb = @on_updates_error
+          cb.call(err) if cb
+          disconnect
+          raise err
+        end
+        backoff = @retry_delay * (2**(attempt - 1))
+        sleep_fn = @retry_sleep
+        sleep_fn.call(backoff) if backoff.positive?
+        begin
+          locked do
+            close_sender_unlocked
+            connect
+          end
+          catch_up
+          return
+        rescue TransportError, IOError, SystemCallError => e
+          last_error = e
+        end
+      end
     end
 
     def keepalive

@@ -145,6 +145,8 @@ task :oracle do
   sh "uv run --no-project --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "--with qrcode==8.2 python -I tools/oracle/telethon_fixtures.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/error_table.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_updates.py #{TELETHON_COMMIT}"
   # lib/telethon/mime.rb copies Python 3.15's mimetypes table with Telethon's own types added.
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
@@ -155,6 +157,19 @@ task :oracle do
      "python -I tools/oracle/telethon_chats.py #{TELETHON_COMMIT}"
   sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
      "python -I tools/oracle/telethon_files.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_messages.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_bots.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_network.py #{TELETHON_COMMIT}"
+  sh "uv run --no-project --python 3.15 --with \"telethon @ git+https://codeberg.org/Lonami/Telethon@#{TELETHON_COMMIT}\" " \
+     "python -I tools/oracle/telethon_api.py #{TELETHON_COMMIT}"
+end
+
+desc "Compare test/fixtures/telethon_api.rb with telethon.rb and print the coverage table"
+task :parity do
+  ruby "tools/parity.rb"
 end
 
 namespace :tl do

@@ -8,24 +8,32 @@ module Telethon
     FLOOD_SLEEP_THRESHOLD = 60
     MIGRATING = %w[PHONE_MIGRATE NETWORK_MIGRATE USER_MIGRATE].freeze
 
-    attr_reader :session, :api_id, :api_hash
-    attr_accessor :flood_sleep_threshold, :on_flood_wait
+    attr_reader :session, :api_id, :api_hash, :connection, :proxy
+    attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
+                  :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
-    attr_writer :random_source
+    attr_writer :random_source, :retry_sleep, :transport_factory, :iter_sleep
 
     # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
     # "markdown" (Telethon's default), "html", or nil for plain text.
     # catch_up: on the first update loop, fetch what was missed since the state saved last time
     # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
-                   lang_code: "en", catch_up: false, parse_mode: "markdown")
-      @session = session
+                   lang_code: "en", catch_up: false, parse_mode: "markdown",
+                   connection: nil, proxy: nil, connection_retries: 5, retry_delay: 1, auto_reconnect: true)
+      @session = case session
+                 when nil then MemorySession.new
+                 when String then Session.new(session)
+                 else session
+                 end
       @api_id = api_id
       @api_hash = api_hash
       @device_model = device_model || default_device_model
       @system_version = system_version || "1.0"
       @app_version = app_version
       @lang_code = lang_code
+      @connection = connection || :tcp_obfuscated_intermediate
+      @proxy = Network::Proxy.parse(proxy)
       @sender = nil
       @dc_options = nil
       @exported = {}
@@ -34,11 +42,19 @@ module Telethon
       @megagroup_cache = {}
       @conversations = {}
       @kick_sleep = ->(seconds) { sleep(seconds) }
+      @retry_sleep = ->(seconds) { sleep(seconds) }
+      @iter_sleep = ->(seconds) { sleep(seconds) }
+      @transport_factory = nil
+      @connection_retries = connection_retries
+      @retry_delay = retry_delay
+      @auto_reconnect = auto_reconnect ? true : false
       @random_source = nil
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
       @on_handler_error = nil
       @on_updates_error = nil
+      @in_takeout = false
+      @takeout_success = nil
       @parse_mode = Client.parse_mode_name(parse_mode)
       setup_updates(catch_up)
     end
@@ -46,11 +62,21 @@ module Telethon
     def connect
       return self if @sender
 
-      @sender = open_sender(@session.address, @session.port, @session.auth_key) do |key|
-        @session.auth_key = key.key
-        @session.save
+      begin
+        @sender = open_sender(@session.address, @session.port, @session.auth_key, dc_id: @session.dc_id) do |key|
+          @session.auth_key = key.key
+          @session.save
+        end
+      rescue SystemCallError, IOError => e
+        # A refused or reset socket is a connection failure, whoever called connect (tg exits 5 on it).
+        raise TransportError, "can't connect to data center #{@session.dc_id}: #{e.message}"
       end
       self
+    end
+
+    # Changes the proxy used on subsequent connections (Telethon's set_proxy).
+    def set_proxy(proxy)
+      @proxy = Network::Proxy.parse(proxy)
     end
 
     # Replaces the connection, for tests that script Telegram's answers: the home data center's, or
@@ -161,35 +187,129 @@ module Telethon
       [address, 443]
     end
 
+    # Runs calls inside a takeout session (account.initTakeoutSession + invokeWithTakeout) for lower
+    # flood limits when exporting data. With a block, finishes the takeout on exit when finalize is true
+    # (or takeout_success is set). Without a block, enters takeout mode until end_takeout is called.
+    def takeout(finalize = true, contacts: nil, users: nil, chats: nil, megagroups: nil, channels: nil,
+                files: nil, max_file_size: nil)
+      any_arg = [contacts, users, chats, megagroups, channels, files, max_file_size].any? { |v| !v.nil? }
+      if @session.takeout_id && any_arg
+        raise ArgumentError, "Can't send a takeout request while another takeout for the current session has not been finished yet."
+      end
+
+      if @session.takeout_id.nil?
+        files = true if max_file_size && files.nil?
+        file_max_size = files ? (max_file_size || 0) : nil
+        req = TL.make("account.initTakeoutSession",
+                      "contacts" => contacts, "message_users" => users, "message_chats" => chats,
+                      "message_megagroups" => megagroups, "message_channels" => channels,
+                      "files" => files, "file_max_size" => file_max_size)
+        @session.takeout_id = call(req)["id"]
+        @session.save
+      end
+
+      unless block_given?
+        @in_takeout = true
+        return self
+      end
+
+      prev = @in_takeout
+      @in_takeout = true
+      @takeout_success = nil
+      failed = false
+      begin
+        yield self
+      rescue StandardError
+        failed = true
+        raise
+      ensure
+        @in_takeout = prev
+        ok = @takeout_success.nil? ? (finalize ? !failed : nil) : @takeout_success
+        @takeout_success = nil
+        end_takeout(ok) unless ok.nil?
+      end
+    end
+
+    # Finishes the current takeout session (account.finishTakeoutSession wrapped in invokeWithTakeout).
+    def end_takeout(success = true)
+      return false if @session.takeout_id.nil?
+
+      id = @session.takeout_id
+      begin
+        @in_takeout = false
+        result = call(TL.make("invokeWithTakeout", "takeout_id" => id,
+                              "query" => TL.make("account.finishTakeoutSession", "success" => success ? true : false)))
+        raise Error, "Failed to finish the takeout." unless result
+
+        @session.takeout_id = nil
+        @session.save
+        true
+      ensure
+        @in_takeout = false
+      end
+    end
+
     private
 
     def call_unlocked(request)
-      connect unless @sender
-      attempts = 0
-      begin
-        result = @sender.call(request)
-        take_updates(request, result)
-        if result.is_a?(Array)
-          result.each { |item| remember(item) }
-        else
-          remember_entities(result)
-        end
-        result
-      rescue RPCError => e
-        attempts += 1
-        raise if attempts > 5
-
-        if e.migrate? && MIGRATING.include?(e.name)
-          switch_dc(e.value)
-          retry
-        end
-        if e.flood_wait? && e.value <= @flood_sleep_threshold
-          @on_flood_wait&.call(e.value)
-          sleep(e.value + 1)
-          retry
-        end
-        raise
+      if @in_takeout && @session.takeout_id && !request.is?("account.initTakeoutSession") && !request.is?("invokeWithTakeout")
+        request = TL.make("invokeWithTakeout", "takeout_id" => @session.takeout_id, "query" => request)
       end
+      attempts = 0
+      reconnects = 0
+      loop do
+        begin
+          connect unless @sender
+          result = @sender.call(request)
+          take_updates(request, result)
+          if result.is_a?(Array)
+            result.each { |item| remember(item) }
+          else
+            remember_entities(result)
+          end
+          return result
+        rescue RPCError => e
+          attempts += 1
+          raise if attempts > 5
+
+          if e.migrate? && MIGRATING.include?(e.name)
+            switch_dc(e.value)
+            next
+          end
+          if e.flood_wait? && e.value <= @flood_sleep_threshold
+            cb = @on_flood_wait
+            cb.call(e.value) if cb
+            sleep(e.value + 1)
+            next
+          end
+          raise
+        rescue TransportError, IOError, SystemCallError => e
+          raise unless @auto_reconnect
+
+          reconnects += 1
+          if reconnects > @connection_retries
+            close_sender_unlocked
+            raise TransportError, "gave up on #{request.name} after #{@connection_retries} reconnects: #{e.message}"
+          end
+
+          close_sender_unlocked
+          backoff = @retry_delay * (2**(reconnects - 1))
+          sleep_fn = @retry_sleep
+          sleep_fn.call(backoff) if backoff.positive?
+        end
+      end
+    end
+
+    def close_sender_unlocked
+      @sender&.transport&.close
+      @sender = nil
+    end
+
+    def open_transport(address, port, dc_id: @session.dc_id)
+      factory = @transport_factory
+      return factory.call(address, port) if factory
+
+      Network::Transport.new(address, port, connection: @connection, dc_id: dc_id, proxy: @proxy).connect
     end
 
     def fetch_dc_options
@@ -198,8 +318,8 @@ module Telethon
       @dc_options = []
     end
 
-    def open_sender(address, port, auth_key)
-      transport = Network::Transport.new(address, port).connect
+    def open_sender(address, port, auth_key, dc_id: @session.dc_id)
+      transport = open_transport(address, port, dc_id: dc_id)
       if auth_key
         key = Network::AuthKey.new(auth_key)
         offset = 0
@@ -226,7 +346,7 @@ module Telethon
       found = options.find { |o| o["id"] == dc_id && o["cdn"] && !o["ipv6"] }
       raise Error, "no address for CDN data center #{dc_id}" unless found
 
-      transport = Network::Transport.new(found["ip_address"], found["port"]).connect
+      transport = open_transport(found["ip_address"], found["port"], dc_id: dc_id)
       key, offset = Network::Authenticator.run(transport, keys)
       sender = Network::Sender.new(transport, Network::State.new(key, offset))
       sender.wrap_first { |query| init_connection(query) }
@@ -240,7 +360,7 @@ module Telethon
     def exported_sender(dc_id)
       exported = call(TL.make("auth.exportAuthorization", "dc_id" => dc_id))
       address, port = dc_address(dc_id)
-      sender = open_sender(address, port, nil)
+      sender = open_sender(address, port, nil, dc_id: dc_id)
       sender.call(TL.make("auth.importAuthorization", "id" => exported["id"], "bytes" => exported["bytes"]))
       sender
     end

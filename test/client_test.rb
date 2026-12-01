@@ -215,5 +215,229 @@ A.test("get_me remembers the account's id, which makes messages to Saved Message
   found = client.get_messages("me", [4])[0]
   A.assert_equal true, found.out?
   A.assert_equal "inputPeerSelf", found.input_chat.name
-  A.assert_equal %w[users.getUsers users.getUsers messages.getMessages], sender.requests.map(&:name)
+  A.assert_equal %w[users.getUsers messages.getMessages], sender.requests.map(&:name)
+end
+
+A.test("log_out sends auth.logOut, disconnects, and deletes session files") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "auth.logOut" then make("auth.loggedOut")
+    end
+  end
+  client.session.auth_key = ("k" * 256).b
+  client.session.remember(11, 5, "alice", "Alice")
+  client.session.save
+  A.assert File.exist?(client.session.session_path)
+  A.assert File.exist?(client.session.entities_path)
+  A.assert_equal true, client.log_out
+  A.assert_equal ["auth.logOut"], sender.requests.map(&:name)
+  A.assert !client.connected?
+  A.assert !File.exist?(client.session.session_path)
+  A.assert !File.exist?(client.session.entities_path)
+
+  # Returns false on RPCError without deleting session.
+  client2, = client_with { |r| raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name) }
+  client2.session.auth_key = ("k" * 256).b
+  client2.session.save
+  A.assert_equal false, client2.log_out
+  A.assert File.exist?(client2.session.session_path)
+end
+
+A.test("edit_2fa sets, removes, and confirms email via SRP") do
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_no_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                        "secure_random" => "".b, "has_password" => false)
+  pwd_with_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                          "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                          "srp_B" => srp_b, "srp_id" => 77)
+
+  # 1. Both nil -> false, no calls.
+  client0, sender0, = client_with { |_r| raise "should not call" }
+  A.assert_equal false, client0.edit_2fa
+  A.assert_equal [], sender0.requests
+
+  # 2. Set new password on account without 2FA + email confirmation flow.
+  client, sender, = client_with do |request|
+    case request.name
+    when "account.getPassword" then pwd_no_2fa
+    when "account.updatePasswordSettings"
+      raise Telethon::RPCError.from_rpc(400, "EMAIL_UNCONFIRMED_6", request.name)
+    when "account.confirmPasswordEmail" then true
+    end
+  end
+  asked_len = nil
+  ok = client.edit_2fa(new_password: "secret", hint: "hint1", email: "a@b.com",
+                       email_code_callback: lambda { |len| asked_len = len; "123456" })
+  A.assert_equal true, ok
+  A.assert_equal 6, asked_len
+  A.assert_equal %w[account.getPassword account.updatePasswordSettings account.confirmPasswordEmail], sender.requests.map(&:name)
+  upd = sender.requests[1]
+  A.assert_equal "inputCheckPasswordEmpty", upd["password"].name
+  A.assert_equal 256, upd["new_settings"]["new_password_hash"].bytesize
+  A.assert_equal "hint1", upd["new_settings"]["hint"]
+  A.assert_equal "123456", sender.requests[2]["code"]
+
+  # 3. Remove existing 2FA password.
+  client2, sender2, = client_with do |request|
+    case request.name
+    when "account.getPassword" then pwd_with_2fa
+    when "account.updatePasswordSettings" then true
+    end
+  end
+  A.assert_equal true, client2.edit_2fa(current_password: "secret")
+  upd2 = sender2.requests[1]
+  A.assert_equal "inputCheckPasswordSRP", upd2["password"].name
+  A.assert_equal 77, upd2["password"]["srp_id"]
+  A.assert_equal "".b, upd2["new_settings"]["new_password_hash"]
+end
+
+A.test("start connects and signs in with phone/code/2FA or bot_token, or skips if authorized") do
+  me = make("user", "id" => 10, "self" => true, "access_hash" => 1, "first_name" => "Me")
+  bot = make("user", "id" => 20, "bot" => true, "access_hash" => 2, "first_name" => "Bot")
+  algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
+              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+  srp_b = Telethon::Num.pad(
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    256
+  )
+  pwd_info = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
+                                      "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+                                      "srp_B" => srp_b, "srp_id" => 5)
+
+  # 1. Already authorized: returns self without sending code.
+  c0, s0, = client_with { |r| r.name == "updates.getState" ? make("updates.state", "pts" => 1, "qts" => 0, "date" => 0, "seq" => 1, "unread_count" => 0) : raise("unexpected #{r.name}") }
+  A.assert_equal c0, c0.start("+380000000000")
+  A.assert_equal ["updates.getState"], s0.requests.map(&:name)
+
+  # 2. Phone + code retry + 2FA password callback.
+  codes = %w[bad 12345]
+  passwords = %w[wrong secret]
+  c1, s1, = client_with do |r|
+    case r.name
+    when "updates.getState" then raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name)
+    when "auth.sendCode" then make("auth.sentCode", "type" => make("auth.sentCodeTypeApp", "length" => 5), "phone_code_hash" => "pch")
+    when "auth.signIn"
+      raise Telethon::RPCError.from_rpc(400, "PHONE_CODE_INVALID", r.name) if r["phone_code"] == "bad"
+      raise Telethon::RPCError.from_rpc(401, "SESSION_PASSWORD_NEEDED", r.name)
+    when "account.getPassword" then pwd_info
+    when "auth.checkPassword"
+      if passwords.size == 1
+        raise Telethon::RPCError.from_rpc(400, "PASSWORD_HASH_INVALID", r.name)
+      end
+      make("auth.authorization", "user" => me)
+    end
+  end
+  res = c1.start("+380000000000", -> { passwords.shift }, code_callback: -> { codes.shift })
+  A.assert_equal c1, res
+  A.assert_equal 10, c1.session.user_id
+  A.assert_equal %w[updates.getState auth.sendCode auth.signIn auth.signIn account.getPassword auth.checkPassword account.getPassword auth.checkPassword], s1.requests.map(&:name)
+
+  # 3. Bot token login via bot_token keyword.
+  c2, s2, = client_with do |r|
+    case r.name
+    when "updates.getState" then raise Telethon::RPCError.from_rpc(401, "AUTH_KEY_UNREGISTERED", r.name)
+    when "auth.importBotAuthorization" then make("auth.authorization", "user" => bot)
+    end
+  end
+  c2.start(bot_token: "20:TOKEN")
+  A.assert_equal 20, c2.session.user_id
+  A.assert_equal "20:TOKEN", s2.requests[1]["bot_auth_token"]
+
+  # 4. Both phone and bot_token refused.
+  raised = false
+  begin
+    c0.start("+380", bot_token: "20:TOKEN")
+  rescue ArgumentError
+    raised = true
+  end
+  A.assert raised, "expected ArgumentError"
+end
+
+A.test("takeout wraps calls in invokeWithTakeout and finishes cleanly or preserves id") do
+  client, sender, = client_with do |request|
+    case request.name
+    when "account.initTakeoutSession" then make("account.takeout", "id" => 4242)
+    when "invokeWithTakeout"
+      inner = request["query"]
+      case inner.name
+      when "help.getNearestDc" then make("nearestDc", "country" => "UA", "this_dc" => 2, "nearest_dc" => 2)
+      when "account.finishTakeoutSession" then true
+      end
+    end
+  end
+
+  # 1. Normal block finalizes with success: true.
+  client.takeout(users: true, files: true, max_file_size: 1024) do |c|
+    dc = c.call(make("help.getNearestDc"))
+    A.assert_equal "UA", dc["country"]
+  end
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal %w[account.initTakeoutSession invokeWithTakeout invokeWithTakeout], sender.requests.map(&:name)
+  A.assert_equal 4242, sender.requests[1]["takeout_id"]
+  A.assert_equal "help.getNearestDc", sender.requests[1]["query"].name
+  A.assert_equal "account.finishTakeoutSession", sender.requests[2]["query"].name
+  A.assert_equal true, sender.requests[2]["query"]["success"]
+
+  # 2. Exception inside block finalizes with success: false.
+  sender.requests.clear
+  caught = false
+  begin
+    client.takeout(contacts: true) do |_c|
+      raise "boom"
+    end
+  rescue RuntimeError
+    caught = true
+  end
+  A.assert caught
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal false, sender.requests[1]["query"]["success"]
+
+  # 3. finalize: false preserves takeout_id until end_takeout is called.
+  sender.requests.clear
+  client.takeout(false, channels: true) do |c|
+    c.call(make("help.getNearestDc"))
+  end
+  A.assert_equal 4242, client.session.takeout_id
+  A.assert_equal true, client.end_takeout(true)
+  A.assert_equal nil, client.session.takeout_id
+  A.assert_equal false, client.end_takeout(true)
+end
+
+A.test("iter_messages supports global search with from_user (where Telethon raises TypeError)") do
+  client, sender, = client_with do |_request|
+    make("messages.messages", "messages" => [message(7, from: 11, text: "found")], "topics" => [],
+                              "chats" => [CHANNEL], "users" => [ALICE])
+  end
+  client.remember(ALICE)
+  found = client.get_messages(nil, from_user: ALICE, limit: 2)
+  A.assert_equal [7], found.map(&:id)
+  A.assert_equal "messages.search", sender.requests[0].name
+  A.assert_equal "inputPeerEmpty", sender.requests[0]["peer"].name
+  A.assert_equal "inputPeerUser", sender.requests[0]["from_id"].name
+end
+
+A.test("sign_in supports bot_token and remembers bot flag, while keeping positional phone login") do
+  bot = make("user", "id" => 99, "bot" => true, "access_hash" => 7, "first_name" => "MyBot", "username" => "mybot")
+  client, sender, = client_with do |r|
+    case r.name
+    when "auth.importBotAuthorization" then make("auth.authorization", "user" => bot)
+    when "auth.signIn" then make("auth.authorization", "user" => ALICE)
+    end
+  end
+  signed = client.sign_in(bot_token: "99:SECRET")
+  A.assert_equal 99, signed["id"]
+  A.assert_equal true, client.session.bot
+  A.assert_equal true, client.bot?
+  req = sender.requests[0]
+  A.assert_equal "auth.importBotAuthorization", req.name
+  A.assert_equal [0, 1, "h", "99:SECRET"], [req["flags"], req["api_id"], req["api_hash"], req["bot_auth_token"]]
+
+  user = client.sign_in("+380000", "12345", "hash1")
+  A.assert_equal 11, user["id"]
+  A.assert_equal false, client.session.bot
 end
