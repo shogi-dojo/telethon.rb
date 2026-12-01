@@ -466,3 +466,49 @@ A.test("admin-log, stats, join, leave, archive, unarchive, delete-chat, profile-
   A.assert_equal 0, s
   A.assert_equal 501, JSON.parse(o)[0]["id"]
 end
+
+A.test("sessions lists authorizations and terminates by hash; profile shows and updates account") do
+  auth = H.make("authorization", "current" => true, "hash" => 0, "device_model" => "Mac", "platform" => "macOS",
+                                 "system_version" => "15", "api_id" => 1, "app_name" => "tg", "app_version" => "0.4",
+                                 "date_created" => 1_795_953_600, "date_active" => 1_795_953_600,
+                                 "ip" => "127.0.0.1", "country" => "UA", "region" => "")
+  full_user = H.make("users.userFull", "full_user" => H.make("userFull", "id" => 1, "about" => "Hello bio",
+                                                                         "settings" => H.make("peerSettings"),
+                                                                         "notify_settings" => H.make("peerNotifySettings"),
+                                                                         "common_chats_count" => 0),
+                                       "chats" => [], "users" => [H.me_user])
+  answers = {
+    "account.getAuthorizations" => H.make("account.authorizations", "authorization_ttl_days" => 180, "authorizations" => [auth]),
+    "account.resetAuthorization" => true,
+    "users.getFullUser" => full_user,
+    "account.updateProfile" => H.me_user,
+    "account.updateUsername" => H.me_user,
+    "upload.saveFilePart" => true,
+    "photos.uploadProfilePhoto" => H.make("photos.photo", "photo" => H.make("photoEmpty", "id" => 1), "users" => [])
+  }
+
+  s, o, = H.run_tg(%w[sessions --json], answers)
+  A.assert_equal 0, s
+  list = JSON.parse(o)
+  A.assert_equal [0, true, "tg"], [list[0]["hash"], list[0]["current"], list[0]["app_name"]]
+
+  s, o, _e, sender = H.run_tg(%w[sessions --terminate 98765 --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "terminated" => 98765 }, JSON.parse(o))
+  A.assert_equal 98765, sender.requests.find { |r| r.name == "account.resetAuthorization" }["hash"]
+
+  s, o, = H.run_tg(%w[profile --json], answers)
+  A.assert_equal 0, s
+  A.assert_equal "Hello bio", JSON.parse(o)["bio"]
+
+  pic = File.join(Dir.mktmpdir, "pic.jpg")
+  File.binwrite(pic, "jpg-bytes")
+  s, o, _e, sender = H.run_tg(["profile", "--first-name", "Ada", "--bio", "Coder", "--username", "@ada", "--photo", pic, "--json"], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "updated" => %w[first_name bio username photo] }, JSON.parse(o))
+  A.assert_equal "Ada", sender.requests.find { |r| r.name == "account.updateProfile" }["first_name"]
+  A.assert_equal "ada", sender.requests.find { |r| r.name == "account.updateUsername" }["username"]
+  A.assert sender.requests.any? { |r| r.name == "photos.uploadProfilePhoto" }
+
+  A.assert_equal 1, H.run_tg(%w[profile --photo /no/such/file.jpg], answers)[0]
+end

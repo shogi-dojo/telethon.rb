@@ -29,6 +29,8 @@ module Telethon
         when "import-session" then import_session(args)
         when "export-session" then export_session(args)
         when "whoami" then whoami(args)
+        when "sessions" then sessions_command(args)
+        when "profile" then profile_command(args)
         when "chats" then chats_command(args)
         when "info" then info_command(args)
         when "listen" then listen_command(args)

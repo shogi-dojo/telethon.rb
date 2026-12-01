@@ -215,6 +215,91 @@ module Telethon
           end
         end
       end
+
+      def sessions_command(args)
+        _rest, opts = parse_for("sessions", args)
+        with_client do |client|
+          if opts["--terminate"]
+            hash = Args.integer(opts["--terminate"], "--terminate")
+            client.call(TL.make("account.resetAuthorization", "hash" => hash))
+            if opts["--json"]
+              @out.puts JSON.generate("ok" => true, "terminated" => hash)
+            else
+              @out.puts "Terminated session #{hash}."
+            end
+          else
+            res = client.call(TL.make("account.getAuthorizations"))
+            auths = res["authorizations"]
+            if opts["--json"]
+              items = auths.map do |a|
+                {
+                  "hash" => a["hash"], "current" => a["current"] ? true : false,
+                  "device_model" => a["device_model"], "platform" => a["platform"],
+                  "app_name" => a["app_name"], "app_version" => a["app_version"],
+                  "country" => a["country"], "date_created" => CLI.iso_date(a["date_created"]),
+                  "date_active" => CLI.iso_date(a["date_active"])
+                }
+              end
+              @out.puts JSON.pretty_generate(items)
+            else
+              auths.each do |a|
+                mark = a["current"] ? "*" : " "
+                @out.puts "#{a['hash']}\t#{mark}\t#{a['app_name']} #{a['app_version']}\t#{a['device_model']}\t#{a['country']}\t#{CLI.iso_date(a['date_active'])}"
+              end
+            end
+          end
+        end
+      end
+
+      def profile_command(args)
+        _rest, opts = parse_for("profile", args)
+        photo = opts["--photo"]
+        fail!("no such file: #{photo}") if photo && !File.file?(photo)
+
+        changing_profile = opts.key?("--first-name") || opts.key?("--last-name") || opts.key?("--bio")
+        changing = changing_profile || opts.key?("--username") || !photo.nil?
+
+        with_client do |client|
+          unless changing
+            full = client.call(TL.make("users.getFullUser", "id" => TL.make("inputUserSelf")))
+            me = full["users"][0] || client.get_me
+            bio = full["full_user"]["about"]
+            summary = entity_summary(me).merge("bio" => bio)
+            if opts["--json"]
+              @out.puts JSON.pretty_generate(summary)
+            else
+              @out.puts "name: #{summary['name']}"
+              @out.puts "username: @#{summary['username']}" if summary["username"]
+              @out.puts "bio: #{bio}" if bio && !bio.empty?
+            end
+            return
+          end
+
+          updated = []
+          if changing_profile
+            client.call(TL.make("account.updateProfile", "first_name" => opts["--first-name"],
+                                                         "last_name" => opts["--last-name"],
+                                                         "about" => opts["--bio"]))
+            updated << "first_name" if opts.key?("--first-name")
+            updated << "last_name" if opts.key?("--last-name")
+            updated << "bio" if opts.key?("--bio")
+          end
+          if opts.key?("--username")
+            client.call(TL.make("account.updateUsername", "username" => opts["--username"].delete_prefix("@")))
+            updated << "username"
+          end
+          if photo
+            uploaded = client.upload_file(photo)
+            client.call(TL.make("photos.uploadProfilePhoto", "file" => uploaded))
+            updated << "photo"
+          end
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "updated" => updated)
+          else
+            @out.puts "Profile updated (#{updated.join(', ')})."
+          end
+        end
+      end
     end
   end
 end

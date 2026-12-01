@@ -108,6 +108,41 @@ module Telethon
           json_shape: '{"id": 1, "kind": "user", "username": "example_user", "name": "...", "first_name": "...", "last_name": null, "title": null, "bot": false, "forum": false}'
         },
         {
+          name: "sessions",
+          group: "Account",
+          usage: "sessions [--terminate HASH] [--json]",
+          summary: "list active Telegram sessions or terminate one by hash",
+          positionals: [],
+          spec: { "--terminate" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--terminate" => "terminate the authorization with the given numeric hash",
+            "--json" => "print sessions or result as JSON"
+          },
+          example: "tg sessions",
+          json_shape: '[{"hash": 0, "current": true, "device_model": "...", "platform": "...", "app_name": "...", "app_version": "...", "country": "...", "date_created": "...", "date_active": "..."}]'
+        },
+        {
+          name: "profile",
+          group: "Account",
+          usage: "profile [--first-name S] [--last-name S] [--bio S] [--username S] [--photo FILE] [--json]",
+          summary: "show or update your name, bio, username, or profile photo",
+          positionals: [],
+          spec: { "--first-name" => :value, "--last-name" => :value, "--bio" => :value,
+                  "--username" => :value, "--photo" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--first-name" => "set first name",
+            "--last-name" => "set last name",
+            "--bio" => "set bio (about)",
+            "--username" => "set username (without @)",
+            "--photo" => "upload a new profile photo from FILE",
+            "--json" => "print profile or update result as JSON"
+          },
+          example: "tg profile --bio \"Available via Telegram\"",
+          json_shape: '{"ok": true, "updated": ["bio"]}'
+        },
+        {
           name: "chats",
           group: "Reading",
           usage: "chats [--archived] [--folder N] [--limit N] [--json]",
