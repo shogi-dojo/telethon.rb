@@ -127,3 +127,136 @@ A.test("rpc_error raises with its name and value") do
   A.assert_equal 7, error.value
   A.assert error.flood_wait?
 end
+
+# A fake transport for Client reconnect tests: decrypts packets with the client's auth key,
+# records the session_id and close calls, and either drops mid-call or answers help.getNearestDc.
+class ReconnectTransport
+  attr_reader :closed, :session_ids, :auth_key_ids
+
+  def initialize(auth_key, error_to_raise = nil)
+    @auth_key = auth_key
+    @state = NET::State.new(auth_key)
+    @error = error_to_raise
+    @inbox = []
+    @closed = false
+    @session_ids = []
+    @auth_key_ids = []
+    @server_msg_id = (Time.now.to_i << 32) + 1
+  end
+
+  def send_packet(packet)
+    @auth_key_ids << packet.byteslice(0, 8)
+    msg_key = packet.byteslice(8, 16)
+    aes_key, aes_iv = @state.derive(msg_key, 0)
+    plain = Telethon::Crypto.ige_decrypt(packet.byteslice(24, packet.bytesize - 24), aes_key, aes_iv)
+    r = TL::Reader.new(plain)
+    r.long # salt
+    sid = r.bytes(8)
+    @session_ids << sid
+    @state.session_id = sid
+    msg_id = r.long
+    _seq = r.int
+    _body = r.bytes(r.int)
+    return if @error
+
+    answer = TL.encode(TL.make("nearestDc", "country" => "UA", "this_dc" => 2, "nearest_dc" => 2))
+    rpc = TL::Writer.new.uint(TL::RPC_RESULT).long(msg_id).raw(answer).to_s
+    @server_msg_id += 4
+    @inbox << @state.encrypt_as_server(@server_msg_id, 1, rpc)
+  end
+
+  def recv_packet
+    raise @error if @error
+    raise Telethon::TransportError, "empty" if @inbox.empty?
+
+    @inbox.shift
+  end
+
+  def ready?(_timeout)
+    !@inbox.empty?
+  end
+
+  def close
+    @closed = true
+  end
+end
+
+require "tmpdir"
+
+A.test("client auto-reconnects with same auth key, fresh session, and exponential backoff") do
+  dir = Dir.mktmpdir
+  sess = Telethon::Session.new(File.join(dir, "s"))
+  key_bytes = Telethon::Crypto.sha512("reconnect-key") * 4
+  sess.auth_key = key_bytes
+  auth_key = NET::AuthKey.new(key_bytes)
+
+  transports = []
+  errors = [Telethon::TransportError.new("socket dropped"), EOFError.new("eof"), nil]
+  sleeps = []
+
+  client = Telethon::Client.new(sess, api_id: 1, api_hash: "h")
+  client.retry_sleep = ->(secs) { sleeps << secs }
+  client.transport_factory = lambda do |_host, _port|
+    t = ReconnectTransport.new(auth_key, errors[transports.size])
+    transports << t
+    t
+  end
+
+  result = client.call(TL.make("help.getNearestDc"))
+  A.assert_equal "UA", result["country"]
+  A.assert_equal 3, transports.size
+  A.assert_equal [1, 2], sleeps
+  A.assert transports[0].closed && transports[1].closed && !transports[2].closed
+  # Same auth key id on every attempt, distinct fresh session_id on each reconnect.
+  A.assert_equal [auth_key.id, auth_key.id, auth_key.id], transports.map { |t| t.auth_key_ids[0] }
+  sids = transports.map { |t| t.session_ids[0] }
+  A.assert_equal 3, sids.uniq.size
+  client.disconnect
+end
+
+A.test("client gives up with TransportError after 5 retries, and respects auto_reconnect: false") do
+  dir = Dir.mktmpdir
+  sess = Telethon::Session.new(File.join(dir, "s"))
+  key_bytes = Telethon::Crypto.sha512("fail-key") * 4
+  sess.auth_key = key_bytes
+  auth_key = NET::AuthKey.new(key_bytes)
+
+  opened = 0
+  sleeps = []
+  client = Telethon::Client.new(sess, api_id: 1, api_hash: "h")
+  client.retry_sleep = ->(secs) { sleeps << secs }
+  client.transport_factory = lambda do |_host, _port|
+    opened += 1
+    ReconnectTransport.new(auth_key, Telethon::TransportError.new("dead"))
+  end
+
+  err = nil
+  begin
+    client.call(TL.make("help.getNearestDc"))
+  rescue Telethon::TransportError => e
+    err = e
+  end
+  A.assert !err.nil?, "expected TransportError"
+  A.assert err.message.include?("5 reconnects"), err.message
+  A.assert_equal 6, opened # 1 initial + 5 retries
+  A.assert_equal [1, 2, 4, 8, 16], sleeps
+
+  # With auto_reconnect: false, fails immediately with no retry.
+  opened2 = 0
+  sleeps2 = []
+  client2 = Telethon::Client.new(sess, api_id: 1, api_hash: "h", auto_reconnect: false)
+  client2.retry_sleep = ->(secs) { sleeps2 << secs }
+  client2.transport_factory = lambda do |_host, _port|
+    opened2 += 1
+    ReconnectTransport.new(auth_key, Telethon::TransportError.new("dead"))
+  end
+  err2 = nil
+  begin
+    client2.call(TL.make("help.getNearestDc"))
+  rescue Telethon::TransportError => e
+    err2 = e
+  end
+  A.assert !err2.nil?, "expected TransportError"
+  A.assert_equal 1, opened2
+  A.assert_equal [], sleeps2
+end

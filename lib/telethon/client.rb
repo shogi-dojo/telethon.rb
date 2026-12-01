@@ -9,16 +9,17 @@ module Telethon
     MIGRATING = %w[PHONE_MIGRATE NETWORK_MIGRATE USER_MIGRATE].freeze
 
     attr_reader :session, :api_id, :api_hash
-    attr_accessor :flood_sleep_threshold, :on_flood_wait
+    attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect
     # A Proc that answers count random bytes, for tests that need the same ids every run.
-    attr_writer :random_source
+    attr_writer :random_source, :retry_sleep, :transport_factory
 
     # parse_mode: how send_message and edit_message read text, and how Message#text writes it:
     # "markdown" (Telethon's default), "html", or nil for plain text.
     # catch_up: on the first update loop, fetch what was missed since the state saved last time
     # (Telethon's catch_up), instead of starting from now.
     def initialize(session, api_id:, api_hash:, device_model: nil, system_version: nil, app_version: VERSION,
-                   lang_code: "en", catch_up: false, parse_mode: "markdown")
+                   lang_code: "en", catch_up: false, parse_mode: "markdown",
+                   connection_retries: 5, retry_delay: 1, auto_reconnect: true)
       @session = session
       @api_id = api_id
       @api_hash = api_hash
@@ -34,6 +35,11 @@ module Telethon
       @megagroup_cache = {}
       @conversations = {}
       @kick_sleep = ->(seconds) { sleep(seconds) }
+      @retry_sleep = ->(seconds) { sleep(seconds) }
+      @transport_factory = nil
+      @connection_retries = connection_retries
+      @retry_delay = retry_delay
+      @auto_reconnect = auto_reconnect ? true : false
       @random_source = nil
       @flood_sleep_threshold = FLOOD_SLEEP_THRESHOLD
       @on_flood_wait = nil
@@ -164,32 +170,61 @@ module Telethon
     private
 
     def call_unlocked(request)
-      connect unless @sender
       attempts = 0
-      begin
-        result = @sender.call(request)
-        take_updates(request, result)
-        if result.is_a?(Array)
-          result.each { |item| remember(item) }
-        else
-          remember_entities(result)
-        end
-        result
-      rescue RPCError => e
-        attempts += 1
-        raise if attempts > 5
+      reconnects = 0
+      loop do
+        begin
+          connect unless @sender
+          result = @sender.call(request)
+          take_updates(request, result)
+          if result.is_a?(Array)
+            result.each { |item| remember(item) }
+          else
+            remember_entities(result)
+          end
+          return result
+        rescue RPCError => e
+          attempts += 1
+          raise if attempts > 5
 
-        if e.migrate? && MIGRATING.include?(e.name)
-          switch_dc(e.value)
-          retry
+          if e.migrate? && MIGRATING.include?(e.name)
+            switch_dc(e.value)
+            next
+          end
+          if e.flood_wait? && e.value <= @flood_sleep_threshold
+            cb = @on_flood_wait
+            cb.call(e.value) if cb
+            sleep(e.value + 1)
+            next
+          end
+          raise
+        rescue TransportError, IOError, SystemCallError => e
+          raise unless @auto_reconnect
+
+          reconnects += 1
+          if reconnects > @connection_retries
+            close_sender_unlocked
+            raise TransportError, "gave up on #{request.name} after #{@connection_retries} reconnects: #{e.message}"
+          end
+
+          close_sender_unlocked
+          backoff = @retry_delay * (2**(reconnects - 1))
+          sleep_fn = @retry_sleep
+          sleep_fn.call(backoff) if backoff.positive?
         end
-        if e.flood_wait? && e.value <= @flood_sleep_threshold
-          @on_flood_wait&.call(e.value)
-          sleep(e.value + 1)
-          retry
-        end
-        raise
       end
+    end
+
+    def close_sender_unlocked
+      @sender&.transport&.close
+      @sender = nil
+    end
+
+    def open_transport(address, port)
+      factory = @transport_factory
+      return factory.call(address, port) if factory
+
+      Network::Transport.new(address, port).connect
     end
 
     def fetch_dc_options
@@ -199,7 +234,7 @@ module Telethon
     end
 
     def open_sender(address, port, auth_key)
-      transport = Network::Transport.new(address, port).connect
+      transport = open_transport(address, port)
       if auth_key
         key = Network::AuthKey.new(auth_key)
         offset = 0
