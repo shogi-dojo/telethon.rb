@@ -40,7 +40,7 @@ module Telethon
       usage: tg COMMAND [ARGS]
 
       commands:
-        login [--qr]                     log in once, interactively
+        login [--qr | --bot-token]       log in interactively (or as a bot via TG_BOT_TOKEN/stdin)
         logout [--json]                  log out and remove the saved session
         2fa set|remove [--hint H] [--json]
                                          set, change, or remove the account's 2FA password

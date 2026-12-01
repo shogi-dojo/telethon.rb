@@ -112,20 +112,47 @@ module Telethon
       # ---- login ----
 
       def login(args)
-        _rest, options = parse(args, "login [--qr]", [], "--qr" => :flag)
-        fail!("login needs an interactive terminal: ssh -t ...") unless tty?
+        _rest, options = parse(args, "login [--qr | --bot-token]", [], "--qr" => :flag, "--bot-token" => :flag)
+        raise UsageError, "--qr and --bot-token cannot go together" if options["--qr"] && options["--bot-token"]
+
         config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
-        unless config["api_id"]
-          @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
-          config["api_id"] = Integer(ask("API id: "), 10)
-          config["api_hash"] = ask_hidden("API hash (hidden): ")
-          save_config(config)
-        end
-        PrivateFiles.directory(@home)
-        client = new_client(config)
-        client.connect
-        unless client.session.exists? && client.authorized?
-          options["--qr"] ? login_with_qr(client) : login_with_code(client)
+        if options["--bot-token"]
+          token = ENV.fetch("TG_BOT_TOKEN", "").strip
+          if token.empty?
+            token = tty? ? ask_hidden("Bot token (hidden): ") : @input.gets.to_s.strip
+          end
+          fail!("No bot token provided (set TG_BOT_TOKEN or pass it on stdin).") if token.empty?
+          unless config["api_id"]
+            if !ENV.fetch("TG_API_ID", "").empty? && !ENV.fetch("TG_API_HASH", "").empty?
+              config["api_id"] = Integer(ENV.fetch("TG_API_ID"), 10)
+              config["api_hash"] = ENV.fetch("TG_API_HASH")
+              save_config(config)
+            else
+              fail!("login needs an interactive terminal to enter API id/hash (or set TG_API_ID and TG_API_HASH).") unless tty?
+              @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
+              config["api_id"] = Integer(ask("API id: "), 10)
+              config["api_hash"] = ask_hidden("API hash (hidden): ")
+              save_config(config)
+            end
+          end
+          PrivateFiles.directory(@home)
+          client = new_client(config)
+          client.connect
+          client.sign_in(bot_token: token) unless client.session.exists? && client.authorized?
+        else
+          fail!("login needs an interactive terminal: ssh -t ...") unless tty?
+          unless config["api_id"]
+            @out.puts "API id and hash come from https://my.telegram.org, logged in as the account."
+            config["api_id"] = Integer(ask("API id: "), 10)
+            config["api_hash"] = ask_hidden("API hash (hidden): ")
+            save_config(config)
+          end
+          PrivateFiles.directory(@home)
+          client = new_client(config)
+          client.connect
+          unless client.session.exists? && client.authorized?
+            options["--qr"] ? login_with_qr(client) : login_with_code(client)
+          end
         end
         me = client.get_me
         config["account"] = me["username"]

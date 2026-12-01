@@ -319,3 +319,35 @@ A.test("search searches in a chat with --filter/--from or globally, and supports
   # Missing query/filter/from -> usage exit 2.
   A.assert_equal 2, tg(["search"])[0]
 end
+
+A.test("login --bot-token reads token from stdin or TG_BOT_TOKEN (never argv)") do
+  bot = make("user", "id" => 88, "bot" => true, "access_hash" => 9, "first_name" => "Bot", "username" => "mybot")
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 1, "api_hash": "h"}')
+  sender = ScriptedSender.new(
+    "auth.importBotAuthorization" => make("auth.authorization", "user" => bot),
+    "users.getUsers" => [bot]
+  )
+  factory = lambda do |config|
+    client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
+                                  auto_reconnect: false)
+    client.use_sender(sender)
+    client
+  end
+  out = StringIO.new
+  err = StringIO.new
+  saved_home = ENV.fetch("TG_HOME", nil)
+  saved_tok = ENV.fetch("TG_BOT_TOKEN", nil)
+  ENV["TG_HOME"] = home
+  ENV.delete("TG_BOT_TOKEN")
+  status = Telethon::CLI.run(["login", "--bot-token"], client_factory: factory,
+                             input: FakeInput.new("88:FROM_STDIN\n", false), out: out, err: err)
+  ENV["TG_HOME"] = saved_home
+  ENV["TG_BOT_TOKEN"] = saved_tok if saved_tok
+  A.assert_equal 0, status
+  A.assert out.string.include?("Logged in as @mybot (88)"), out.string
+  A.assert_equal "88:FROM_STDIN", sender.requests.find { |r| r.name == "auth.importBotAuthorization" }["bot_auth_token"]
+
+  # --bot-token refuses a value on argv (--bot-token=...)
+  A.assert_equal 2, tg(["login", "--bot-token=secret"])[0]
+end

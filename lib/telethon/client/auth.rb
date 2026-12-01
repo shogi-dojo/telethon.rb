@@ -62,8 +62,7 @@ module Telethon
       end
 
       if bot_token
-        logged_in(call(TL.make("auth.importBotAuthorization", "flags" => 0, "api_id" => @api_id,
-                                                              "api_hash" => @api_hash, "bot_auth_token" => bot_token)))
+        sign_in(bot_token: bot_token)
         return self
       end
 
@@ -120,11 +119,20 @@ module Telethon
       call(TL.make("auth.resendCode", "phone_number" => phone, "phone_code_hash" => phone_code_hash))
     end
 
-    # Answers the user. Raises RPCError SESSION_PASSWORD_NEEDED when the account has 2FA: then call
-    # check_password.
-    def sign_in(phone, code, phone_code_hash)
+    # Signs in as a user (phone, code, phone_code_hash; or password: for 2FA) or as a bot (bot_token:).
+    # Keeps positional sign_in(phone, code, phone_code_hash) working.
+    def sign_in(phone = nil, code = nil, phone_code_hash = nil, password: nil, bot_token: nil)
+      if bot_token
+        return logged_in(call(TL.make("auth.importBotAuthorization", "flags" => 0, "api_id" => @api_id,
+                                                                     "api_hash" => @api_hash,
+                                                                     "bot_auth_token" => bot_token)))
+      end
+      return check_password(password) if password
+
+      raise ArgumentError, "provide phone, code and phone_code_hash, or bot_token:, or password:" if phone.nil? || code.nil? || phone_code_hash.nil?
+
       logged_in(call(TL.make("auth.signIn", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
-                                            "phone_code" => code)))
+                                            "phone_code" => code.to_s)))
     end
 
     def check_password(password)
@@ -233,6 +241,7 @@ module Telethon
 
       user = authorization["user"]
       @session.user_id = user["id"]
+      @session.bot = user["bot"] ? true : false
       @session.save
       user
     end

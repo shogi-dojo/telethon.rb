@@ -420,3 +420,24 @@ A.test("iter_messages supports global search with from_user (where Telethon rais
   A.assert_equal "inputPeerEmpty", sender.requests[0]["peer"].name
   A.assert_equal "inputPeerUser", sender.requests[0]["from_id"].name
 end
+
+A.test("sign_in supports bot_token and remembers bot flag, while keeping positional phone login") do
+  bot = make("user", "id" => 99, "bot" => true, "access_hash" => 7, "first_name" => "MyBot", "username" => "mybot")
+  client, sender, = client_with do |r|
+    case r.name
+    when "auth.importBotAuthorization" then make("auth.authorization", "user" => bot)
+    when "auth.signIn" then make("auth.authorization", "user" => ALICE)
+    end
+  end
+  signed = client.sign_in(bot_token: "99:SECRET")
+  A.assert_equal 99, signed["id"]
+  A.assert_equal true, client.session.bot
+  A.assert_equal true, client.bot?
+  req = sender.requests[0]
+  A.assert_equal "auth.importBotAuthorization", req.name
+  A.assert_equal [0, 1, "h", "99:SECRET"], [req["flags"], req["api_id"], req["api_hash"], req["bot_auth_token"]]
+
+  user = client.sign_in("+380000", "12345", "hash1")
+  A.assert_equal 11, user["id"]
+  A.assert_equal false, client.session.bot
+end
