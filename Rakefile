@@ -90,8 +90,10 @@ namespace :dist do
       chmod 0o755, "#{dir}/tg"
       cp "LICENSE", dir
       archive = "tg-#{target}.tar.gz"
-      # COPYFILE_DISABLE keeps macOS's tar from adding ._ metadata files.
-      sh({ "COPYFILE_DISABLE" => "1" }, "tar", "-czf", "build/dist/#{archive}", "-C", dir, "tg", "LICENSE")
+      # COPYFILE_DISABLE keeps macOS's tar from adding ._ metadata files, and --no-xattrs its pax headers
+      # for extended attributes (com.apple.provenance), which GNU tar warns about on every extract.
+      sh({ "COPYFILE_DISABLE" => "1" }, "tar", "--no-xattrs", "-czf", "build/dist/#{archive}", "-C", dir, "tg",
+         "LICENSE")
       rm_rf dir
       "#{Digest::SHA256.file("build/dist/#{archive}").hexdigest}  #{archive}\n"
     end
