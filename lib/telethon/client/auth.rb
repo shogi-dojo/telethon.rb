@@ -136,14 +136,21 @@ module Telethon
     end
 
     def check_password(password)
+      srp = compute_password_check(password)
+      logged_in(call(TL.make("auth.checkPassword", "password" => srp)))
+    end
+
+    # Computes an inputCheckPasswordSRP for the account's current 2FA password (used by check_password
+    # and password-protected bot callback buttons).
+    def compute_password_check(password)
       info = call(TL.make("account.getPassword"))
       algo = info["current_algo"]
       raise Error, "the account has no 2FA password" unless algo
 
+      rand_a = @random_source ? random_bytes(Crypto::SRP::SIZE) : nil
       a, m1 = Crypto::SRP.compute(salt1: algo["salt1"], salt2: algo["salt2"], g: algo["g"], p: algo["p"],
-                                  srp_b: info["srp_B"], password: password)
-      srp = TL.make("inputCheckPasswordSRP", "srp_id" => info["srp_id"], "A" => a, "M1" => m1)
-      logged_in(call(TL.make("auth.checkPassword", "password" => srp)))
+                                  srp_b: info["srp_B"], password: password, random_a: rand_a)
+      TL.make("inputCheckPasswordSRP", "srp_id" => info["srp_id"], "A" => a, "M1" => m1)
     end
 
     # Starts a QR login: show qr.url as a QR code, then qr.wait.

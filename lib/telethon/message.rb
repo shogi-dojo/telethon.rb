@@ -32,6 +32,9 @@ module Telethon
       @via_bot = nil
       @linked_chat = nil
       @reply_message = nil
+      @buttons = nil
+      @buttons_flat = nil
+      @buttons_count = nil
       attach(client, entities, input_chat) if client
     end
 
@@ -189,6 +192,97 @@ module Telethon
 
     def reply_markup
       @raw["reply_markup"]
+    end
+
+    # Rows of MessageButton objects for replyInlineMarkup / replyKeyboardMarkup, or nil.
+    def buttons
+      if @buttons.nil? && reply_markup
+        chat = input_chat
+        return nil unless chat
+
+        set_buttons(chat, markup_bot)
+      end
+      @buttons
+    end
+
+    def get_buttons
+      if buttons.nil? && reply_markup
+        chat = get_input_chat
+        return nil unless chat
+
+        set_buttons(chat, markup_bot)
+      end
+      @buttons
+    end
+
+    def button_count
+      if @buttons_count.nil?
+        rm = reply_markup
+        if rm && (rm.is?("replyInlineMarkup") || rm.is?("replyKeyboardMarkup"))
+          total = 0
+          rm["rows"].each { |row| total += row["buttons"].size }
+          @buttons_count = total
+        else
+          @buttons_count = 0
+        end
+      end
+      @buttons_count
+    end
+
+    # Clicks a button on this message by flat index (i), grid coordinates (i, j), text:, filter:, or
+    # direct callback data:. Supports share_phone:, share_geo:, password: (2FA SRP), and open_url:.
+    def click(i = nil, j = nil, text: nil, filter: nil, data: nil, share_phone: nil, share_geo: nil,
+              password: nil, open_url: nil)
+      if !data.nil?
+        chat = get_input_chat
+        return nil unless chat
+
+        srp = password.nil? ? nil : @client.compute_password_check(password)
+        req = TL.make("messages.getBotCallbackAnswer",
+                      "peer" => chat, "msg_id" => id, "data" => data.to_s.b, "password" => srp)
+        begin
+          return @client.call(req)
+        rescue RPCError => e
+          return nil if e.name == "BOT_RESPONSE_TIMEOUT"
+
+          raise
+        end
+      end
+
+      grid = get_buttons
+      return nil if grid.nil? || grid.empty?
+
+      chosen = if !filter.nil?
+                 fn = filter
+                 @buttons_flat.find { |b| fn.call(b) }
+               elsif !text.nil?
+                 if text.is_a?(Proc)
+                   fn = text
+                   @buttons_flat.find { |b| fn.call(b.text) }
+                 elsif text.is_a?(Regexp)
+                   re = text
+                   @buttons_flat.find { |b| re.match?(b.text) }
+                 else
+                   @buttons_flat.find { |b| b.text == text }
+                 end
+               elsif !j.nil?
+                 row = grid[i || 0]
+                 raise IndexError, "button row #{i} out of range" unless row
+                 btn = row[j]
+                 raise IndexError, "button column #{j} out of range" unless btn
+
+                 btn
+               else
+                 idx = i.nil? ? 0 : i
+                 btn = @buttons_flat[idx]
+                 raise IndexError, "button index #{idx} out of range" unless btn
+
+                 btn
+               end
+
+      return nil unless chosen
+
+      chosen.click(share_phone: share_phone, share_geo: share_geo, password: password, open_url: open_url)
     end
 
     def via_bot_id
@@ -395,6 +489,27 @@ module Telethon
     end
 
     private
+
+    def markup_bot
+      bot = via_input_bot || input_sender
+      return TL.make("inputUserSelf") unless bot
+      return bot if bot.name.start_with?("inputUser")
+
+      bot.is?("inputPeerUser") ? TL.make("inputUser", "user_id" => bot["user_id"], "access_hash" => bot["access_hash"]) : TL.make("inputUserSelf")
+    end
+
+    def set_buttons(chat, bot)
+      rm = reply_markup
+      return unless rm && (rm.is?("replyInlineMarkup") || rm.is?("replyKeyboardMarkup"))
+
+      @buttons = []
+      @buttons_flat = []
+      rm["rows"].each do |row|
+        btns = row["buttons"].map { |b| MessageButton.new(@client, b, chat, bot, id) }
+        @buttons << btns
+        @buttons_flat.concat(btns)
+      end
+    end
 
     # The chat to act in: its marked id, which the client turns into an input peer.
     def target

@@ -13,9 +13,10 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "..", "test", "fixtures", "t
 
 import telethon  # noqa: E402
 from telethon import TelegramClient, Button  # noqa: E402
-from telethon.tl import types as t  # noqa: E402
+from telethon.tl import types as t, functions as f  # noqa: E402
 
 BOT_PEER = t.InputPeerUser(user_id=99, access_hash=7)
+GROUP_PEER = t.InputPeerChannel(channel_id=600, access_hash=88)
 
 markups = {
     "inline_single": TelegramClient.build_reply_markup(Button.inline("Yes", b"yes")),
@@ -33,6 +34,11 @@ markups = {
     ]),
     "clear": TelegramClient.build_reply_markup(Button.clear(selective=True)),
     "force_reply": TelegramClient.build_reply_markup(Button.force_reply(single_use=True, selective=False, placeholder="Reply")),
+}
+
+requests = {
+    "click_callback": f.messages.GetBotCallbackAnswerRequest(peer=GROUP_PEER, msg_id=42, data=b"yes"),
+    "click_game": f.messages.GetBotCallbackAnswerRequest(peer=GROUP_PEER, msg_id=42, game=True),
 }
 
 
@@ -61,5 +67,10 @@ with open(OUT, "w") as out:
     for i, (k, obj) in enumerate(items):
         out.write("    %s => %s%s\n" % (rb(k), rb(bytes(obj).hex()), "," if i < len(items) - 1 else ""))
     out.write("  }.freeze\n")
+    out.write("  REQUESTS = {\n")
+    ritems = sorted(requests.items())
+    for i, (k, obj) in enumerate(ritems):
+        out.write("    %s => %s%s\n" % (rb(k), rb(bytes(obj).hex()), "," if i < len(ritems) - 1 else ""))
+    out.write("  }.freeze\n")
     out.write("end\n")
-print("wrote %d markups -> %s" % (len(markups), os.path.normpath(OUT)))
+print("wrote %d markups, %d requests -> %s" % (len(markups), len(requests), os.path.normpath(OUT)))
