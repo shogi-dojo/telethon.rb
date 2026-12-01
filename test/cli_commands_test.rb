@@ -512,3 +512,45 @@ A.test("sessions lists authorizations and terminates by hash; profile shows and 
 
   A.assert_equal 1, H.run_tg(%w[profile --photo /no/such/file.jpg], answers)[0]
 end
+
+A.test("tg call invokes arbitrary TL methods, resolves peers, decodes base64 bytes, and rejects bad methods/fields") do
+  hist = H.make("messages.messages", "messages" => [H.msg(5, "hi")], "chats" => [], "users" => [])
+  cfg = H.make("nearestDc", "country" => "UA", "this_dc" => 2, "nearest_dc" => 2)
+  cb_ans = H.make("messages.botCallbackAnswer", "message" => "ok", "cache_time" => 0)
+  answers = {
+    "messages.getHistory" => hist,
+    "help.getNearestDc" => cfg,
+    "messages.getBotCallbackAnswer" => cb_ans
+  }
+
+  # Peer resolution + scalar defaults
+  s, o, e, sender = H.run_tg(["call", "messages.getHistory", '{"peer": "me", "limit": 5}'], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  parsed = JSON.parse(o)
+  A.assert_equal "messages.messages", parsed["_"]
+  A.assert_equal 5, parsed["messages"][0]["id"]
+  hreq = sender.requests.find { |r| r.name == "messages.getHistory" }
+  A.assert_equal "inputPeerSelf", hreq["peer"].name
+  A.assert_equal [5, 0, 0], [hreq["limit"], hreq["offset_id"], hreq["hash"]]
+
+  # Zero-arg method without explicit JSON
+  s, o, = H.run_tg(%w[call help.getNearestDc], answers)
+  A.assert_equal 0, s
+  A.assert_equal({ "_" => "nearestDc", "country" => "UA", "this_dc" => 2, "nearest_dc" => 2 }, JSON.parse(o))
+
+  # Base64 bytes decoding
+  b64 = ["hello-bytes".b].pack("m0")
+  s, o, _e, sender = H.run_tg(["call", "messages.getBotCallbackAnswer",
+                               "{\"peer\": \"-1000000000123\", \"msg_id\": 42, \"data\": \"#{b64}\"}"], answers)
+  A.assert_equal 0, s
+  A.assert_equal "ok", JSON.parse(o)["message"]
+  A.assert_equal "hello-bytes".b, sender.requests.find { |r| r.name == "messages.getBotCallbackAnswer" }["data"]
+
+  # Unknown method, unknown field, invalid JSON -> exit 2
+  A.assert_equal 2, H.run_tg(%w[call nope.doesNotExist {}], answers)[0]
+  A.assert_equal 2, H.run_tg(["call", "messages.getHistory", '{"peer": "me", "bogus": 1}'], answers)[0]
+  A.assert_equal 2, H.run_tg(["call", "messages.getHistory", "{not-json"], answers)[0]
+  # Missing required object field (peer) -> exit 2
+  A.assert_equal 2, H.run_tg(["call", "messages.getHistory", '{"limit": 5}'], answers)[0]
+end

@@ -693,6 +693,18 @@ module Telethon
           },
           example: "tg click @example_bot 42 0",
           json_shape: '{"ok": true, "message": "...", "url": null, "alert": false}'
+        },
+        {
+          name: "call",
+          group: "Other",
+          usage: "call METHOD [JSON]",
+          summary: "call any raw TL layer function with JSON arguments and print JSON",
+          positionals: ["METHOD"],
+          spec: {},
+          json: true,
+          options: {},
+          example: "tg call messages.getHistory '{\"peer\": \"me\", \"limit\": 5}'",
+          json_shape: '{"_": "messages.messages", ...}'
         }
       ].freeze
 

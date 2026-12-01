@@ -66,6 +66,7 @@ module Telethon
         when "profile-photos" then profile_photos_command(args)
         when "inline" then inline_command(args)
         when "click" then click_command(args)
+        when "call" then call_command(args)
         else raise Failure, "tg: unknown command #{command} (see tg --help)"
         end
       end
@@ -230,21 +231,22 @@ module Telethon
       end
 
       def tl_to_json(value)
-        case value
-        when TL::Object
-          out = { "_" => value.name }
-          value.fields.each { |k, v| out[k] = tl_to_json(v) }
-          out
-        when Array
-          value.map { |v| tl_to_json(v) }
-        when String
-          if value.encoding == Encoding::BINARY || !value.valid_encoding?
-            [value].pack("m0")
-          else
-            value
-          end
-        else
-          value
+        Call.to_json_value(value)
+      end
+
+      def call_command(args)
+        rest, = parse_for("call", args)
+        method_name = rest[0]
+        json_text = rest[1] || "{}"
+        # Validate method and JSON syntax before connecting so usage errors fail fast with exit 2.
+        ctor = TL.schema.named(method_name)
+        raise UsageError, "unknown TL method #{method_name.inspect} in layer #{TL::LAYER}" unless ctor && ctor.function
+
+        Call.parse_json_object(json_text)
+        with_client do |client|
+          request = Call.build_request(method_name, json_text, client)
+          result = client.call(request)
+          @out.puts JSON.pretty_generate(Call.to_json_value(result))
         end
       end
     end
