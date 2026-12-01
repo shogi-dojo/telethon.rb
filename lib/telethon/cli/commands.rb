@@ -22,6 +22,8 @@ module Telethon
         when "import-session" then import_session(args)
         when "whoami" then whoami(args)
         when "topics" then topics(args)
+        when "read" then read_command(args)
+        when "search" then search_command(args)
         when "export" then export(args)
         when "download" then download(args)
         when "delete" then delete(args)
@@ -245,6 +247,64 @@ module Telethon
           chat = client.get_entity(rest[0])
           client.forum_topics(chat).each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
         end
+      end
+
+      def read_command(args)
+        rest, opts = parse(args, "read CHAT [--limit N] [--topic ID] [--json]", ["CHAT"],
+                           "--limit" => :value, "--topic" => :value, "--json" => :flag)
+        limit = Args.positive_int(opts["--limit"] || "20", "--limit")
+        topic = opts["--topic"] && Args.integer(opts["--topic"], "--topic")
+        with_client do |client|
+          chat = client.get_entity(rest[0])
+          messages = []
+          client.iter_messages(chat, limit: limit, reply_to: topic) { |m| messages << m unless m.service? }
+          messages.reverse!
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
+          else
+            messages.each { |m| @out.puts format_message_line(m) }
+          end
+        end
+      end
+
+      def search_command(args)
+        rest, opts = parse(args, "search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]", [],
+                           "--from" => :value, "--filter" => :value, "--limit" => :value, "--json" => :flag)
+        if rest.empty? && opts["--filter"].nil? && opts["--from"].nil?
+          raise UsageError, "missing QUERY\nusage: tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]"
+        end
+        limit = Args.positive_int(opts["--limit"] || "20", "--limit")
+        chat_ref, query = if rest.size >= 2
+                            [rest[0], rest[1..].join(" ")]
+                          else
+                            [nil, rest[0]]
+                          end
+        with_client do |client|
+          chat = chat_ref ? client.get_entity(chat_ref) : nil
+          from_user = opts["--from"] ? client.get_entity(opts["--from"]) : nil
+          messages = []
+          client.iter_messages(chat, limit: limit, search: query, filter: opts["--filter"],
+                                     from_user: from_user) { |m| messages << m unless m.service? }
+          if opts["--json"]
+            @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
+          else
+            messages.each { |m| @out.puts format_message_line(m) }
+          end
+        end
+      end
+
+      def message_summary(m)
+        sender = m.sender
+        { "id" => m.id, "chat_id" => m.chat_id, "date" => CLI.iso_date(m.date), "from_id" => m.sender_id,
+          "from_username" => sender && sender["username"], "from_name" => name_of(sender),
+          "text" => m.raw_text || "", "media" => !m.media.nil?, "file_name" => m.file_name }
+      end
+
+      def format_message_line(m)
+        sender = name_of(m.sender) || m.sender_id.to_s
+        text = m.raw_text.to_s
+        body = text.empty? ? (m.file_name ? "<#{m.file_name}>" : "<media>") : text.tr("\n", " ")
+        "#{m.id}\t#{CLI.iso_date(m.date)}\t#{sender}\t#{body}"
       end
 
       def export(args)

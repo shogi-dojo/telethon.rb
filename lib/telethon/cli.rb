@@ -47,6 +47,10 @@ module Telethon
         import-session [FILE]            take over a Telethon .session (default: $TG_HOME/manager.session)
         whoami                           show the logged-in account
         topics CHAT                      list a forum's topics
+        read CHAT [--limit N] [--topic ID] [--json]
+                                         human-readable message history
+        search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
+                                         search messages in a chat or globally
         export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]
                                          newest messages as JSON
         download CHAT ID... [--out DIR]  save messages' attachments (owner-only files)

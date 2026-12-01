@@ -272,3 +272,50 @@ A.test("exit codes distinguish not-logged-in (3), Telegram refused + FLOOD_WAIT 
   A.assert_equal 5, s_conn
   A.assert e_conn.include?("Connection failed:"), e_conn
 end
+
+A.test("read prints human-readable history oldest-first and supports --topic and --json") do
+  answers = { "messages.getHistory" => history(text_message(20, "second"), text_message(19, "first")),
+              "messages.getReplies" => history(text_message(30, "in topic")) }
+  status, out, err, sender = tg(%w[read -1000000000123 --limit 2], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  lines = out.lines
+  A.assert_equal 2, lines.size
+  A.assert_equal "19\t2026-11-29T12:00:00+00:00\tTest\tfirst\n", lines[0]
+  A.assert_equal "20\t2026-11-29T12:00:00+00:00\tTest\tsecond\n", lines[1]
+  A.assert_equal 2, sender.requests.find { |r| r.name == "messages.getHistory" }["limit"]
+
+  status2, out2, _err2, sender2 = tg(%w[read -1000000000123 --topic 77 --json], answers)
+  A.assert_equal 0, status2
+  parsed = JSON.parse(out2)
+  A.assert_equal 1, parsed.size
+  A.assert_equal [30, "in topic"], [parsed[0]["id"], parsed[0]["text"]]
+  A.assert_equal 77, sender2.requests.find { |r| r.name == "messages.getReplies" }["msg_id"]
+end
+
+A.test("search searches in a chat with --filter/--from or globally, and supports --json") do
+  answers = {
+    "messages.search" => history(text_message(5, "hello dojo")),
+    "messages.searchGlobal" => history(text_message(9, "global hit")),
+    "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 7),
+                                                                "chats" => [], "users" => [TESTER])
+  }
+  status, out, err, sender = tg(%w[search -1000000000123 dojo --filter photos --from @test --limit 5], answers)
+  A.assert_equal 0, status
+  A.assert_equal "", err
+  A.assert_equal "5\t2026-11-29T12:00:00+00:00\tTest\thello dojo\n", out
+  req = sender.requests.find { |r| r.name == "messages.search" }
+  A.assert_equal "dojo", req["q"]
+  A.assert_equal "inputMessagesFilterPhotos", req["filter"].name
+  A.assert_equal 7, req["from_id"]["user_id"]
+
+  # Global search with --json (1 positional = query only).
+  status2, out2, _err2, sender2 = tg(%w[search globalhit --json], answers)
+  A.assert_equal 0, status2
+  parsed = JSON.parse(out2)
+  A.assert_equal 9, parsed[0]["id"]
+  A.assert_equal "globalhit", sender2.requests.find { |r| r.name == "messages.searchGlobal" }["q"]
+
+  # Missing query/filter/from -> usage exit 2.
+  A.assert_equal 2, tg(["search"])[0]
+end

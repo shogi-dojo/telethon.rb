@@ -39,6 +39,8 @@ gem install telethon
 | `tg import-session [FILE]` | Take over a Telethon `.session` instead |
 | `tg whoami` | The logged-in account |
 | `tg topics CHAT` | A forum's topics |
+| `tg read CHAT [--limit N] [--topic ID] [--json]` | Human-readable history |
+| `tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]` | Search messages in a chat or globally |
 | `tg export CHAT [--topic ID] [--limit N \| --all] [--before ID] [--out FILE]` | History as JSON |
 | `tg download CHAT ID... [--out DIR]` | Save those messages' attachments |
 | `tg delete CHAT ID... [--yes]` | Delete for everyone |
