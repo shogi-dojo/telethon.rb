@@ -589,3 +589,52 @@ A.test("TG_CONNECTION picks a transport, and an unknown one is refused before co
   A.assert_equal 1, results[2][0]
   A.assert results[2][1].include?("TG_CONNECTION: unknown transport \"carrier-pigeon\""), results[2][1]
 end
+
+A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default account's API id") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h", "account": "main"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), "{}")
+  work = File.join(home, "accounts", "work")
+  Telethon::PrivateFiles.directory(work)
+  Telethon::PrivateFiles.write(File.join(work, "config.json"), '{"account": "other"}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  seen = []
+  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  run = lambda do |argv|
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(argv, client_factory: factory, input: FakeInput.new("", false), out: out, err: err),
+     out.string, err.string]
+  end
+  A.assert_equal 3, run.call(["--account", "work", "whoami"])[0]
+  A.assert_equal 3, run.call(["whoami", "--account=work"])[0]
+  A.assert_equal [7, 7], seen
+
+  listed = run.call(["accounts", "--account", "work", "--json"])
+  A.assert_equal 0, listed[0]
+  A.assert_equal [{ "name" => "default", "username" => "main", "logged_in" => true, "current" => false },
+                  { "name" => "work", "username" => "other", "logged_in" => false, "current" => true }],
+                 JSON.parse(listed[1])
+
+  ENV["TG_ACCOUNT"] = "work"
+  plain = run.call(["accounts"])
+  A.assert plain[1].include?("* work\t@other\tnot logged in"), plain[1]
+  A.assert plain[1].include?("  default\t@main\tlogged in"), plain[1]
+
+  bad = run.call(["--account", "../x", "whoami"])
+  A.assert_equal 2, bad[0]
+  A.assert bad[2].include?("bad account name"), bad[2]
+  A.assert_equal 2, run.call(["whoami", "--account"])[0]
+  # After `--`, --account is text, not an option.
+  A.assert_equal ["send", "me", "--", "--account"], begin
+    args = ["send", "me", "--", "--account"]
+    ENV["TG_ACCOUNT"] = nil
+    Telethon::CLI.extract_account(args)
+    args
+  end
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
+end

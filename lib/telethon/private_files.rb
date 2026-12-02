@@ -5,8 +5,12 @@ module Telethon
   module PrivateFiles
     module_function
 
+    # Missing directories above it are made owner-only too (an account's TG_HOME/accounts/NAME).
     def directory(path)
-      Dir.mkdir(path, 0o700) unless Dir.exist?(path)
+      unless Dir.exist?(path)
+        parents(path)
+        Dir.mkdir(path, 0o700)
+      end
       File.chmod(0o700, path)
       path
     end

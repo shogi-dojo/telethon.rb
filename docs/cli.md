@@ -6,11 +6,16 @@
 (`-1001234567890`), a `@username`, or `me` (Saved Messages). Every command except `login` and `2fa` is
 non-interactive so it works over `ssh` and in cron jobs.
 
+Every command takes `--account NAME` to act as another logged-in account (`tg --account work login`,
+`tg --account work send me hi`); `tg accounts` lists them. A new account reuses the default account's
+API id and hash.
+
 ## Environment variables
 
 | Variable | Purpose |
 |---|---|
 | `TG_HOME` | Directory holding `config.json` and the session (default `~/.config/tg`; falls back to `DOJO_TG_HOME`) |
+| `TG_ACCOUNT` | Account to use, as `--account NAME` does: its files live in `TG_HOME/accounts/NAME` (unset: the default account in `TG_HOME`) |
 | `TG_CONNECTION` | Transport: `tcp_full`, `tcp_abridged`, `tcp_intermediate`, `tcp_obfuscated`, `tcp_obfuscated_intermediate` (default) or `http` |
 | `TG_PROXY` | Proxy URL: `socks5://[user:pass@]host:port`, `http://[user:pass@]host:port`, or `mtproxy://secret@host:port` |
 | `TG_BOT_TOKEN` | Bot token for `tg login --bot-token` (never pass on argv) |
@@ -40,6 +45,7 @@ non-interactive so it works over `ssh` and in cron jobs.
 | [`tg import-session`](#import-session) | take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin) |
 | [`tg export-session`](#export-session) | print the current session as a Telethon StringSession (stdout only) |
 | [`tg whoami`](#whoami) | show the logged-in account |
+| [`tg accounts`](#accounts) | list the accounts saved here (pick one with --account NAME or TG_ACCOUNT) |
 | [`tg sessions`](#sessions) | list active Telegram sessions or terminate one by hash |
 | [`tg profile`](#profile) | show or update your name, bio, username, or profile photo |
 
@@ -268,6 +274,32 @@ tg whoami [--json]
 
 ```sh
 tg whoami
+```
+
+#### `accounts`
+
+list the accounts saved here (pick one with --account NAME or TG_ACCOUNT).
+
+```sh
+tg accounts [--json]
+```
+
+**Options**
+
+| Flag | Description |
+|---|---|
+| `--json` | print accounts as JSON |
+
+**JSON output**
+
+```json
+[{"name": "default", "username": "example_user", "logged_in": true, "current": true}]
+```
+
+**Example**
+
+```sh
+tg --account work login
 ```
 
 #### `sessions`

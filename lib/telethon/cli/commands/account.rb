@@ -9,7 +9,7 @@ module Telethon
         _rest, options = parse_for("login", args)
         raise UsageError, "--qr and --bot-token cannot go together" if options["--qr"] && options["--bot-token"]
 
-        config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
+        config = with_shared_api(File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {})
         if options["--bot-token"]
           token = ENV.fetch("TG_BOT_TOKEN", "").strip
           if token.empty?
@@ -214,6 +214,40 @@ module Telethon
             @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
           end
         end
+      end
+
+      # The accounts saved under TG_HOME, read from disk only: the default one and each accounts/NAME.
+      def accounts_command(args)
+        _rest, opts = parse_for("accounts", args)
+        items = []
+        items << account_entry("default", @base_home) if File.exist?(File.join(@base_home, "config.json"))
+        dir = File.join(@base_home, "accounts")
+        if File.directory?(dir)
+          Dir.children(dir).sort.each do |name|
+            path = File.join(dir, name)
+            items << account_entry(name, path) if File.directory?(path) && name.match?(CLI::ACCOUNT_NAME)
+          end
+        end
+        if opts["--json"]
+          @out.puts JSON.pretty_generate(items)
+        elsif items.empty?
+          @out.puts "No accounts yet: run `tg login` (or `tg login --account NAME`)."
+        else
+          items.each do |item|
+            mark = item["current"] ? "*" : " "
+            user = item["username"] ? "@#{item['username']}" : "-"
+            state = item["logged_in"] ? "logged in" : "not logged in"
+            @out.puts "#{mark} #{item['name']}\t#{user}\t#{state}"
+          end
+        end
+      end
+
+      def account_entry(name, dir)
+        config_file = File.join(dir, "config.json")
+        config = File.exist?(config_file) ? JSON.parse(File.read(config_file, encoding: "UTF-8")) : {}
+        current = name == "default" ? @account.nil? : @account == name
+        { "name" => name, "username" => config["account"], "logged_in" => File.exist?(File.join(dir, "session.json")),
+          "current" => current }
       end
 
       def sessions_command(args)

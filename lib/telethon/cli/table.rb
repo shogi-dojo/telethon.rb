@@ -108,6 +108,20 @@ module Telethon
           json_shape: '{"id": 1, "kind": "user", "username": "example_user", "name": "...", "first_name": "...", "last_name": null, "title": null, "bot": false, "forum": false}'
         },
         {
+          name: "accounts",
+          group: "Account",
+          usage: "accounts [--json]",
+          summary: "list the accounts saved here (pick one with --account NAME or TG_ACCOUNT)",
+          positionals: [],
+          spec: { "--json" => :flag },
+          json: true,
+          options: {
+            "--json" => "print accounts as JSON"
+          },
+          example: "tg --account work login",
+          json_shape: '[{"name": "default", "username": "example_user", "logged_in": true, "current": true}]'
+        },
+        {
           name: "sessions",
           group: "Account",
           usage: "sessions [--terminate HASH [--yes]] [--json]",

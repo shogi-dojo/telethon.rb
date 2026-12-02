@@ -16,8 +16,10 @@ module Telethon
 
       CODE_PROMPT = "Code (or empty to resend): "
 
-      def initialize(home, client_factory, input, out, err)
+      def initialize(home, client_factory, input, out, err, base_home: nil, account: nil)
         @home = home
+        @base_home = base_home || home
+        @account = account
         @client_factory = client_factory
         @input = input
         @out = out
@@ -32,6 +34,7 @@ module Telethon
         when "import-session" then import_session(args)
         when "export-session" then export_session(args)
         when "whoami" then whoami(args)
+        when "accounts" then accounts_command(args)
         when "sessions" then sessions_command(args)
         when "profile" then profile_command(args)
         when "chats" then chats_command(args)
@@ -88,7 +91,23 @@ module Telethon
       def load_config
         raise NotLoggedIn, "Not set up: run `tg login` first (#{config_path} is missing)." unless File.exist?(config_path)
 
-        JSON.parse(File.read(config_path, encoding: "UTF-8"))
+        with_shared_api(JSON.parse(File.read(config_path, encoding: "UTF-8")))
+      end
+
+      # A named account without its own API id/hash borrows the default account's: they belong to the
+      # developer app, not to the Telegram account.
+      def with_shared_api(config)
+        return config if config["api_id"] || @home == @base_home
+
+        base = File.join(@base_home, "config.json")
+        return config unless File.exist?(base)
+
+        shared = JSON.parse(File.read(base, encoding: "UTF-8"))
+        if shared["api_id"]
+          config["api_id"] = shared["api_id"]
+          config["api_hash"] = shared["api_hash"]
+        end
+        config
       end
 
       def save_config(config)

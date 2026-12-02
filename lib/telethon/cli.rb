@@ -20,7 +20,8 @@ module Telethon
   #   tg forward CHAT ID [ID ...] [--from CHAT] [--delete-source]
   #
   # CHAT is a numeric id (-1001874396477), a @username, or "me". The session is the whole account, so
-  # it is kept readable by its owner only, in $TG_HOME (else $DOJO_TG_HOME, else ~/.config/tg). Every
+  # it is kept readable by its owner only, in $TG_HOME (else $DOJO_TG_HOME, else ~/.config/tg), or for
+  # `--account NAME` (or $TG_ACCOUNT) in its accounts/NAME directory. Every
   # command but login refuses to prompt, so it can run over a non-interactive ssh.
   module CLI
     class Failure < StandardError
@@ -47,9 +48,44 @@ module Telethon
       dir
     end
 
+    ACCOUNT_NAME = /\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\z/
+
+    # A named account lives in HOME/accounts/NAME; the default one in HOME itself, as before.
+    def account_home(base, account)
+      return base if account.nil? || account.empty?
+      raise UsageError, "bad account name #{account.inspect} (letters, digits, _ . -)" unless account.match?(ACCOUNT_NAME)
+
+      File.join(base, "accounts", account)
+    end
+
+    # Takes --account NAME (or --account=NAME) out of argv, before any `--`; else $TG_ACCOUNT.
+    def extract_account(args)
+      account = nil
+      i = 0
+      while i < args.size
+        arg = args[i]
+        break if arg == "--"
+
+        if arg == "--account"
+          raise UsageError, "--account needs a value" if i + 1 >= args.size
+
+          account = args[i + 1]
+          args.slice!(i, 2)
+        elsif arg.start_with?("--account=")
+          account = arg.split("=", 2)[1]
+          args.slice!(i, 1)
+        else
+          i += 1
+        end
+      end
+      account = ENV.fetch("TG_ACCOUNT", "").strip if account.nil?
+      account.empty? ? nil : account
+    end
+
     # Answers the exit status. client_factory makes the connected client from the config; tests replace it.
     def run(argv, client_factory: nil, input: $stdin, out: $stdout, err: $stderr)
       args = argv.dup
+      account = extract_account(args)
       command = args.shift
       if command.nil? || %w[-h --help].include?(command)
         out.print Table.format_help
@@ -77,7 +113,8 @@ module Telethon
         return EXIT_OK
       end
       begin
-        Commands.new(home, client_factory, input, out, err).dispatch(command, args)
+        Commands.new(account_home(home, account), client_factory, input, out, err,
+                     base_home: home, account: account).dispatch(command, args)
       ensure
         out.flush # what a command printed comes before its failure on stderr, even when piped
       end
