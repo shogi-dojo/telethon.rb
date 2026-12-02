@@ -179,4 +179,11 @@ namespace :tl do
   end
 end
 
+namespace :docs do
+  desc "Regenerate docs/cli.md from lib/telethon/cli/table.rb"
+  task :cli do
+    ruby "tools/generate_cli_docs.rb"
+  end
+end
+
 task default: :test

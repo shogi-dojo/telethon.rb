@@ -483,9 +483,228 @@ A.test("export-session and import-session --string round-trip without exposing s
       out = StringIO.new
       err = StringIO.new
       A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+
+      # --json on export-session and import-session
+      ENV["TG_HOME"] = src
+      jout = StringIO.new
+      jerr = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[export-session --json], out: jout, err: jerr)
+      A.assert_equal exported, JSON.parse(jout.string)["session"]
+      A.assert jerr.string.include?("WARNING:")
+
+      dst2 = File.join(dir, "dst2")
+      ENV["TG_HOME"] = dst2
+      iout = StringIO.new
+      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string --json], input: StringIO.new("#{exported}\n"), out: iout, err: StringIO.new)
+      parsed_import = JSON.parse(iout.string)
+      A.assert_equal true, parsed_import["ok"]
+      A.assert_equal 4, parsed_import["dc_id"]
     ensure
       prev_home ? ENV["TG_HOME"] = prev_home : ENV.delete("TG_HOME")
       prev_str ? ENV["TG_SESSION_STRING"] = prev_str : ENV.delete("TG_SESSION_STRING")
     end
   end
+end
+
+A.test("--json works on whoami, topics, download, delete, send, edit, forward") do
+  me = make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me", "username" => "me_user")
+  s, o, = tg(%w[whoami --json], "users.getUsers" => [me])
+  A.assert_equal 0, s
+  who = JSON.parse(o)
+  A.assert_equal [1, "user", "me_user", "Me"], [who["id"], who["kind"], who["username"], who["name"]]
+
+  s, o, = tg(%w[topics -1000000000123 --json],
+             "messages.getForumTopics" => make("messages.forumTopics", "count" => 1,
+                                               "topics" => [make("forumTopic", "id" => 1, "title" => "General")],
+                                               "messages" => [], "chats" => [], "users" => [], "pts" => 0))
+  A.assert_equal 0, s
+  A.assert_equal([{ "id" => 1, "title" => "General" }], JSON.parse(o))
+
+  target = File.join(Dir.mktmpdir, "dl")
+  dl_answers = { "channels.getMessages" => history(text_message(10, "x", media: make("messageMediaDocument", "document" => DOC))),
+                 "upload.getFile" => make("upload.file", "type" => make("storage.fileUnknown"), "mtime" => 0, "bytes" => "hello".b) }
+  s, o, = tg(["download", "-1000000000123", "10", "--out", target, "--json"], dl_answers)
+  A.assert_equal 0, s
+  A.assert_equal([{ "id" => 10, "path" => File.join(target, "a.txt") }], JSON.parse(o))
+
+  s, o, = tg(%w[delete -1000000000123 10 --yes --json],
+             "channels.getMessages" => history(text_message(10, "bye")),
+             "channels.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1))
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "deleted" => [10], "count" => 1 }, JSON.parse(o))
+
+  send_ans = lambda do |req|
+    msg = text_message(55, req["message"])
+    make("updates", "updates" => [make("updateMessageID", "id" => 55, "random_id" => req["random_id"]),
+                                  make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[send -1000000000123 hello --json], "messages.sendMessage" => send_ans)
+  A.assert_equal 0, s
+  sent_json = JSON.parse(o)
+  A.assert_equal true, sent_json["ok"]
+  A.assert_equal [55], sent_json["ids"]
+  A.assert_equal "hello", sent_json["messages"][0]["text"]
+
+  edit_ans = lambda do |req|
+    msg = text_message(req["id"], req["message"])
+    make("updates", "updates" => [make("updateEditChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[edit -1000000000123 55 updated --json], "messages.editMessage" => edit_ans)
+  A.assert_equal 0, s
+  edited_json = JSON.parse(o)
+  A.assert_equal true, edited_json["ok"]
+  A.assert_equal 55, edited_json["id"]
+  A.assert_equal "updated", edited_json["message"]["text"]
+
+  fwd_ans = lambda do |req|
+    msg = text_message(901, "")
+    make("updates", "updates" => [make("updateMessageID", "id" => 901, "random_id" => req["random_id"][0]),
+                                  make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+  end
+  s, o, = tg(%w[forward -1000000000123 5 --json],
+             "users.getUsers" => [me], "messages.forwardMessages" => fwd_ans)
+  A.assert_equal 0, s
+  A.assert_equal({ "ok" => true, "ids" => [901], "deleted_source" => [] }, JSON.parse(o))
+end
+
+A.test("TG_CONNECTION picks a transport, and an unknown one is refused before connecting") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 1, "api_hash": "h"}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_CONNECTION", nil)]
+  ENV["TG_HOME"] = home
+  results = %w[http tcp_full carrier-pigeon].map do |name|
+    ENV["TG_CONNECTION"] = name
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(["whoami"], input: FakeInput.new("", false), out: out, err: err), err.string]
+  end
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_CONNECTION"] = saved[1]
+  # A known transport gets as far as the missing session (exit 3) without touching the network.
+  A.assert_equal 3, results[0][0]
+  A.assert_equal 3, results[1][0]
+  A.assert_equal 1, results[2][0]
+  A.assert results[2][1].include?("TG_CONNECTION: unknown transport \"carrier-pigeon\""), results[2][1]
+end
+
+A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default account's API id") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h", "account": "main"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 5}')
+  work = File.join(home, "accounts", "work")
+  Telethon::PrivateFiles.directory(work)
+  Telethon::PrivateFiles.write(File.join(work, "config.json"), '{"account": "other"}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  seen = []
+  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  run = lambda do |argv|
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(argv, client_factory: factory, input: FakeInput.new("", false), out: out, err: err),
+     out.string, err.string]
+  end
+  A.assert_equal 3, run.call(["--account", "work", "whoami"])[0]
+  A.assert_equal 3, run.call(["whoami", "--account=work"])[0]
+  A.assert_equal [7, 7], seen
+
+  listed = run.call(["accounts", "--account", "work", "--json"])
+  A.assert_equal 0, listed[0]
+  A.assert_equal [{ "name" => "default", "username" => "main", "id" => 5, "logged_in" => true, "current" => false },
+                  { "name" => "work", "username" => "other", "id" => nil, "logged_in" => false, "current" => true }],
+                 JSON.parse(listed[1])
+
+  ENV["TG_ACCOUNT"] = "work"
+  plain = run.call(["accounts"])
+  A.assert plain[1].include?("* work\t@other\t-\tnot logged in"), plain[1]
+  A.assert plain[1].include?("  default\t@main\t5\tlogged in"), plain[1]
+
+  bad = run.call(["--account", "../x", "whoami"])
+  A.assert_equal 2, bad[0]
+  A.assert bad[2].include?("bad account name"), bad[2]
+  A.assert_equal 2, run.call(["whoami", "--account"])[0]
+  # After `--`, --account is text, not an option.
+  A.assert_equal ["send", "me", "--", "--account"], begin
+    args = ["send", "me", "--", "--account"]
+    ENV["TG_ACCOUNT"] = nil
+    Telethon::CLI.extract_account(args)
+    args
+  end
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
+end
+
+A.test("an account mid-login is not logged in, and runs on the default account's API id without a config") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 1}')
+  half = File.join(home, "accounts", "half")
+  Telethon::PrivateFiles.directory(half)
+  Telethon::PrivateFiles.write(File.join(half, "session.json"), '{"user_id": null}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  seen = []
+  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  out = StringIO.new
+  A.assert_equal 0, Telethon::CLI.run(["accounts", "--json"], client_factory: factory,
+                                      input: FakeInput.new("", false), out: out, err: StringIO.new)
+  A.assert_equal [true, false], JSON.parse(out.string).map { |a| a["logged_in"] }
+  A.assert_equal 3, Telethon::CLI.run(["--account", "half", "whoami"], client_factory: factory,
+                                      input: FakeInput.new("", false), out: StringIO.new, err: StringIO.new)
+  A.assert_equal [7], seen
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
+end
+
+A.test("--account matches a saved account by @username or user id, and accounts rename renames one") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h", "account": "Main"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 5}')
+  dojo = File.join(home, "accounts", "second")
+  Telethon::PrivateFiles.directory(dojo)
+  Telethon::PrivateFiles.write(File.join(dojo, "config.json"), '{"account": "Dojo"}')
+  Telethon::PrivateFiles.write(File.join(dojo, "session.json"), '{"user_id": 42}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  run = lambda do |argv|
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(argv, input: FakeInput.new("", false), out: out, err: err), out.string, err.string]
+  end
+  current = ->(argv) { JSON.parse(run.call(argv + ["accounts", "--json"])[1]).find { |a| a["current"] }["name"] }
+  A.assert_equal "second", current.call(["--account", "@dojo"])
+  A.assert_equal "second", current.call(["--account", "42"])
+  A.assert_equal "default", current.call(["--account", "@main"])
+  A.assert_equal "default", current.call(["--account", "5"])
+  A.assert_equal "default", current.call(["--account", "default"])
+  missing = run.call(["--account", "@nobody", "accounts"])
+  A.assert_equal 3, missing[0]
+  A.assert missing[2].include?("No saved account is @nobody"), missing[2]
+
+  A.assert_equal 2, run.call(%w[accounts rename second])[0]
+  A.assert_equal 2, run.call(%w[accounts rename second 123])[0]
+  A.assert_equal 2, run.call(%w[accounts rename second default])[0]
+  A.assert_equal 1, run.call(%w[accounts rename default x])[0]
+  A.assert_equal 1, run.call(%w[accounts rename nope x])[0]
+  renamed = run.call(%w[accounts rename @Dojo dojo])
+  A.assert_equal [0, "Renamed account second to dojo.\n"], renamed[0, 2]
+  A.assert File.exist?(File.join(home, "accounts", "dojo", "session.json"))
+  A.assert !File.exist?(dojo)
+  A.assert_equal "dojo", current.call(["--account", "42"])
+  gone = run.call(%w[--account second whoami])
+  A.assert_equal 3, gone[0]
+  A.assert gone[2].include?("No saved account is second"), gone[2]
+  Telethon::PrivateFiles.directory(File.join(home, "accounts", "other"))
+  A.assert_equal 1, run.call(%w[accounts rename dojo other])[0]
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
 end

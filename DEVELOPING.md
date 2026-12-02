@@ -72,6 +72,10 @@ Copy `telethon_generator/data/api.tl` from Telethon's v1 branch into `data/`, th
 
 ## Checked against Telethon
 
+User-facing differences and deliberate departures from Python Telethon are summarized in
+[docs/telethon-differences.md](docs/telethon-differences.md). The details below explain how each
+oracle checks them.
+
 `test/telethon_parity_test.rb` compares the port with Telethon itself. `rake oracle` runs Telethon (the
 exact commit `data/api.tl` came from, pinned in the Rakefile, through `uv`) on fixed inputs: TL
 encodings of every request the client sends, a decoded message, the auth-key derivations, RSA,

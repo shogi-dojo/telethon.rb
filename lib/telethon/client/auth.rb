@@ -110,7 +110,8 @@ module Telethon
     end
 
     # Answers auth.sentCode; phone_code_hash is in it.
-    def send_code(phone)
+    def send_code(phone, force_sms: false)
+      _ = force_sms
       call(TL.make("auth.sendCode", "phone_number" => phone, "api_id" => @api_id, "api_hash" => @api_hash,
                                     "settings" => TL.make("codeSettings")))
     end
@@ -154,8 +155,9 @@ module Telethon
     end
 
     # Starts a QR login: show qr.url as a QR code, then qr.wait.
-    def qr_login(except_ids = [])
-      QRLogin.new(self, except_ids).recreate
+    def qr_login(except_ids = nil, ignored_ids: nil)
+      ids = except_ids || ignored_ids || []
+      QRLogin.new(self, ids).recreate
     end
 
     # Logs out of Telegram (auth.logOut), disconnects, and removes the session files.
@@ -217,7 +219,7 @@ module Telethon
 
     # The logged-in user. Remembers its id in the session when it did not have it (an imported
     # Telethon session does not), as Telethon keeps its own: Message#out? and events need it.
-    def get_me
+    def get_me(input_peer: false)
       user = call(TL.make("users.getUsers", "id" => [TL.make("inputUserSelf")]))[0]
       if user && user.is?("user")
         bot = user["bot"] ? true : false
@@ -227,6 +229,8 @@ module Telethon
           @session.save
         end
       end
+      return TL.make("inputPeerUser", "user_id" => user["id"], "access_hash" => user["access_hash"]) if input_peer && user
+
       user
     end
 
@@ -266,6 +270,10 @@ module Telethon
       def recreate
         @response = @client.call(export_request)
         self
+      end
+
+      def token
+        @response && @response["token"]
       end
 
       def url

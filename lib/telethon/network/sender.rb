@@ -11,6 +11,8 @@ module Telethon
     class Sender
       INIT_LAYER = "invokeWithLayer"
       MAX_RESENDS = 5
+      # How long Telegram may hold an http_wait open, in ms, before answering with nothing.
+      HTTP_MAX_WAIT = 25_000
 
       attr_reader :state, :transport, :updates
 
@@ -47,6 +49,7 @@ module Telethon
       def poll(timeout)
         deadline = Time.now.to_f + timeout
         while Time.now.to_f < deadline
+          poll_http if http_transport?
           break unless @transport.ready?([deadline - Time.now.to_f, 0.05].max)
 
           receive_one
@@ -99,8 +102,26 @@ module Telethon
       end
 
       def receive_one
-        msg_id, seq_no, body = @state.decrypt(@transport.recv_packet)
+        poll_http if http_transport?
+        packet = @transport.recv_packet
+        return if packet.empty? # an HTTP answer with nothing pending
+
+        msg_id, seq_no, body = @state.decrypt(packet)
         handle(msg_id, seq_no, body)
+      end
+
+      # Telegram's HTTP transport only answers requests: when every POST has been answered and the
+      # result is still to come, ask for it with http_wait (Telegram holds the answer up to max_wait ms).
+      def http_transport?
+        transport = @transport
+        transport.respond_to?(:http?) && transport.http?
+      end
+
+      def poll_http
+        return if @transport.outstanding.positive?
+
+        wait = TL.encode(TL.make("http_wait", "max_delay" => 0, "wait_after" => 0, "max_wait" => HTTP_MAX_WAIT))
+        @transport.send_packet(@state.encrypt(@state.next_msg_id, @state.next_seq_no(false), wait))
       end
 
       def handle(msg_id, seq_no, body)

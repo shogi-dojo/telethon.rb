@@ -143,8 +143,9 @@ module Telethon
     # for it. file is a path, or an IO (readpartial; name or path when it has one). part_size_kb
     # is from the size unless given (at most 512). key and iv encrypt each part with AES-IGE, as Telethon
     # does. An inputFile given is answered as it is.
-    def upload_file(file, part_size_kb: nil, file_size: nil, file_name: nil, progress_callback: nil, key: nil,
-                    iv: nil)
+    def upload_file(file, part_size_kb: nil, file_size: nil, file_name: nil, use_cache: nil,
+                    progress_callback: nil, key: nil, iv: nil)
+      _ = use_cache
       return file if file.is_a?(TL::Object) && (file.is?("inputFile") || file.is?("inputFileBig"))
 
       if file.is_a?(String)
@@ -217,15 +218,20 @@ module Telethon
     # attributes of the same kind. Answers the sent Message, or the Messages for a list.
     def send_file(entity, file, caption: nil, force_document: false, mime_type: nil, file_size: nil,
                   clear_draft: false, progress_callback: nil, reply_to: nil, attributes: nil, thumb: nil,
-                  parse_mode: :default, formatting_entities: nil, voice_note: false, video_note: false,
-                  buttons: nil, silent: nil, background: nil, supports_streaming: false, schedule: nil, ttl: nil,
-                  nosound_video: nil, send_as: nil, message_effect_id: nil)
+                  allow_cache: true, parse_mode: :default, formatting_entities: nil, voice_note: false,
+                  video_note: false, buttons: nil, silent: nil, background: nil, supports_streaming: false,
+                  schedule: nil, comment_to: nil, ttl: nil, nosound_video: nil, send_as: nil,
+                  message_effect_id: nil)
+      _ = allow_cache
       raise ArgumentError, "Cannot use #{file.inspect} as file" if file.nil? || (file.is_a?(Array) && file.empty?)
 
       caption = "" if caption.nil? || (caption.is_a?(Array) && caption.empty?)
       formatting_entities ||= []
       peer = get_input_entity(entity)
       reply_to = reply_to.id if reply_to.is_a?(Message)
+      if comment_to
+        peer, reply_to = get_comment_data(peer, comment_to)
+      end
       schedule = schedule.to_i if schedule.is_a?(Time)
       sender = send_as && get_input_entity(send_as)
       if file.is_a?(Array)

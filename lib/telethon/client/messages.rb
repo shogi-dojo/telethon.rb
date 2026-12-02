@@ -398,15 +398,43 @@ module Telethon
     # Sends text, formatted in parse_mode (:default for the client's, markdown unless changed), or
     # with formatting_entities as they are. reply_to is a message id, or a forum topic's. Answers the
     # sent Message.
-    def send_message(entity, text, reply_to: nil, parse_mode: :default, formatting_entities: nil, link_preview: true,
-                     silent: nil, clear_draft: false, noforwards: false, buttons: nil)
+    def send_message(entity, text = "", reply_to: nil, attributes: nil, parse_mode: :default,
+                     formatting_entities: nil, link_preview: true, file: nil, thumb: nil, force_document: false,
+                     clear_draft: false, buttons: nil, silent: nil, background: nil, supports_streaming: false,
+                     schedule: nil, schedule_repeat_period: nil, comment_to: nil, nosound_video: nil,
+                     send_as: nil, message_effect_id: nil, noforwards: false, update_stickersets_order: false,
+                     invert_media: false, allow_paid_floodskip: false, quick_reply_shortcut: nil,
+                     allow_paid_stars: nil, suggested_post: nil)
+      if file
+        return send_file(entity, file, caption: text, force_document: force_document, clear_draft: clear_draft,
+                                       reply_to: reply_to, attributes: attributes, thumb: thumb,
+                                       parse_mode: parse_mode, formatting_entities: formatting_entities,
+                                       buttons: buttons, silent: silent, background: background,
+                                       supports_streaming: supports_streaming, schedule: schedule,
+                                       nosound_video: nosound_video, send_as: send_as,
+                                       message_effect_id: message_effect_id, comment_to: comment_to)
+      end
+
       peer = input_peer_for(entity)
+      reply_to = reply_to.id if reply_to.is_a?(Message)
+      if comment_to
+        peer, reply_to = get_comment_data(peer, comment_to)
+      end
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       raise ArgumentError, "The message cannot be empty unless a file is provided" if message.nil? || message.empty?
 
+      schedule = schedule.to_i if schedule.is_a?(Time)
+      sender = send_as && get_input_entity(send_as)
       fields = { "peer" => peer, "message" => message, "random_id" => random_id, "entities" => entities,
                  "no_webpage" => !link_preview, "clear_draft" => clear_draft, "noforwards" => noforwards,
-                 "silent" => silent ? true : false, "reply_markup" => build_reply_markup(buttons) }
+                 "silent" => silent ? true : false, "background" => background ? true : false,
+                 "update_stickersets_order" => update_stickersets_order ? true : false,
+                 "invert_media" => invert_media ? true : false,
+                 "allow_paid_floodskip" => allow_paid_floodskip ? true : false,
+                 "reply_markup" => build_reply_markup(buttons), "schedule_date" => schedule,
+                 "schedule_repeat_period" => schedule_repeat_period, "send_as" => sender,
+                 "quick_reply_shortcut" => quick_reply_shortcut, "effect" => message_effect_id,
+                 "allow_paid_stars" => allow_paid_stars, "suggested_post" => suggested_post }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
       request = TL.make("messages.sendMessage", fields)
       result = call(request)
@@ -420,24 +448,57 @@ module Telethon
       response_message(request, result, peer)
     end
 
-    # Replaces a message's text (in parse_mode, as send_message). Answers the edited Message.
-    def edit_message(entity, id, text, parse_mode: :default, formatting_entities: nil, link_preview: true,
-                     buttons: nil)
+    # Replaces a message's text or media (in parse_mode, as send_message). Answers the edited Message.
+    def edit_message(entity, id, text = nil, parse_mode: :default, attributes: nil, formatting_entities: nil,
+                     link_preview: true, file: nil, thumb: nil, force_document: false, buttons: nil,
+                     supports_streaming: false, schedule: nil)
       peer = input_peer_for(entity)
-      message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
+      id = id.id if id.is_a?(Message)
+      message, entities = if text.nil?
+                            [nil, nil]
+                          elsif formatting_entities
+                            [text, formatting_entities]
+                          else
+                            parse_message_text(text, parse_mode)
+                          end
+      media = if file
+                file_to_media(file, force_document, nil, nil, attributes, thumb, false, false,
+                              supports_streaming, nil, nil, nil)
+              end
+      schedule = schedule.to_i if schedule.is_a?(Time)
       request = TL.make("messages.editMessage", "peer" => peer, "id" => id, "message" => message,
-                                                "no_webpage" => !link_preview, "entities" => entities,
-                                                "reply_markup" => build_reply_markup(buttons))
+                                                "media" => media, "no_webpage" => !link_preview,
+                                                "entities" => entities, "reply_markup" => build_reply_markup(buttons),
+                                                "schedule_date" => schedule)
       response_message(request, call(request), peer)
     end
 
     # Forwards without the "Forwarded from" header when drop_author. Answers the new Messages, in order
     # (nil for any Telegram did not forward).
-    def forward_messages(to_entity, ids, from_entity, drop_author: false, silent: nil)
+    def forward_messages(to_entity, ids, from_entity, silent: nil, background: nil, with_my_score: nil,
+                         drop_author: false, drop_media_captions: false, noforwards: false,
+                         allow_paid_floodskip: false, top_msg_id: nil, reply_to: nil, as_album: nil,
+                         schedule: nil, schedule_repeat_period: nil, send_as: nil, quick_reply_shortcut: nil,
+                         message_effect_id: nil, video_timestamp: nil, allow_paid_stars: nil, suggested_post: nil)
+      _ = as_album
       peer = input_peer_for(to_entity)
-      request = TL.make("messages.forwardMessages", "from_peer" => input_peer_for(from_entity), "id" => ids,
-                                                    "to_peer" => peer, "random_id" => Array.new(ids.size) { random_long },
-                                                    "drop_author" => drop_author ? true : nil, "silent" => silent ? true : nil)
+      schedule = schedule.to_i if schedule.is_a?(Time)
+      sender = send_as && get_input_entity(send_as)
+      reply_id = reply_to.is_a?(Message) ? reply_to.id : reply_to
+      fields = { "from_peer" => input_peer_for(from_entity), "id" => ids, "to_peer" => peer,
+                 "random_id" => Array.new(ids.size) { random_long },
+                 "drop_author" => drop_author ? true : nil, "silent" => silent ? true : nil,
+                 "background" => background ? true : nil, "with_my_score" => with_my_score ? true : nil,
+                 "drop_media_captions" => drop_media_captions ? true : nil,
+                 "noforwards" => noforwards ? true : nil,
+                 "allow_paid_floodskip" => allow_paid_floodskip ? true : nil,
+                 "top_msg_id" => top_msg_id, "schedule_date" => schedule,
+                 "schedule_repeat_period" => schedule_repeat_period, "send_as" => sender,
+                 "quick_reply_shortcut" => quick_reply_shortcut, "effect" => message_effect_id,
+                 "video_timestamp" => video_timestamp, "allow_paid_stars" => allow_paid_stars,
+                 "suggested_post" => suggested_post }
+      fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_id) if reply_id
+      request = TL.make("messages.forwardMessages", fields)
       response_messages(request, call(request), peer)
     end
 
@@ -466,6 +527,14 @@ module Telethon
     end
 
     private
+
+    def get_comment_data(peer, comment_to)
+      msg_id = comment_to.is_a?(Message) ? comment_to.id : comment_to
+      res = call(TL.make("messages.getDiscussionMessage", "peer" => peer, "msg_id" => msg_id))
+      msg = res["messages"][0]
+      discussion = res["chats"].find { |c| Client.peer_id(c) == Client.peer_id(msg["peer_id"]) }
+      [discussion ? get_input_entity(discussion) : peer, msg["id"]]
+    end
 
     def pin(entity, id, unpin, notify, pm_oneside)
       peer = input_peer_for(entity)

@@ -20,7 +20,8 @@ module Telethon
   #   tg forward CHAT ID [ID ...] [--from CHAT] [--delete-source]
   #
   # CHAT is a numeric id (-1001874396477), a @username, or "me". The session is the whole account, so
-  # it is kept readable by its owner only, in $TG_HOME (else $DOJO_TG_HOME, else ~/.config/tg). Every
+  # it is kept readable by its owner only, in $TG_HOME (else $DOJO_TG_HOME, else ~/.config/tg), or for
+  # `--account NAME` (or $TG_ACCOUNT) in its accounts/NAME directory. Every
   # command but login refuses to prompt, so it can run over a non-interactive ssh.
   module CLI
     class Failure < StandardError
@@ -36,45 +37,7 @@ module Telethon
     EXIT_RPC_ERROR = 4
     EXIT_CONNECTION = 5
 
-    USAGE = <<~TEXT
-      usage: tg COMMAND [ARGS]
-
-      commands:
-        login [--qr | --bot-token]       log in interactively (or as a bot via TG_BOT_TOKEN/stdin)
-        logout [--json]                  log out and remove the saved session
-        2fa set|remove [--hint H] [--json]
-                                         set, change, or remove the account's 2FA password
-        import-session [FILE | --string]
-                                         take over a Telethon .session or StringSession (via TG_SESSION_STRING/stdin)
-        export-session                   print the current session as a Telethon StringSession (stdout only)
-        whoami                           show the logged-in account
-        topics CHAT                      list a forum's topics
-        read CHAT [--limit N] [--topic ID] [--json]
-                                         human-readable message history
-        search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
-                                         search messages in a chat or globally
-        export CHAT [--topic ID] [--limit N | --all] [--before ID] [--out FILE]
-                                         newest messages as JSON
-        download CHAT ID... [--out DIR]  save messages' attachments (owner-only files)
-        delete CHAT ID... [--yes]        delete messages for everyone
-        send CHAT TEXT [--topic ID] [--file PATH]...
-                                         send a message; with --file, documents with TEXT as caption
-        edit CHAT ID TEXT                replace the text (or caption) of a message you sent
-        forward CHAT ID... [--from CHAT] [--delete-source]
-                                         forward without the "Forwarded from" header (default from: me)
-        inline BOT QUERY [--pick N] [--to CHAT] [--json]
-                                         query an inline bot, optionally sending result N
-        click CHAT ID BUTTON [--json]    click a message's button by index or text
-        --version
-
-      exit codes:
-        0  ok
-        1  failure
-        2  usage error
-        3  not logged in
-        4  Telegram refused (RPC error)
-        5  connection failed
-    TEXT
+    USAGE = Table.format_help
 
     module_function
 
@@ -85,20 +48,120 @@ module Telethon
       dir
     end
 
+    ACCOUNT_NAME = /\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\z/
+
+    # A named account lives in HOME/accounts/NAME; the default one in HOME itself, as before.
+    def account_home(base, account)
+      name = resolve_account(base, account)
+      name ? File.join(base, "accounts", name) : base
+    end
+
+    # The saved account that --account means, as its directory name, or nil for the default account.
+    # It may be a name, "default", the @username, or the numeric user id of a saved account.
+    def resolve_account(base, account)
+      return nil if account.nil? || account.empty? || account == "default"
+      return account if account.match?(ACCOUNT_NAME) && File.directory?(File.join(base, "accounts", account))
+
+      by_identity = account.start_with?("@") || account.match?(/\A\d+\z/)
+      raise UsageError, "bad account name #{account.inspect} (letters, digits, _ . -)" unless by_identity || account.match?(ACCOUNT_NAME)
+      return account unless by_identity # a new name: `tg --account NAME login` makes it
+
+      wanted = account.delete_prefix("@").downcase
+      found = accounts(base).find do |item|
+        item["id"].to_s == account || (item["username"] && item["username"].downcase == wanted)
+      end
+      raise NotLoggedIn, "No saved account is #{account}: see `tg accounts`." unless found
+
+      found["name"] == "default" ? nil : found["name"]
+    end
+
+    # The accounts saved under base, read from disk only: the default one (if set up) and each
+    # accounts/NAME, as {"name", "dir", "username", "id", "logged_in"}.
+    def accounts(base)
+      items = []
+      items << account_entry("default", base) if File.exist?(File.join(base, "config.json"))
+      dir = File.join(base, "accounts")
+      if File.directory?(dir)
+        Dir.children(dir).sort.each do |name|
+          path = File.join(dir, name)
+          items << account_entry(name, path) if File.directory?(path) && name.match?(ACCOUNT_NAME)
+        end
+      end
+      items
+    end
+
+    def account_entry(name, dir)
+      config = read_json(File.join(dir, "config.json"))
+      session = read_json(File.join(dir, "session.json"))
+      user_id = session["user_id"]
+      # A session file alone is not a login: tg writes one as soon as it connects. Signing in records the
+      # user id in it (and login the username in config.json).
+      logged_in = File.exist?(File.join(dir, "session.json")) && (!user_id.nil? || !config["account"].nil?)
+      { "name" => name, "dir" => dir, "username" => config["account"], "id" => user_id, "logged_in" => logged_in }
+    end
+
+    def read_json(path)
+      File.exist?(path) ? JSON.parse(File.read(path, encoding: "UTF-8")) : {}
+    end
+
+    # Takes --account NAME (or --account=NAME) out of argv, before any `--`; else $TG_ACCOUNT.
+    def extract_account(args)
+      account = nil
+      i = 0
+      while i < args.size
+        arg = args[i]
+        break if arg == "--"
+
+        if arg == "--account"
+          raise UsageError, "--account needs a value" if i + 1 >= args.size
+
+          account = args[i + 1]
+          args.slice!(i, 2)
+        elsif arg.start_with?("--account=")
+          account = arg.split("=", 2)[1]
+          args.slice!(i, 1)
+        else
+          i += 1
+        end
+      end
+      account = ENV.fetch("TG_ACCOUNT", "").strip if account.nil?
+      account.empty? ? nil : account
+    end
+
     # Answers the exit status. client_factory makes the connected client from the config; tests replace it.
     def run(argv, client_factory: nil, input: $stdin, out: $stdout, err: $stderr)
       args = argv.dup
+      account = extract_account(args)
       command = args.shift
-      if command.nil? || %w[-h --help help].include?(command)
-        out.print USAGE
-        return command.nil? ? 2 : 0
+      if command.nil? || %w[-h --help].include?(command)
+        out.print Table.format_help
+        return command.nil? ? EXIT_USAGE : EXIT_OK
+      end
+      if command == "help"
+        if args.empty?
+          out.print Table.format_help
+          return EXIT_OK
+        end
+        entry = Table.find(args[0])
+        unless entry
+          err.puts "tg: unknown command #{args[0]} (see tg --help)"
+          return EXIT_USAGE
+        end
+        out.print Table.format_command_help(entry)
+        return EXIT_OK
       end
       if %w[--version -v].include?(command)
         out.puts "tg #{VERSION} (telethon.rb, a port of #{UPSTREAM}, layer #{TL::LAYER})"
-        return 0
+        return EXIT_OK
+      end
+      if (args == ["--help"] || args == ["-h"]) && (entry = Table.find(command))
+        out.print Table.format_command_help(entry)
+        return EXIT_OK
       end
       begin
-        Commands.new(home, client_factory, input, out, err).dispatch(command, args)
+        account = resolve_account(home, account)
+        Commands.new(account_home(home, account), client_factory, input, out, err,
+                     base_home: home, account: account).dispatch(command, args)
       ensure
         out.flush # what a command printed comes before its failure on stderr, even when piped
       end

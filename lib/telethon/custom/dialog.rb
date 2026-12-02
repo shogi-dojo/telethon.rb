@@ -133,6 +133,11 @@ module Telethon
                            "folder_peers" => [TL.make("inputFolderPeer", "peer" => @input_entity, "folder_id" => folder)]))
     end
 
+    # Leaves a channel or group and deletes the dialog.
+    def delete(revoke: false)
+      @client.delete_dialog(@input_entity, revoke: revoke)
+    end
+
     def to_s
       "#<Telethon::Dialog #{@id} #{@name.inspect}>"
     end

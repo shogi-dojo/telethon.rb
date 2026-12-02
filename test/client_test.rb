@@ -441,3 +441,68 @@ A.test("sign_in supports bot_token and remembers bot flag, while keeping positio
   A.assert_equal 11, user["id"]
   A.assert_equal false, client.session.bot
 end
+
+A.test("send_message, edit_message, forward_messages support schedule/send_as/comment_to; Dialog#delete, QRLogin#token, get_me(input_peer:)") do
+  client, sender, = client_with do |r|
+    case r.name
+    when "messages.sendMessage"
+      msg = message(101, from: 11, text: r["message"])
+      make("updates", "updates" => [make("updateMessageID", "id" => 101, "random_id" => r["random_id"]),
+                                    make("updateNewScheduledMessage", "message" => msg)],
+                      "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
+    when "messages.editMessage"
+      msg = message(r["id"], from: 11, text: r["message"])
+      make("updates", "updates" => [make("updateEditChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                      "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
+    when "messages.forwardMessages"
+      msg = message(202, from: 11, text: "")
+      make("updates", "updates" => [make("updateMessageID", "id" => 202, "random_id" => r["random_id"][0]),
+                                    make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
+                      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+    when "channels.leaveChannel"
+      make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+    when "auth.exportLoginToken"
+      make("auth.loginToken", "expires" => 1000, "token" => "tok-bytes".b)
+    when "users.getUsers"
+      [ALICE]
+    end
+  end
+  client.remember(ALICE)
+  client.remember(CHANNEL)
+
+  sent = client.send_message(CHANNEL, "later", schedule: Time.at(1_800_000_000), send_as: ALICE, background: true)
+  A.assert_equal 101, sent.id
+  send_req = sender.requests.find { |r| r.name == "messages.sendMessage" }
+  A.assert_equal 1_800_000_000, send_req["schedule_date"]
+  A.assert_equal 11, send_req["send_as"]["user_id"]
+  A.assert_equal true, send_req["background"]
+
+  client.edit_message(CHANNEL, 101, "edited", schedule: 1_800_000_060)
+  edit_req = sender.requests.find { |r| r.name == "messages.editMessage" }
+  A.assert_equal 1_800_000_060, edit_req["schedule_date"]
+
+  client.forward_messages(CHANNEL, [101], ALICE, schedule: 1_800_000_120, send_as: ALICE, reply_to: 5, noforwards: true)
+  fwd_req = sender.requests.find { |r| r.name == "messages.forwardMessages" }
+  A.assert_equal 1_800_000_120, fwd_req["schedule_date"]
+  A.assert_equal 11, fwd_req["send_as"]["user_id"]
+  A.assert_equal 5, fwd_req["reply_to"]["reply_to_msg_id"]
+  A.assert_equal true, fwd_req["noforwards"]
+
+  # Dialog#delete delegates to delete_dialog
+  raw_dialog = make("dialog", "peer" => make("peerChannel", "channel_id" => CHANNEL["id"]), "top_message" => 1,
+                              "read_inbox_max_id" => 0, "read_outbox_max_id" => 0, "unread_count" => 0,
+                              "unread_mentions_count" => 0, "unread_reactions_count" => 0,
+                              "notify_settings" => make("peerNotifySettings"))
+  dlg = Telethon::Dialog.new(client, raw_dialog, { Telethon::Client.peer_id(CHANNEL) => CHANNEL }, nil)
+  dlg.delete
+  A.assert sender.requests.any? { |r| r.name == "channels.leaveChannel" }
+
+  # QRLogin#token
+  qr = client.qr_login(ignored_ids: [1])
+  A.assert_equal "tok-bytes".b, qr.token
+
+  # get_me(input_peer: true)
+  ip = client.get_me(input_peer: true)
+  A.assert_equal "inputPeerUser", ip.name
+  A.assert_equal 11, ip["user_id"]
+end
