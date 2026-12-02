@@ -593,7 +593,7 @@ end
 A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default account's API id") do
   home = Dir.mktmpdir
   Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h", "account": "main"}')
-  Telethon::PrivateFiles.write(File.join(home, "session.json"), "{}")
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 5}')
   work = File.join(home, "accounts", "work")
   Telethon::PrivateFiles.directory(work)
   Telethon::PrivateFiles.write(File.join(work, "config.json"), '{"account": "other"}')
@@ -614,14 +614,14 @@ A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default accou
 
   listed = run.call(["accounts", "--account", "work", "--json"])
   A.assert_equal 0, listed[0]
-  A.assert_equal [{ "name" => "default", "username" => "main", "logged_in" => true, "current" => false },
-                  { "name" => "work", "username" => "other", "logged_in" => false, "current" => true }],
+  A.assert_equal [{ "name" => "default", "username" => "main", "id" => 5, "logged_in" => true, "current" => false },
+                  { "name" => "work", "username" => "other", "id" => nil, "logged_in" => false, "current" => true }],
                  JSON.parse(listed[1])
 
   ENV["TG_ACCOUNT"] = "work"
   plain = run.call(["accounts"])
-  A.assert plain[1].include?("* work\t@other\tnot logged in"), plain[1]
-  A.assert plain[1].include?("  default\t@main\tlogged in"), plain[1]
+  A.assert plain[1].include?("* work\t@other\t-\tnot logged in"), plain[1]
+  A.assert plain[1].include?("  default\t@main\t5\tlogged in"), plain[1]
 
   bad = run.call(["--account", "../x", "whoami"])
   A.assert_equal 2, bad[0]
@@ -658,6 +658,52 @@ A.test("an account mid-login is not logged in, and runs on the default account's
   A.assert_equal 3, Telethon::CLI.run(["--account", "half", "whoami"], client_factory: factory,
                                       input: FakeInput.new("", false), out: StringIO.new, err: StringIO.new)
   A.assert_equal [7], seen
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
+end
+
+A.test("--account matches a saved account by @username or user id, and accounts rename renames one") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h", "account": "Main"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 5}')
+  dojo = File.join(home, "accounts", "second")
+  Telethon::PrivateFiles.directory(dojo)
+  Telethon::PrivateFiles.write(File.join(dojo, "config.json"), '{"account": "Dojo"}')
+  Telethon::PrivateFiles.write(File.join(dojo, "session.json"), '{"user_id": 42}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  run = lambda do |argv|
+    out = StringIO.new
+    err = StringIO.new
+    [Telethon::CLI.run(argv, input: FakeInput.new("", false), out: out, err: err), out.string, err.string]
+  end
+  current = ->(argv) { JSON.parse(run.call(argv + ["accounts", "--json"])[1]).find { |a| a["current"] }["name"] }
+  A.assert_equal "second", current.call(["--account", "@dojo"])
+  A.assert_equal "second", current.call(["--account", "42"])
+  A.assert_equal "default", current.call(["--account", "@main"])
+  A.assert_equal "default", current.call(["--account", "5"])
+  A.assert_equal "default", current.call(["--account", "default"])
+  missing = run.call(["--account", "@nobody", "accounts"])
+  A.assert_equal 3, missing[0]
+  A.assert missing[2].include?("No saved account is @nobody"), missing[2]
+
+  A.assert_equal 2, run.call(%w[accounts rename second])[0]
+  A.assert_equal 2, run.call(%w[accounts rename second 123])[0]
+  A.assert_equal 2, run.call(%w[accounts rename second default])[0]
+  A.assert_equal 1, run.call(%w[accounts rename default x])[0]
+  A.assert_equal 1, run.call(%w[accounts rename nope x])[0]
+  renamed = run.call(%w[accounts rename @Dojo dojo])
+  A.assert_equal [0, "Renamed account second to dojo.\n"], renamed[0, 2]
+  A.assert File.exist?(File.join(home, "accounts", "dojo", "session.json"))
+  A.assert !File.exist?(dojo)
+  A.assert_equal "dojo", current.call(["--account", "42"])
+  gone = run.call(%w[--account second whoami])
+  A.assert_equal 3, gone[0]
+  A.assert gone[2].include?("No saved account is second"), gone[2]
+  Telethon::PrivateFiles.directory(File.join(home, "accounts", "other"))
+  A.assert_equal 1, run.call(%w[accounts rename dojo other])[0]
 ensure
   ENV["TG_HOME"] = saved[0]
   ENV["TG_ACCOUNT"] = saved[1]

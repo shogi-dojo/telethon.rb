@@ -52,10 +52,56 @@ module Telethon
 
     # A named account lives in HOME/accounts/NAME; the default one in HOME itself, as before.
     def account_home(base, account)
-      return base if account.nil? || account.empty?
-      raise UsageError, "bad account name #{account.inspect} (letters, digits, _ . -)" unless account.match?(ACCOUNT_NAME)
+      name = resolve_account(base, account)
+      name ? File.join(base, "accounts", name) : base
+    end
 
-      File.join(base, "accounts", account)
+    # The saved account that --account means, as its directory name, or nil for the default account.
+    # It may be a name, "default", the @username, or the numeric user id of a saved account.
+    def resolve_account(base, account)
+      return nil if account.nil? || account.empty? || account == "default"
+      return account if account.match?(ACCOUNT_NAME) && File.directory?(File.join(base, "accounts", account))
+
+      by_identity = account.start_with?("@") || account.match?(/\A\d+\z/)
+      raise UsageError, "bad account name #{account.inspect} (letters, digits, _ . -)" unless by_identity || account.match?(ACCOUNT_NAME)
+      return account unless by_identity # a new name: `tg --account NAME login` makes it
+
+      wanted = account.delete_prefix("@").downcase
+      found = accounts(base).find do |item|
+        item["id"].to_s == account || (item["username"] && item["username"].downcase == wanted)
+      end
+      raise NotLoggedIn, "No saved account is #{account}: see `tg accounts`." unless found
+
+      found["name"] == "default" ? nil : found["name"]
+    end
+
+    # The accounts saved under base, read from disk only: the default one (if set up) and each
+    # accounts/NAME, as {"name", "dir", "username", "id", "logged_in"}.
+    def accounts(base)
+      items = []
+      items << account_entry("default", base) if File.exist?(File.join(base, "config.json"))
+      dir = File.join(base, "accounts")
+      if File.directory?(dir)
+        Dir.children(dir).sort.each do |name|
+          path = File.join(dir, name)
+          items << account_entry(name, path) if File.directory?(path) && name.match?(ACCOUNT_NAME)
+        end
+      end
+      items
+    end
+
+    def account_entry(name, dir)
+      config = read_json(File.join(dir, "config.json"))
+      session = read_json(File.join(dir, "session.json"))
+      user_id = session["user_id"]
+      # A session file alone is not a login: tg writes one as soon as it connects. Signing in records the
+      # user id in it (and login the username in config.json).
+      logged_in = File.exist?(File.join(dir, "session.json")) && (!user_id.nil? || !config["account"].nil?)
+      { "name" => name, "dir" => dir, "username" => config["account"], "id" => user_id, "logged_in" => logged_in }
+    end
+
+    def read_json(path)
+      File.exist?(path) ? JSON.parse(File.read(path, encoding: "UTF-8")) : {}
     end
 
     # Takes --account NAME (or --account=NAME) out of argv, before any `--`; else $TG_ACCOUNT.
@@ -113,6 +159,7 @@ module Telethon
         return EXIT_OK
       end
       begin
+        account = resolve_account(home, account)
         Commands.new(account_home(home, account), client_factory, input, out, err,
                      base_home: home, account: account).dispatch(command, args)
       ensure

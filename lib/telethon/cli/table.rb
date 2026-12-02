@@ -110,16 +110,16 @@ module Telethon
         {
           name: "accounts",
           group: "Account",
-          usage: "accounts [--json]",
-          summary: "list the accounts saved here (pick one with --account NAME or TG_ACCOUNT)",
+          usage: "accounts [rename OLD NEW] [--json]",
+          summary: "list the saved accounts, or rename one (pick one with --account NAME|@username|id)",
           positionals: [],
           spec: { "--json" => :flag },
           json: true,
           options: {
             "--json" => "print accounts as JSON"
           },
-          example: "tg --account work login",
-          json_shape: '[{"name": "default", "username": "example_user", "logged_in": true, "current": true}]'
+          example: "tg accounts rename second work",
+          json_shape: '[{"name": "default", "username": "example_user", "id": 1, "logged_in": true, "current": true}]'
         },
         {
           name: "sessions",

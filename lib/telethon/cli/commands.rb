@@ -89,6 +89,10 @@ module Telethon
       end
 
       def load_config
+        if @account && !File.directory?(@home)
+          raise NotLoggedIn, "No saved account is #{@account}: see `tg accounts`, or `tg --account #{@account} login`."
+        end
+
         config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
         config = with_shared_api(config)
         raise NotLoggedIn, "Not set up: run `tg login` first (#{config_path} is missing)." unless config["api_id"]
