@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-02
+
+The 1.0 release: milestones M7 and M8 of [the roadmap](docs/ROADMAP.md). The library has every public
+Telethon client method, event and custom class (`rake parity`: 87 of 87), and its public API is now frozen
+under Semantic Versioning (see [the library guide](docs/library.md)). `tg` covers what Telethon can do.
+
+### Added
+
+- A complete `tg`: one command table (`lib/telethon/cli/table.rb`) drives option parsing, grouped
+  `tg --help`, `tg help COMMAND`, shell completion and the generated [docs/cli.md](docs/cli.md).
+  - Reading: `tg chats`, `info`, `listen`.
+  - Writing: `reply`, `pin`, `unpin`, `mark-read`, `react`, `draft`, `typing`, and `send` with
+    `--at`, `--album`, `--voice`, `--video-note` and `--media`.
+  - Chats: `members`, `admin`, `ban`, `kick`, `unban`, `permissions`, `admin-log`, `stats`, `join`,
+    `leave`, `archive`, `unarchive`, `delete-chat`, `profile-photos`.
+  - Account: `sessions` (and `--terminate`), `profile`.
+  - `tg call METHOD [JSON]` for any raw TL function, and `tg completion bash|zsh|fish`.
+  - `--json` on every command.
+- Several accounts side by side: `tg --account NAME` (or `TG_ACCOUNT`) keeps each account in
+  `TG_HOME/accounts/NAME`; the account in `TG_HOME` itself stays the default. `--account` also takes an
+  account's `@username` or numeric id. `tg accounts` lists them; `tg accounts rename OLD NEW` renames one.
+  A new account reuses the default account's API id and hash.
+- `TG_CONNECTION` picks `tg`'s transport (`tcp_full`, `tcp_abridged`, `tcp_intermediate`,
+  `tcp_obfuscated`, `tcp_obfuscated_intermediate`, `http`).
+- Documentation in `docs/`: install, getting started, the CLI reference, the library guide (with
+  example tests), differences from Telethon, and troubleshooting.
+
+### Fixed
+
+- The HTTP transport no longer hangs waiting for a result that Telegram sends in the answer to a later
+  request: it polls with `http_wait`.
+- `tg send --file` sends files as documents again, as before 0.4.0's CLI work; `--media` sends photos
+  and videos as media.
+- `tg sessions --terminate` asks before logging a session out, unless `--yes`.
+- `tg` writes an account's directory, and any missing parent, readable only by its owner.
+
 ## [0.4.0] — 2026-12-01
 
 Milestones M3 to M6 of [the roadmap](docs/ROADMAP.md): `rake parity` now finds every public Telethon

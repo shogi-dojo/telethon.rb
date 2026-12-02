@@ -45,7 +45,7 @@ table below. A few Python-only items are listed as not applicable, each with the
 | M5 | Bots (**done**) | Bot-token `sign_in`; `Button` and `build_reply_markup`; `CallbackQuery` and `InlineQuery` events; `inline_query`, `InlineBuilder`, `InlineResult(s)`; `Message#buttons` and `click`; Bot API file ids |
 | M6 | Network and sessions (**done**) | Full, abridged, intermediate, obfuscated and HTTP transports; SOCKS5, HTTP CONNECT and MTProxy (`set_proxy`, `TG_PROXY`); `MemorySession` and `StringSession`; `tg export-session`, `tg import-session --string`, and SQLite export via `sqlite3` |
 | M7 | Complete CLI (**done**) | Single command table (`lib/telethon/cli/table.rb`) drives parsing, grouped `tg --help`, `tg help COMMAND`, completion, and `docs/cli.md`; 45 commands across Account, Reading, Writing, Chats, Bots, and Other; `--json` on every command; `tg call METHOD [JSON]`; `tg completion bash\|zsh\|fish` |
-| M8 | Docs and 1.0 (**docs & API freeze done; 1.0.0 release ready**) | Plain-Markdown `docs/` (`install`, `getting-started`, generated `cli`, `library` with runnable example tests, `telethon-differences`, `troubleshooting`, `README`); 1.0 public API frozen; ready to tag 1.0.0 on approval |
+| M8 | Docs and 1.0 (**done: released as 1.0.0**) | Plain-Markdown `docs/` (`install`, `getting-started`, generated `cli`, `library` with runnable example tests, `telethon-differences`, `troubleshooting`, `README`); 1.0 public API frozen; released as 1.0.0 |
 
 ### `tg` at 1.0 (M7)
 
