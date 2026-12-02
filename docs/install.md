@@ -37,7 +37,7 @@ Examples:
 curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --dir /usr/local/bin
 
 # Pin a specific version
-curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 0.4.0
+curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 1.0.0
 ```
 
 ### Adding `tg` to your `PATH`
@@ -95,7 +95,7 @@ rm -f ~/.local/bin/tg
 If you prefer to download and verify an archive yourself:
 
 ```sh
-VERSION=0.4.0
+VERSION=1.0.0
 PLATFORM=linux-amd64   # or macos-arm64, linux-arm64
 BASE="https://github.com/shogi-dojo/telethon.rb/releases/download/v${VERSION}"
 
