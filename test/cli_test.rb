@@ -638,3 +638,27 @@ ensure
   ENV["TG_HOME"] = saved[0]
   ENV["TG_ACCOUNT"] = saved[1]
 end
+
+A.test("an account mid-login is not logged in, and runs on the default account's API id without a config") do
+  home = Dir.mktmpdir
+  Telethon::PrivateFiles.write(File.join(home, "config.json"), '{"api_id": 7, "api_hash": "h"}')
+  Telethon::PrivateFiles.write(File.join(home, "session.json"), '{"user_id": 1}')
+  half = File.join(home, "accounts", "half")
+  Telethon::PrivateFiles.directory(half)
+  Telethon::PrivateFiles.write(File.join(half, "session.json"), '{"user_id": null}')
+  saved = [ENV.fetch("TG_HOME", nil), ENV.fetch("TG_ACCOUNT", nil)]
+  ENV["TG_HOME"] = home
+  ENV["TG_ACCOUNT"] = nil
+  seen = []
+  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  out = StringIO.new
+  A.assert_equal 0, Telethon::CLI.run(["accounts", "--json"], client_factory: factory,
+                                      input: FakeInput.new("", false), out: out, err: StringIO.new)
+  A.assert_equal [true, false], JSON.parse(out.string).map { |a| a["logged_in"] }
+  A.assert_equal 3, Telethon::CLI.run(["--account", "half", "whoami"], client_factory: factory,
+                                      input: FakeInput.new("", false), out: StringIO.new, err: StringIO.new)
+  A.assert_equal [7], seen
+ensure
+  ENV["TG_HOME"] = saved[0]
+  ENV["TG_ACCOUNT"] = saved[1]
+end

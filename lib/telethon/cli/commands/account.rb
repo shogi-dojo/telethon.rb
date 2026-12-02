@@ -246,8 +246,16 @@ module Telethon
         config_file = File.join(dir, "config.json")
         config = File.exist?(config_file) ? JSON.parse(File.read(config_file, encoding: "UTF-8")) : {}
         current = name == "default" ? @account.nil? : @account == name
-        { "name" => name, "username" => config["account"], "logged_in" => File.exist?(File.join(dir, "session.json")),
-          "current" => current }
+        { "name" => name, "username" => config["account"], "logged_in" => signed_in?(dir, config), "current" => current }
+      end
+
+      # A session file alone is not a login: tg writes one as soon as it connects. Signing in records the
+      # user id in it (and login the username in config.json).
+      def signed_in?(dir, config)
+        session_file = File.join(dir, "session.json")
+        return false unless File.exist?(session_file)
+
+        !JSON.parse(File.read(session_file, encoding: "UTF-8"))["user_id"].nil? || !config["account"].nil?
       end
 
       def sessions_command(args)

@@ -89,9 +89,11 @@ module Telethon
       end
 
       def load_config
-        raise NotLoggedIn, "Not set up: run `tg login` first (#{config_path} is missing)." unless File.exist?(config_path)
+        config = File.exist?(config_path) ? JSON.parse(File.read(config_path, encoding: "UTF-8")) : {}
+        config = with_shared_api(config)
+        raise NotLoggedIn, "Not set up: run `tg login` first (#{config_path} is missing)." unless config["api_id"]
 
-        with_shared_api(JSON.parse(File.read(config_path, encoding: "UTF-8")))
+        config
       end
 
       # A named account without its own API id/hash borrows the default account's: they belong to the
