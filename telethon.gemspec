@@ -21,6 +21,8 @@ Gem::Specification.new do |spec|
   spec.metadata["bug_tracker_uri"] = "https://github.com/shogi-dojo/telethon.rb/issues"
   spec.metadata["changelog_uri"] = "https://github.com/shogi-dojo/telethon.rb/blob/main/CHANGELOG.md"
   spec.metadata["rubygems_mfa_required"] = "true"
+  spec.metadata["spinel_verified"] = "2026.11.29"
+  spec.metadata["spinel_ci_uri"] = "https://github.com/shogi-dojo/telethon.rb/actions/workflows/spinel.yml"
 
   spec.files = Dir.chdir(__dir__) do
     Dir["{lib,exe,data}/**/*", "LICENSE", "README.md", "CHANGELOG.md", "telethon.gemspec"]
