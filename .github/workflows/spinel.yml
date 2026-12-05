@@ -1,0 +1,30 @@
+name: Spinel
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  spinel:
+    name: Spinel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+
+      - name: Build native binary and run Spinel parity tests
+        uses: shogi-dojo/spinel-check@main
+        with:
+          command: "bundle exec rake build_native spin_test"

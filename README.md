@@ -1,5 +1,7 @@
 # telethon.rb
 
+[![Spinel-compatible](https://img.shields.io/github/actions/workflow/status/shogi-dojo/telethon.rb/spinel.yml?branch=main&label=Spinel-compatible)](https://github.com/shogi-dojo/telethon.rb/actions/workflows/spinel.yml)
+
 A Ruby port of [Telethon](https://codeberg.org/Lonami/Telethon) (v1.46, layer 234) with a complete `tg` CLI. It runs as a Telegram **user account** (or bot), so it can read history, manage chats, and delete messages of any age — things the Bot API cannot do.
 
 - **Zero runtime dependencies:** ships as the `telethon` Ruby gem and as a standalone native `tg` binary compiled with [Spinel](https://github.com/matz/spinel).
