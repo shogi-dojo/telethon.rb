@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Spinel compatibility CI workflow (`.github/workflows/spinel.yml`) running `rake build_native spin_test` via `shogi-dojo/spinel-check`, with a README status badge and `spinel_verified` / `spinel_ci_uri` gem metadata.
+
 ## [1.0.0] — 2026-12-02
 
 The 1.0 release: milestones M7 and M8 of [the roadmap](docs/ROADMAP.md). The library has every public
