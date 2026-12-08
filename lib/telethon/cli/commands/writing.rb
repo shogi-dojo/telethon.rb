@@ -48,46 +48,142 @@ module Telethon
             path
           end
         end
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         voice_note = opts["--voice"] ? true : false
         video_note = opts["--video-note"] ? true : false
         # Files go as documents unless --media, as tg send always did: scripts rely on the file arriving intact.
         force_document = !(opts["--media"] || voice_note || video_note)
         with_client do |client|
           chat = client.get_entity(rest[0])
-          if inputs.empty?
-            sent = client.send_message(chat, rest[1], reply_to: topic, schedule: schedule)
-            if opts["--json"]
-              @out.puts JSON.generate("ok" => true, "ids" => [sent&.id],
-                                      "messages" => sent ? [message_summary(sent)] : [])
-            else
-              @out.puts "Sent message #{sent&.id}."
-            end
+          sent = deliver(client, chat, rest[1], inputs, topic: topic, schedule: schedule, parse_mode: parse_mode,
+                                                        album: opts["--album"] ? true : false, voice_note: voice_note,
+                                                        video_note: video_note, force_document: force_document,
+                                                        progress: inputs.any?)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
+                                    "messages" => sent.compact.map { |m| message_summary(m) })
           else
-            show_progress = @err.respond_to?(:tty?) && @err.tty?
-            err = @err
-            cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
-            payload = (opts["--album"] || inputs.size > 1) ? inputs : inputs[0]
-            sent = client.send_file(chat, payload, caption: rest[1], reply_to: topic, schedule: schedule,
-                                                   voice_note: voice_note, video_note: video_note,
-                                                   force_document: force_document, progress_callback: cb)
-            @err.puts if show_progress
-            sent = [sent] unless sent.is_a?(Array)
-            if opts["--json"]
-              @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
-                                      "messages" => sent.compact.map { |m| message_summary(m) })
-            else
-              @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
-            end
+            @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
           end
         end
+      end
+
+      # Sends one message per JSON line of FILE (or stdin) over a single connection:
+      #   {"chat": "@channel", "text": "...", "files": ["a.jpg"], "media": true, "parse_mode": "html"}
+      # chat is a string (numeric ids too); files, media and parse_mode are optional. A line that
+      # cannot be sent is reported and the batch goes on; the exit status is 1 if any line failed.
+      def send_batch(args)
+        rest, opts = parse_for("send-batch", args)
+        default_mode = Args.parse_mode(opts["--parse-mode"])
+        pause = opts["--pause"] ? Args.seconds(opts["--pause"], "--pause") : 1.0
+        lines = batch_lines(rest[0])
+        json = opts["--json"] ? true : false
+        failed = 0
+        attempted = 0
+        with_client do |client|
+          chats = {}
+          lines.each_with_index do |line, index|
+            next if line.strip.empty?
+
+            sleep(pause) if attempted.positive? && pause.positive?
+            attempted += 1
+            ids, error = batch_send_line(client, chats, line, default_mode)
+            failed += 1 if error
+            report_batch_line(index + 1, ids, error, json)
+          end
+        end
+        fail!("#{failed} of #{attempted} messages failed") if failed.positive?
+      end
+
+      def batch_lines(path)
+        if path.nil? || path == "-"
+          lines = []
+          while (line = @input.gets)
+            lines << line
+          end
+          return lines
+        end
+        fail!("no such file: #{path}") unless File.file?(path)
+        File.read(path, encoding: "UTF-8").lines
+      end
+
+      # [ids, nil] once the line is sent, or [nil, error message].
+      def batch_send_line(client, chats, line, default_mode)
+        spec = JSON.parse(line)
+        return [nil, "each line must be a JSON object"] unless spec.is_a?(Hash)
+
+        chat_name = spec["chat"]
+        return [nil, "\"chat\" must be a non-empty string"] unless chat_name.is_a?(String) && !chat_name.empty?
+
+        text = spec["text"] || ""
+        return [nil, "\"text\" must be a string"] unless text.is_a?(String)
+
+        files = spec["files"] || []
+        return [nil, "\"files\" must be a list of paths"] unless files.is_a?(Array) && files.all? { |f| f.is_a?(String) }
+
+        missing = files.find { |f| !File.file?(f) }
+        return [nil, "no such file: #{missing}"] if missing
+        return [nil, "nothing to send: no text and no files"] if text.empty? && files.empty?
+
+        mode = default_mode
+        if spec.key?("parse_mode")
+          return [nil, "\"parse_mode\" must be a string"] unless spec["parse_mode"].is_a?(String)
+
+          mode = Args.parse_mode(spec["parse_mode"])
+        end
+        chats[chat_name] ||= client.get_entity(chat_name)
+        sent = deliver(client, chats[chat_name], text, files, parse_mode: mode, force_document: spec["media"] != true)
+        [sent.map { |m| m&.id }, nil]
+      rescue JSON::ParserError => e
+        [nil, "not JSON: #{e.message.lines.first.to_s.strip}"]
+      rescue UsageError => e
+        [nil, e.message]
+      rescue RPCError => e
+        [nil, "Telegram refused: #{e.message}"]
+      rescue Error => e
+        raise if e.is_a?(TransportError) # the connection is gone: the rest of the batch cannot go either
+
+        [nil, e.message]
+      rescue ArgumentError => e
+        [nil, e.message]
+      end
+
+      def report_batch_line(number, ids, error, json)
+        if json
+          result = error ? { "line" => number, "ok" => false, "error" => error } : { "line" => number, "ok" => true, "ids" => ids }
+          @out.puts JSON.generate(result)
+        elsif error
+          @out.puts "line #{number}: failed: #{error}"
+        else
+          @out.puts "line #{number}: sent message #{ids.join(', ')}"
+        end
+        @out.flush
+      end
+
+      # Sends text to chat, or inputs (paths or an IO) with text as their caption: answers the sent
+      # messages, several for an album. progress shows the upload on a terminal's stderr.
+      def deliver(client, chat, text, inputs, topic: nil, schedule: nil, parse_mode: "markdown", album: false,
+                  voice_note: false, video_note: false, force_document: true, progress: false)
+        return [client.send_message(chat, text, reply_to: topic, schedule: schedule, parse_mode: parse_mode)] if inputs.empty?
+
+        show_progress = progress && @err.respond_to?(:tty?) && @err.tty?
+        err = @err
+        cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
+        payload = (album || inputs.size > 1) ? inputs : inputs[0]
+        sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule: schedule,
+                                               parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
+                                               force_document: force_document, progress_callback: cb)
+        @err.puts if show_progress
+        sent.is_a?(Array) ? sent : [sent]
       end
 
       def reply_command(args)
         rest, opts = parse_for("reply", args)
         id = Args.positive_int(rest[1], "message id")
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         with_client do |client|
           chat = client.get_entity(rest[0])
-          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id)
+          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id, parse_mode: parse_mode)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => sent&.id, "message" => sent && message_summary(sent))
           else
@@ -242,8 +338,9 @@ module Telethon
       def edit(args)
         rest, opts = parse_for("edit", args)
         id = Args.positive_int(rest[1], "message id")
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         with_client do |client|
-          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2])
+          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2], parse_mode: parse_mode)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => edited ? edited.id : id,
                                     "message" => edited && message_summary(edited))

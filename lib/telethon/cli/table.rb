@@ -300,11 +300,13 @@ module Telethon
         {
           name: "send",
           group: "Writing",
-          usage: "send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--json]",
+          usage: "send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] " \
+                 "[--parse-mode MODE] [--json]",
           summary: "send a message or media (supports scheduling via --at)",
           positionals: %w[CHAT TEXT],
           spec: { "--topic" => :value, "--at" => :value, "--file" => :list, "--voice" => :flag,
-                  "--video-note" => :flag, "--album" => :flag, "--media" => :flag, "--json" => :flag },
+                  "--video-note" => :flag, "--album" => :flag, "--media" => :flag, "--parse-mode" => :value,
+                  "--json" => :flag },
           json: true,
           options: {
             "--topic" => "forum topic ID to post in",
@@ -314,20 +316,39 @@ module Telethon
             "--video-note" => "send video file as a round video note",
             "--album" => "group attached files as an album",
             "--media" => "send photos and videos as media (default: as documents, uncompressed)",
+            "--parse-mode" => "how TEXT is formatted: markdown (default), html, or plain (sent exactly as written)",
             "--json" => "print sent messages as JSON"
           },
-          example: "tg send me \"hello world\" --at +10m",
+          example: "tg send me \"<b>hello</b> world\" --parse-mode html --at +10m",
           json_shape: '{"ok": true, "ids": [42], "messages": [...]}'
+        },
+        {
+          name: "send-batch",
+          group: "Writing",
+          usage: "send-batch [FILE] [--parse-mode MODE] [--pause SECONDS] [--json]",
+          summary: "send many messages over one connection, from JSON lines in FILE (or stdin)",
+          positionals: [],
+          spec: { "--parse-mode" => :value, "--pause" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--parse-mode" => "default format of each text: markdown (default), html, or plain; a line's \"parse_mode\" wins",
+            "--pause" => "seconds to wait between messages (default 1)",
+            "--json" => "print one JSON result per input line"
+          },
+          example: "tg send-batch posts.jsonl --parse-mode html --json   # a line: " \
+                   "{\"chat\": \"@channel\", \"text\": \"<b>hi</b>\", \"files\": [\"a.jpg\"], \"media\": true}",
+          json_shape: '{"line": 1, "ok": true, "ids": [42]} or {"line": 2, "ok": false, "error": "..."}, one per line'
         },
         {
           name: "reply",
           group: "Writing",
-          usage: "reply CHAT ID TEXT [--json]",
+          usage: "reply CHAT ID TEXT [--parse-mode MODE] [--json]",
           summary: "reply to a specific message",
           positionals: %w[CHAT ID TEXT],
-          spec: { "--json" => :flag },
+          spec: { "--parse-mode" => :value, "--json" => :flag },
           json: true,
           options: {
+            "--parse-mode" => "how TEXT is formatted: markdown (default), html, or plain (sent exactly as written)",
             "--json" => "print sent message as JSON"
           },
           example: "tg reply me 42 \"got it\"",
@@ -431,12 +452,13 @@ module Telethon
         {
           name: "edit",
           group: "Writing",
-          usage: "edit CHAT ID TEXT [--json]",
+          usage: "edit CHAT ID TEXT [--parse-mode MODE] [--json]",
           summary: "replace the text (or caption) of a message you sent",
           positionals: %w[CHAT ID TEXT],
-          spec: { "--json" => :flag },
+          spec: { "--parse-mode" => :value, "--json" => :flag },
           json: true,
           options: {
+            "--parse-mode" => "how TEXT is formatted: markdown (default), html, or plain (sent exactly as written)",
             "--json" => "print edited message as JSON"
           },
           example: "tg edit me 42 \"updated text\"",

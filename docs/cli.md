@@ -69,6 +69,7 @@ renames one. A new account reuses the default account's API id and hash.
 |---|---|
 | [`tg delete`](#delete) | delete messages for everyone |
 | [`tg send`](#send) | send a message or media (supports scheduling via --at) |
+| [`tg send-batch`](#send-batch) | send many messages over one connection, from JSON lines in FILE (or stdin) |
 | [`tg reply`](#reply) | reply to a specific message |
 | [`tg pin`](#pin) | pin a message in a chat |
 | [`tg unpin`](#unpin) | unpin one message, or all messages when ID is omitted |
@@ -619,7 +620,7 @@ tg delete me 42 --yes
 send a message or media (supports scheduling via --at).
 
 ```sh
-tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--json]
+tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--parse-mode MODE] [--json]
 ```
 
 **Options**
@@ -633,6 +634,7 @@ tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-n
 | `--video-note` | send video file as a round video note |
 | `--album` | group attached files as an album |
 | `--media` | send photos and videos as media (default: as documents, uncompressed) |
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print sent messages as JSON |
 
 **JSON output**
@@ -644,7 +646,35 @@ tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-n
 **Example**
 
 ```sh
-tg send me "hello world" --at +10m
+tg send me "<b>hello</b> world" --parse-mode html --at +10m
+```
+
+#### `send-batch`
+
+send many messages over one connection, from JSON lines in FILE (or stdin).
+
+```sh
+tg send-batch [FILE] [--parse-mode MODE] [--pause SECONDS] [--json]
+```
+
+**Options**
+
+| Flag | Description |
+|---|---|
+| `--parse-mode` | default format of each text: markdown (default), html, or plain; a line's "parse_mode" wins |
+| `--pause` | seconds to wait between messages (default 1) |
+| `--json` | print one JSON result per input line |
+
+**JSON output**
+
+```json
+{"line": 1, "ok": true, "ids": [42]} or {"line": 2, "ok": false, "error": "..."}, one per line
+```
+
+**Example**
+
+```sh
+tg send-batch posts.jsonl --parse-mode html --json   # a line: {"chat": "@channel", "text": "<b>hi</b>", "files": ["a.jpg"], "media": true}
 ```
 
 #### `reply`
@@ -652,13 +682,14 @@ tg send me "hello world" --at +10m
 reply to a specific message.
 
 ```sh
-tg reply CHAT ID TEXT [--json]
+tg reply CHAT ID TEXT [--parse-mode MODE] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print sent message as JSON |
 
 **JSON output**
@@ -845,13 +876,14 @@ tg typing @example_user --action typing
 replace the text (or caption) of a message you sent.
 
 ```sh
-tg edit CHAT ID TEXT [--json]
+tg edit CHAT ID TEXT [--parse-mode MODE] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print edited message as JSON |
 
 **JSON output**

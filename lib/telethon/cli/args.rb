@@ -57,6 +57,26 @@ module Telethon
         [rest, options]
       end
 
+      PARSE_MODES = %w[markdown html plain].freeze
+
+      # --parse-mode VALUE as the client's parse_mode: "markdown" (tg's default) or "html", and nil for
+      # plain text, which is sent exactly as written.
+      def parse_mode(value)
+        return "markdown" if value.nil?
+
+        mode = value.downcase
+        raise UsageError, "--parse-mode must be markdown, html or plain: #{value}" unless PARSE_MODES.include?(mode)
+
+        mode == "plain" ? nil : mode
+      end
+
+      def seconds(value, what = "seconds")
+        number = Float(value, exception: false)
+        raise UsageError, "#{what} must be a number of seconds, zero or more: #{value}" if number.nil? || number.negative?
+
+        number
+      end
+
       def positive_int(value, what = "value")
         number = integer(value, what)
         raise UsageError, "#{what} must be a positive integer: #{value}" unless number.positive?

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `tg send`, `reply` and `edit` take `--parse-mode markdown|html|plain`. Markdown stays the default;
+  `plain` sends the text exactly as written, so a script can post text it did not write without
+  `**`, `__`, `` ` `` or `[x](y)` turning into formatting.
+- `tg send-batch [FILE]` sends many messages over one connection: one JSON object per line
+  (`chat`, `text`, optional `files`, `media`, `parse_mode`), with `--pause` between messages and
+  `--parse-mode` as the default. Each line is reported (`--json`: one result per line); a line that
+  fails does not stop the rest, and the exit status is 1 if any did.
+
 - Spinel compatibility CI workflow (`.github/workflows/spinel.yml`) running `rake build_native spin_test` via `shogi-dojo/spinel-check`, with a README status badge and `spinel_verified` / `spinel_ci_uri` gem metadata.
 
 ## [1.0.0] — 2026-12-02
