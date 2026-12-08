@@ -70,6 +70,13 @@ module Telethon
         mode == "plain" ? nil : mode
       end
 
+      def seconds(value, what = "seconds")
+        number = Float(value, exception: false)
+        raise UsageError, "#{what} must be a number of seconds, zero or more: #{value}" if number.nil? || number.negative?
+
+        number
+      end
+
       def positive_int(value, what = "value")
         number = integer(value, what)
         raise UsageError, "#{what} must be a positive integer: #{value}" unless number.positive?

@@ -47,6 +47,7 @@ module Telethon
         when "download" then download(args)
         when "delete" then delete(args)
         when "send" then send_command(args)
+        when "send-batch" then send_batch(args)
         when "reply" then reply_command(args)
         when "pin" then pin_command(args)
         when "unpin" then unpin_command(args)

@@ -323,6 +323,23 @@ module Telethon
           json_shape: '{"ok": true, "ids": [42], "messages": [...]}'
         },
         {
+          name: "send-batch",
+          group: "Writing",
+          usage: "send-batch [FILE] [--parse-mode MODE] [--pause SECONDS] [--json]",
+          summary: "send many messages over one connection, from JSON lines in FILE (or stdin)",
+          positionals: [],
+          spec: { "--parse-mode" => :value, "--pause" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--parse-mode" => "default format of each text: markdown (default), html, or plain; a line's \"parse_mode\" wins",
+            "--pause" => "seconds to wait between messages (default 1)",
+            "--json" => "print one JSON result per input line"
+          },
+          example: "tg send-batch posts.jsonl --parse-mode html --json   # a line: " \
+                   "{\"chat\": \"@channel\", \"text\": \"<b>hi</b>\", \"files\": [\"a.jpg\"], \"media\": true}",
+          json_shape: '{"line": 1, "ok": true, "ids": [42]} or {"line": 2, "ok": false, "error": "..."}, one per line'
+        },
+        {
           name: "reply",
           group: "Writing",
           usage: "reply CHAT ID TEXT [--parse-mode MODE] [--json]",

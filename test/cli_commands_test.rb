@@ -626,3 +626,65 @@ A.test("send, reply and edit take --parse-mode markdown (default), html or plain
   A.assert e.include?("--parse-mode must be markdown, html or plain: rtf"), e
   A.assert sender.requests.none? { |r| r.name == "messages.sendMessage" }
 end
+
+A.test("send-batch sends JSON lines over one connection and reports each line") do
+  next_id = 100
+  send_ans = lambda do |req|
+    next_id += 1
+    m = H.msg(next_id, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => next_id, "random_id" => req["random_id"]),
+                                    H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  no_dialogs = H.make("messages.dialogs", "dialogs" => [], "messages" => [], "chats" => [], "users" => [])
+  answers = { "messages.sendMessage" => send_ans, "messages.sendMedia" => send_ans, "upload.saveFilePart" => true,
+              "messages.getDialogs" => no_dialogs }
+  dir = Dir.mktmpdir
+  photo = File.join(dir, "pic.jpg")
+  File.binwrite(photo, "\xFF\xD8\xFF\xE0jpeg-bytes".b)
+  input = [
+    JSON.generate("chat" => "-1000000000123", "text" => "<b>one</b>"),
+    "",
+    "{not json",
+    JSON.generate("text" => "no chat"),
+    JSON.generate("chat" => "-1000000000123", "text" => "**two**", "parse_mode" => "markdown"),
+    JSON.generate("chat" => "-1000000000123", "text" => "<i>cap</i>", "files" => [photo], "media" => true),
+    JSON.generate("chat" => "-1000000000123", "files" => [File.join(dir, "missing.jpg")]),
+    JSON.generate("chat" => "-1000000000123", "text" => "x", "parse_mode" => "rtf"),
+    JSON.generate("chat" => "-1000000000999", "text" => "unknown chat"),
+    JSON.generate("chat" => "-1000000000123")
+  ].join("\n") + "\n"
+
+  s, o, e, sender = H.run_tg(%w[send-batch --parse-mode html --pause 0 --json], answers, input: input)
+  A.assert_equal 1, s # some lines failed
+  results = o.lines.map { |l| JSON.parse(l) }
+  A.assert_equal [1, 3, 4, 5, 6, 7, 8, 9, 10], results.map { |r| r["line"] } # line numbers count the blank line
+  A.assert_equal [true, false, false, true, true, false, false, false, false], results.map { |r| r["ok"] }
+  A.assert_equal [101], results[0]["ids"]
+  A.assert results[1]["error"].start_with?("not JSON"), results[1]["error"]
+  A.assert_equal "\"chat\" must be a non-empty string", results[2]["error"]
+  A.assert_equal "no such file: #{File.join(dir, 'missing.jpg')}", results[5]["error"]
+  A.assert results[6]["error"].include?("--parse-mode must be markdown, html or plain: rtf"), results[6]["error"]
+  A.assert_equal "nothing to send: no text and no files", results[8]["error"]
+  A.assert e.include?("6 of 9 messages failed"), e
+
+  texts = sender.requests.select { |r| %w[messages.sendMessage messages.sendMedia].include?(r.name) }
+  A.assert_equal ["one", "two", "cap"], texts.map { |r| r["message"] } # html default; markdown where a line says so
+  A.assert_equal "inputMediaUploadedPhoto", texts[2]["media"].name
+  A.assert_equal ["messageEntityItalic"], texts[2]["entities"].map(&:name)
+  # The chat is looked up once for the whole batch, not once per line
+  A.assert sender.requests.count { |r| r.name == "channels.getChannels" } <= 1
+
+  # A file argument, plain text output, and a clean exit when every line goes
+  path = File.join(dir, "batch.jsonl")
+  File.write(path, [JSON.generate("chat" => "-1000000000123", "text" => "**literal**", "parse_mode" => "plain"),
+                    JSON.generate("chat" => "-1000000000123", "text" => "b")].join("\n"))
+  s, o, e, sender = H.run_tg(["send-batch", path, "--pause", "0"], answers)
+  A.assert s.zero?, e
+  A.assert_equal "line 1: sent message 104\nline 2: sent message 105\n", o
+  A.assert_equal "**literal**", sender.requests.find { |r| r.name == "messages.sendMessage" }["message"]
+
+  A.assert_equal 2, H.run_tg(%w[send-batch --pause -1], answers)[0]
+  A.assert_equal 2, H.run_tg(%w[send-batch --pause soon], answers)[0]
+  A.assert_equal 1, H.run_tg(["send-batch", File.join(dir, "nope.jsonl")], answers)[0]
+end
