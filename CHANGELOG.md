@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-09
+
+`tg` for scripts that post text they did not write: a parse mode per command, and many messages
+over one connection.
+
 ### Added
 
 - `tg send`, `reply` and `edit` take `--parse-mode markdown|html|plain`. Markdown stays the default;
@@ -16,7 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`chat`, `text`, optional `files`, `media`, `parse_mode`), with `--pause` between messages and
   `--parse-mode` as the default. Each line is reported (`--json`: one result per line); a line that
   fails does not stop the rest, and the exit status is 1 if any did.
-
 - Spinel compatibility CI workflow (`.github/workflows/spinel.yml`) running `rake build_native spin_test` via `shogi-dojo/spinel-check`, with a README status badge and `spinel_verified` / `spinel_ci_uri` gem metadata.
 
 ## [1.0.0] — 2026-12-02
