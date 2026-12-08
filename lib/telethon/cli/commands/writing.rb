@@ -55,32 +55,34 @@ module Telethon
         force_document = !(opts["--media"] || voice_note || video_note)
         with_client do |client|
           chat = client.get_entity(rest[0])
-          if inputs.empty?
-            sent = client.send_message(chat, rest[1], reply_to: topic, schedule: schedule, parse_mode: parse_mode)
-            if opts["--json"]
-              @out.puts JSON.generate("ok" => true, "ids" => [sent&.id],
-                                      "messages" => sent ? [message_summary(sent)] : [])
-            else
-              @out.puts "Sent message #{sent&.id}."
-            end
+          sent = deliver(client, chat, rest[1], inputs, topic: topic, schedule: schedule, parse_mode: parse_mode,
+                                                        album: opts["--album"] ? true : false, voice_note: voice_note,
+                                                        video_note: video_note, force_document: force_document,
+                                                        progress: inputs.any?)
+          if opts["--json"]
+            @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
+                                    "messages" => sent.compact.map { |m| message_summary(m) })
           else
-            show_progress = @err.respond_to?(:tty?) && @err.tty?
-            err = @err
-            cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
-            payload = (opts["--album"] || inputs.size > 1) ? inputs : inputs[0]
-            sent = client.send_file(chat, payload, caption: rest[1], reply_to: topic, schedule: schedule,
-                                                   parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
-                                                   force_document: force_document, progress_callback: cb)
-            @err.puts if show_progress
-            sent = [sent] unless sent.is_a?(Array)
-            if opts["--json"]
-              @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
-                                      "messages" => sent.compact.map { |m| message_summary(m) })
-            else
-              @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
-            end
+            @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
           end
         end
+      end
+
+      # Sends text to chat, or inputs (paths or an IO) with text as their caption: answers the sent
+      # messages, several for an album. progress shows the upload on a terminal's stderr.
+      def deliver(client, chat, text, inputs, topic: nil, schedule: nil, parse_mode: "markdown", album: false,
+                  voice_note: false, video_note: false, force_document: true, progress: false)
+        return [client.send_message(chat, text, reply_to: topic, schedule: schedule, parse_mode: parse_mode)] if inputs.empty?
+
+        show_progress = progress && @err.respond_to?(:tty?) && @err.tty?
+        err = @err
+        cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
+        payload = (album || inputs.size > 1) ? inputs : inputs[0]
+        sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule: schedule,
+                                               parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
+                                               force_document: force_document, progress_callback: cb)
+        @err.puts if show_progress
+        sent.is_a?(Array) ? sent : [sent]
       end
 
       def reply_command(args)
