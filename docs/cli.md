@@ -619,7 +619,7 @@ tg delete me 42 --yes
 send a message or media (supports scheduling via --at).
 
 ```sh
-tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--json]
+tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-note] [--album] [--media] [--parse-mode MODE] [--json]
 ```
 
 **Options**
@@ -633,6 +633,7 @@ tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-n
 | `--video-note` | send video file as a round video note |
 | `--album` | group attached files as an album |
 | `--media` | send photos and videos as media (default: as documents, uncompressed) |
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print sent messages as JSON |
 
 **JSON output**
@@ -644,7 +645,7 @@ tg send CHAT TEXT [--topic ID] [--at TIME] [--file PATH]... [--voice] [--video-n
 **Example**
 
 ```sh
-tg send me "hello world" --at +10m
+tg send me "<b>hello</b> world" --parse-mode html --at +10m
 ```
 
 #### `reply`
@@ -652,13 +653,14 @@ tg send me "hello world" --at +10m
 reply to a specific message.
 
 ```sh
-tg reply CHAT ID TEXT [--json]
+tg reply CHAT ID TEXT [--parse-mode MODE] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print sent message as JSON |
 
 **JSON output**
@@ -845,13 +847,14 @@ tg typing @example_user --action typing
 replace the text (or caption) of a message you sent.
 
 ```sh
-tg edit CHAT ID TEXT [--json]
+tg edit CHAT ID TEXT [--parse-mode MODE] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
+| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
 | `--json` | print edited message as JSON |
 
 **JSON output**

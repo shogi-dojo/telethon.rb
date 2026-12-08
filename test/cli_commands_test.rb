@@ -570,3 +570,59 @@ A.test("tg call invokes arbitrary TL methods, resolves peers, decodes base64 byt
   # Missing required object field (peer) -> exit 2
   A.assert_equal 2, H.run_tg(["call", "messages.getHistory", '{"limit": 5}'], answers)[0]
 end
+
+A.test("send, reply and edit take --parse-mode markdown (default), html or plain") do
+  send_ans = lambda do |req|
+    m = H.msg(90, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => 90, "random_id" => req["random_id"]),
+                                    H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  edit_ans = lambda do |req|
+    m = H.msg(req["id"], req["message"])
+    H.make("updates", "updates" => [H.make("updateEditChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  answers = { "messages.sendMessage" => send_ans, "messages.editMessage" => edit_ans }
+  sent = lambda do |argv, method = "messages.sendMessage"|
+    s, _o, e, sender = H.run_tg(argv, answers)
+    A.assert s.zero?, e
+    req = sender.requests.find { |r| r.name == method }
+    entities = req["entities"] || []
+    [req["message"], entities.map(&:name)]
+  end
+
+  text = "**bold** <b>tag</b> [link](https://example.com) a__b__c"
+  A.assert_equal ["bold <b>tag</b> link abc", %w[messageEntityBold messageEntityTextUrl messageEntityItalic]],
+                 sent.call(["send", "-1000000000123", text])
+  A.assert_equal ["bold <b>tag</b> link abc", %w[messageEntityBold messageEntityTextUrl messageEntityItalic]],
+                 sent.call(["send", "-1000000000123", text, "--parse-mode", "markdown"])
+  A.assert_equal [text, []], sent.call(["send", "-1000000000123", text, "--parse-mode", "plain"])
+  A.assert_equal ["**bold** tag [link](https://example.com) a__b__c", ["messageEntityBold"]],
+                 sent.call(["send", "-1000000000123", text, "--parse-mode=HTML"])
+  A.assert_equal [text, []], sent.call(["reply", "-1000000000123", "42", text, "--parse-mode", "plain"])
+  A.assert_equal ["x tag", ["messageEntityBold"]],
+                 sent.call(["edit", "-1000000000123", "55", "x <b>tag</b>", "--parse-mode", "html"], "messages.editMessage")
+
+  # A caption follows the same mode
+  photo = File.join(Dir.mktmpdir, "pic.jpg")
+  File.binwrite(photo, "\xFF\xD8\xFF\xE0jpeg-bytes".b)
+  media_ans = lambda do |req|
+    m = H.msg(91, req["message"])
+    H.make("updates", "updates" => [H.make("updateMessageID", "id" => 91, "random_id" => req["random_id"]),
+                                    H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
+                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "<i>cap</i>", "--file", photo, "--media", "--parse-mode", "html"],
+                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+  A.assert_equal 0, s
+  req = sender.requests.find { |r| r.name == "messages.sendMedia" }
+  A.assert_equal "cap", req["message"]
+  A.assert_equal ["messageEntityItalic"], req["entities"].map(&:name)
+
+  # An unknown mode is a usage error, before anything is sent
+  s, _o, e, sender = H.run_tg(["send", "-1000000000123", "hi", "--parse-mode", "rtf"], answers)
+  A.assert_equal 2, s
+  A.assert e.include?("--parse-mode must be markdown, html or plain: rtf"), e
+  A.assert sender.requests.none? { |r| r.name == "messages.sendMessage" }
+end

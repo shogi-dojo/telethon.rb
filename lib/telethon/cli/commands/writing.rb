@@ -48,6 +48,7 @@ module Telethon
             path
           end
         end
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         voice_note = opts["--voice"] ? true : false
         video_note = opts["--video-note"] ? true : false
         # Files go as documents unless --media, as tg send always did: scripts rely on the file arriving intact.
@@ -55,7 +56,7 @@ module Telethon
         with_client do |client|
           chat = client.get_entity(rest[0])
           if inputs.empty?
-            sent = client.send_message(chat, rest[1], reply_to: topic, schedule: schedule)
+            sent = client.send_message(chat, rest[1], reply_to: topic, schedule: schedule, parse_mode: parse_mode)
             if opts["--json"]
               @out.puts JSON.generate("ok" => true, "ids" => [sent&.id],
                                       "messages" => sent ? [message_summary(sent)] : [])
@@ -68,7 +69,7 @@ module Telethon
             cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
             payload = (opts["--album"] || inputs.size > 1) ? inputs : inputs[0]
             sent = client.send_file(chat, payload, caption: rest[1], reply_to: topic, schedule: schedule,
-                                                   voice_note: voice_note, video_note: video_note,
+                                                   parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
                                                    force_document: force_document, progress_callback: cb)
             @err.puts if show_progress
             sent = [sent] unless sent.is_a?(Array)
@@ -85,9 +86,10 @@ module Telethon
       def reply_command(args)
         rest, opts = parse_for("reply", args)
         id = Args.positive_int(rest[1], "message id")
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         with_client do |client|
           chat = client.get_entity(rest[0])
-          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id)
+          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id, parse_mode: parse_mode)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => sent&.id, "message" => sent && message_summary(sent))
           else
@@ -242,8 +244,9 @@ module Telethon
       def edit(args)
         rest, opts = parse_for("edit", args)
         id = Args.positive_int(rest[1], "message id")
+        parse_mode = Args.parse_mode(opts["--parse-mode"])
         with_client do |client|
-          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2])
+          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2], parse_mode: parse_mode)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => edited ? edited.id : id,
                                     "message" => edited && message_summary(edited))
