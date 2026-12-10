@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-10
+
+Rich read and formatting-preserving edit in `tg`: message JSON carries `html` and raw `entities`,
+`read`/`search`/`listen` format output on demand, and `tg edit` preserves existing formatting across
+full or substring edits.
+
 ### Added
 
 - Rich read across `tg`: message JSON (`read`, `search`, `listen`, `export`, `send`, `reply`, `edit`)
