@@ -58,8 +58,12 @@ module Telethon
       def coerce_entities(json_text, client)
         parsed = parse_entities_json(json_text)
         entities = Call.coerce("Vector<MessageEntity>", parsed, "--entities", client)
+        resolve_mention_entities(entities, client)
+      end
+
+      def resolve_mention_entities(entities, client)
         out = []
-        entities.each { |e| out << resolve_mention_entity(e, client) }
+        (entities || []).each { |e| out << resolve_mention_entity(e, client) }
         out
       end
 

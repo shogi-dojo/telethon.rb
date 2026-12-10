@@ -338,9 +338,42 @@ module Telethon
       def edit(args)
         rest, opts = parse_for("edit", args)
         id = Args.positive_int(rest[1], "message id")
+        replace_old = opts["--replace"]
+        replace_new = opts["--with"]
+        entities_json = opts["--entities"]
+        keep_formatting = opts["--keep-formatting"] ? true : false
+        replace_all = opts["--all"] ? true : false
+        link_preview = !opts["--no-preview"]
+
+        if replace_old
+          usage_error("edit", "--replace cannot be empty") if replace_old.empty?
+          usage_error("edit", "--replace requires --with") if replace_new.nil?
+          usage_error("edit", "cannot pass TEXT with --replace") if rest.size > 2
+          usage_error("edit", "--replace cannot be used with --entities") if entities_json
+        else
+          usage_error("edit", "--with requires --replace") unless replace_new.nil?
+          usage_error("edit", "--all requires --replace") if replace_all
+          usage_error("edit", "missing TEXT") if rest.size < 3
+        end
+        if entities_json
+          usage_error("edit", "--entities cannot be used with --parse-mode") if opts["--parse-mode"]
+          usage_error("edit", "--entities cannot be used with --keep-formatting") if keep_formatting
+          RichText.parse_entities_json(entities_json)
+        end
         parse_mode = Args.parse_mode(opts["--parse-mode"])
+
         with_client do |client|
-          edited = client.edit_message(client.get_entity(rest[0]), id, rest[2], parse_mode: parse_mode)
+          chat = client.get_entity(rest[0])
+          edited = if entities_json
+                     entities = RichText.coerce_entities(entities_json, client)
+                     client.edit_message(chat, id, rest[2], formatting_entities: entities, link_preview: link_preview)
+                   elsif replace_old
+                     edit_replace(client, chat, id, replace_old, replace_new, parse_mode, replace_all, link_preview)
+                   elsif keep_formatting
+                     edit_keep_formatting(client, chat, id, rest[2], parse_mode, link_preview)
+                   else
+                     client.edit_message(chat, id, rest[2], parse_mode: parse_mode, link_preview: link_preview)
+                   end
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => edited ? edited.id : id,
                                     "message" => edited && message_summary(edited))
@@ -348,6 +381,39 @@ module Telethon
             @out.puts "Edited message #{edited ? edited.id : id}."
           end
         end
+      end
+
+      def fetch_message_for_edit(client, chat, id)
+        existing = client.get_messages(chat, [id])[0]
+        fail!("Message #{id} not found.") unless existing
+        fail!("Message #{id} cannot be edited.") if existing.service?
+        existing
+      end
+
+      def edit_replace(client, chat, id, needle, replacement, parse_mode, replace_all, link_preview)
+        existing = fetch_message_for_edit(client, chat, id)
+        rep_text, rep_entities = if replacement.strip.empty?
+                                   [replacement, []]
+                                 else
+                                   client.parse_message_text(replacement, parse_mode)
+                                 end
+        new_text, new_entities = begin
+                                   RichText.replace(existing.raw_text || "", existing.entities, needle,
+                                                    rep_text || "", rep_entities, all: replace_all)
+                                 rescue ArgumentError => e
+                                   fail!(e.message)
+                                 end
+        new_entities = RichText.resolve_mention_entities(new_entities, client)
+        client.edit_message(chat, id, new_text, formatting_entities: new_entities, link_preview: link_preview)
+      end
+
+      def edit_keep_formatting(client, chat, id, text, parse_mode, link_preview)
+        existing = fetch_message_for_edit(client, chat, id)
+        parsed_text, parsed_entities = client.parse_message_text(text, parse_mode)
+        merged = RichText.preserve_entities(existing.raw_text || "", existing.entities,
+                                            parsed_text || "", parsed_entities)
+        merged = RichText.resolve_mention_entities(merged, client)
+        client.edit_message(chat, id, parsed_text, formatting_entities: merged, link_preview: link_preview)
       end
 
       def forward(args)

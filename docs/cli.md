@@ -880,14 +880,20 @@ tg typing @example_user --action typing
 replace the text (or caption) of a message you sent.
 
 ```sh
-tg edit CHAT ID TEXT [--parse-mode MODE] [--json]
+tg edit CHAT ID [TEXT] [--parse-mode MODE] [--entities JSON] [--keep-formatting] [--replace OLD --with NEW [--all]] [--no-preview] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
-| `--parse-mode` | how TEXT is formatted: markdown (default), html, or plain (sent exactly as written) |
+| `--parse-mode` | how TEXT (or --with) is formatted: markdown (default), html, or plain |
+| `--entities` | explicit TL MessageEntity JSON array (cannot be combined with --parse-mode, --keep-formatting, or --replace) |
+| `--keep-formatting` | fetch the message and preserve existing formatting entities on unchanged text |
+| `--replace` | replace substring OLD in the existing message while preserving surrounding formatting (requires --with) |
+| `--with` | replacement text for --replace (parsed with --parse-mode) |
+| `--all` | replace every occurrence of --replace instead of only the first |
+| `--no-preview` | disable web page link preview on the edited message |
 | `--json` | print edited message as JSON |
 
 **JSON output**
@@ -899,7 +905,7 @@ tg edit CHAT ID TEXT [--parse-mode MODE] [--json]
 **Example**
 
 ```sh
-tg edit me 42 "updated text"
+tg edit me 42 --replace "old" --with "<b>new</b>" --parse-mode html
 ```
 
 #### `forward`

@@ -456,16 +456,25 @@ module Telethon
         {
           name: "edit",
           group: "Writing",
-          usage: "edit CHAT ID TEXT [--parse-mode MODE] [--json]",
+          usage: "edit CHAT ID [TEXT] [--parse-mode MODE] [--entities JSON] [--keep-formatting] " \
+                 "[--replace OLD --with NEW [--all]] [--no-preview] [--json]",
           summary: "replace the text (or caption) of a message you sent",
-          positionals: %w[CHAT ID TEXT],
-          spec: { "--parse-mode" => :value, "--json" => :flag },
+          positionals: %w[CHAT ID],
+          spec: { "--parse-mode" => :value, "--entities" => :value, "--keep-formatting" => :flag,
+                  "--replace" => :value, "--with" => :value, "--all" => :flag, "--no-preview" => :flag,
+                  "--json" => :flag },
           json: true,
           options: {
-            "--parse-mode" => "how TEXT is formatted: markdown (default), html, or plain (sent exactly as written)",
+            "--parse-mode" => "how TEXT (or --with) is formatted: markdown (default), html, or plain",
+            "--entities" => "explicit TL MessageEntity JSON array (cannot be combined with --parse-mode, --keep-formatting, or --replace)",
+            "--keep-formatting" => "fetch the message and preserve existing formatting entities on unchanged text",
+            "--replace" => "replace substring OLD in the existing message while preserving surrounding formatting (requires --with)",
+            "--with" => "replacement text for --replace (parsed with --parse-mode)",
+            "--all" => "replace every occurrence of --replace instead of only the first",
+            "--no-preview" => "disable web page link preview on the edited message",
             "--json" => "print edited message as JSON"
           },
-          example: "tg edit me 42 \"updated text\"",
+          example: "tg edit me 42 --replace \"old\" --with \"<b>new</b>\" --parse-mode html",
           json_shape: '{"ok": true, "id": 42, "message": {...}}'
         },
         {
