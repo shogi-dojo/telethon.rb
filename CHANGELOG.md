@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Rich read across `tg`: message JSON (`read`, `search`, `listen`, `export`, `send`, `reply`, `edit`)
+  now includes `html` (HTML-unparsed rich text) and `entities` (serialized TL `MessageEntity` objects)
+  alongside plain `text`. `tg read`, `search`, and `listen` accept `--format plain|html|markdown`,
+  and `tg read` accepts repeatable `--id ID` to fetch specific messages by ID.
+- Rich edit on `tg edit`: `--keep-formatting` preserves existing formatting entities on unchanged
+  spans across full-text edits, `--replace OLD --with NEW [--all]` replaces substrings while keeping
+  surrounding formatting intact, `--entities JSON` sends explicit TL `MessageEntity` arrays (upgrading
+  `messageEntityMentionName` to `inputMessageEntityMentionName`), and `--no-preview` disables web
+  previews.
+
 ## [1.1.0] — 2026-12-09
 
 `tg` for scripts that post text they did not write: a parse mode per command, and many messages

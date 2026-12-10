@@ -264,14 +264,17 @@ module Telethon
 
       def message_summary(m)
         sender = m.sender
+        raw = m.raw_text || ""
         { "id" => m.id, "chat_id" => m.chat_id, "date" => CLI.iso_date(m.date), "from_id" => m.sender_id,
           "from_username" => sender && sender["username"], "from_name" => name_of(sender),
-          "text" => m.raw_text || "", "media" => !m.media.nil?, "file_name" => m.file_name }
+          "text" => raw, "html" => RichText.format(raw, m.entities, "html"),
+          "entities" => RichText.serialize_entities(m.entities),
+          "media" => !m.media.nil?, "file_name" => m.file_name }
       end
 
-      def format_message_line(m)
+      def format_message_line(m, format: "plain")
         sender = name_of(m.sender) || m.sender_id.to_s
-        text = m.raw_text.to_s
+        text = RichText.format(m.raw_text.to_s, m.entities, format)
         body = text.empty? ? (m.file_name ? "<#{m.file_name}>" : "<media>") : text.tr("\n", " ")
         "#{m.id}\t#{CLI.iso_date(m.date)}\t#{sender}\t#{body}"
       end

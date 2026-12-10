@@ -688,3 +688,179 @@ A.test("send-batch sends JSON lines over one connection and reports each line") 
   A.assert_equal 2, H.run_tg(%w[send-batch --pause soon], answers)[0]
   A.assert_equal 1, H.run_tg(["send-batch", File.join(dir, "nope.jsonl")], answers)[0]
 end
+
+A.test("read, search, listen, and export preserve rich formatting via html, entities, --format, and --id") do
+  rich_msg = H.make(
+    "message",
+    "id" => 100,
+    "peer_id" => H.make("peerChannel", "channel_id" => 123),
+    "from_id" => H.make("peerUser", "user_id" => 7),
+    "date" => 1_795_953_600,
+    "message" => "Title\n21.11",
+    "entities" => [
+      H.make("messageEntityUnderline", "offset" => 0, "length" => 5),
+      H.make("messageEntityTextUrl", "offset" => 6, "length" => 5, "url" => "https://example.com/rec")
+    ]
+  )
+  page = H.make("messages.channelMessages", "pts" => 0, "count" => 1, "messages" => [rich_msg],
+                                            "topics" => [], "chats" => [H.forum], "users" => [H.tester])
+  answers = {
+    "messages.getHistory" => page,
+    "channels.getMessages" => page,
+    "messages.search" => page
+  }
+
+  # read --format html / markdown / plain
+  s, o, e = H.run_tg(%w[read -1000000000123 --format html], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  A.assert_equal "100\t2026-11-29T12:00:00+00:00\tTest\t<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>\n", o
+
+  s, o, = H.run_tg(%w[read -1000000000123 --format markdown], answers)
+  A.assert_equal 0, s
+  A.assert_equal "100\t2026-11-29T12:00:00+00:00\tTest\tTitle [21.11](https://example.com/rec)\n", o
+
+  # read --id fetches specific message IDs and --json includes html + entities
+  s, o, _e, sender = H.run_tg(%w[read -1000000000123 --id 100 --json], answers)
+  A.assert_equal 0, s
+  parsed = JSON.parse(o)
+  A.assert_equal 1, parsed.size
+  A.assert_equal "Title\n21.11", parsed[0]["text"]
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", parsed[0]["html"]
+  A.assert_equal [
+    { "_" => "messageEntityUnderline", "offset" => 0, "length" => 5 },
+    { "_" => "messageEntityTextUrl", "offset" => 6, "length" => 5, "url" => "https://example.com/rec" }
+  ], parsed[0]["entities"]
+  A.assert sender.requests.any? { |r| r.name == "channels.getMessages" }
+
+  # Usage errors: bad --format, or --id combined with --limit / --topic
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --format rtf], answers)[0]
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --id 100 --limit 5], answers)[0]
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --id 100 --topic 1], answers)[0]
+
+  # search --format html and --json
+  s, o, = H.run_tg(%w[search -1000000000123 Title --format html], answers)
+  A.assert_equal 0, s
+  A.assert o.include?("<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>"), o
+
+  # listen --format html and --json
+  upd = H.make("updates", "updates" => [H.make("updateNewChannelMessage", "message" => rich_msg, "pts" => 2, "pts_count" => 1)],
+                          "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  s, o, = H.run_tg(%w[listen --format html], {}, updates: [upd])
+  A.assert_equal 0, s
+  A.assert o.include?("<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>"), o
+
+  s, o, = H.run_tg(%w[listen --json], {}, updates: [upd])
+  A.assert_equal 0, s
+  ev = JSON.parse(o.lines.first)
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", ev["html"]
+  A.assert_equal 2, ev["entities"].size
+
+  # export includes html and entities
+  s, o, = H.run_tg(%w[export -1000000000123 --limit 5], answers)
+  A.assert_equal 0, s
+  exp = JSON.parse(o)["messages"][0]
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", exp["html"]
+  A.assert_equal 2, exp["entities"].size
+end
+
+A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and --no-preview") do
+  existing = H.make(
+    "message",
+    "id" => 100,
+    "peer_id" => H.make("peerChannel", "channel_id" => 123),
+    "from_id" => H.make("peerUser", "user_id" => 1),
+    "date" => 1_795_953_600,
+    "message" => "Посилання на заняття https://meet.google.com/qft-mtrb-mhd\n\nЗаписи попередніх занять\n21.11 - запис\n28.11 - запис",
+    "entities" => [
+      H.make("messageEntityUrl", "offset" => 21, "length" => 36),
+      H.make("messageEntityUnderline", "offset" => 59, "length" => 24),
+      H.make("messageEntityTextUrl", "offset" => 92, "length" => 5, "url" => "https://drive.google.com/1"),
+      H.make("messageEntityTextUrl", "offset" => 106, "length" => 5, "url" => "https://drive.google.com/2")
+    ]
+  )
+  edit_ans = lambda do |req|
+    m = H.make("message", "id" => req["id"], "peer_id" => H.make("peerChannel", "channel_id" => 123),
+                          "from_id" => H.make("peerUser", "user_id" => 1), "date" => 1_795_953_600,
+                          "message" => req["message"], "entities" => req["entities"])
+    H.make("updates", "updates" => [H.make("updateEditChannelMessage", "message" => m, "pts" => 3, "pts_count" => 1)],
+                      "users" => [H.me_user], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  end
+  page = H.make("messages.channelMessages", "pts" => 0, "count" => 1, "messages" => [existing],
+                                            "topics" => [], "chats" => [H.forum], "users" => [H.me_user])
+  empty_page = H.make("messages.channelMessages", "pts" => 0, "count" => 0, "messages" => [],
+                                                  "topics" => [], "chats" => [H.forum], "users" => [])
+  answers = { "channels.getMessages" => page, "messages.editMessage" => edit_ans }
+
+  # --keep-formatting preserves underline on unchanged heading while replacing recording links
+  new_html = "Посилання на заняття https://meet.google.com/qft-mtrb-mhd\n\nЗаписи попередніх занять\n" \
+             "<a href=\"https://drive.google.com/1\">21.11</a>\n" \
+             "<a href=\"https://drive.google.com/2\">28.11</a>"
+  s, o, e, sender = H.run_tg(["edit", "-1000000000123", "100", new_html,
+                              "--parse-mode", "html", "--keep-formatting", "--no-preview", "--json"], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  req = sender.requests.find { |r| r.name == "messages.editMessage" }
+  A.assert_equal true, req["no_webpage"]
+  A.assert_equal %w[messageEntityUrl messageEntityUnderline messageEntityTextUrl messageEntityTextUrl],
+                 req["entities"].map(&:name)
+  A.assert_equal [59, 24], [req["entities"][1]["offset"], req["entities"][1]["length"]]
+  res_json = JSON.parse(o)
+  A.assert res_json["message"]["html"].include?("<u>Записи попередніх занять</u>"), res_json["message"]["html"]
+
+  # --replace / --with preserves underline and shifts subsequent link offsets
+  s, o, e, sender = H.run_tg(["edit", "-1000000000123", "100", "--replace", "21.11 - запис",
+                              "--with", '<a href="https://drive.google.com/1">21.11</a>',
+                              "--parse-mode", "html", "--json"], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  req = sender.requests.find { |r| r.name == "messages.editMessage" }
+  A.assert req["message"].include?("\n21.11\n28.11 - запис"), req["message"]
+  A.assert_equal %w[messageEntityUrl messageEntityUnderline messageEntityTextUrl messageEntityTextUrl],
+                 req["entities"].map(&:name)
+  A.assert_equal [59, 24], [req["entities"][1]["offset"], req["entities"][1]["length"]]
+  A.assert_equal [84, 5], [req["entities"][2]["offset"], req["entities"][2]["length"]]
+  A.assert_equal [98, 5], [req["entities"][3]["offset"], req["entities"][3]["length"]]
+  A.assert JSON.parse(o)["message"]["html"].include?("<u>Записи попередніх занять</u>")
+
+  # --replace --all updates every occurrence
+  s, _o, _e, sender = H.run_tg(["edit", "-1000000000123", "100", "--replace", " - запис",
+                                "--with", "", "--all"], answers)
+  A.assert_equal 0, s
+  req = sender.requests.find { |r| r.name == "messages.editMessage" }
+  A.assert !req["message"].include?("запис"), req["message"]
+  A.assert_equal %w[messageEntityUrl messageEntityUnderline], req["entities"].map(&:name)
+
+  # --entities passes explicit TL entities and upgrades messageEntityMentionName to inputMessageEntityMentionName
+  ents_json = JSON.generate([
+    { "_" => "messageEntityUnderline", "offset" => 0, "length" => 2 },
+    { "_" => "messageEntityMentionName", "offset" => 3, "length" => 4, "user_id" => 7 }
+  ])
+  s, _o, e, sender = H.run_tg(["edit", "-1000000000123", "100", "Hi Test", "--entities", ents_json], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  req = sender.requests.find { |r| r.name == "messages.editMessage" }
+  A.assert_equal %w[messageEntityUnderline inputMessageEntityMentionName], req["entities"].map(&:name)
+  A.assert_equal 7, req["entities"][1]["user_id"]["user_id"]
+
+  # Runtime failures (exit 1): needle not found, message not found
+  s, _o, e = H.run_tg(["edit", "-1000000000123", "100", "--replace", "missing", "--with", "x"], answers)
+  A.assert_equal 1, s
+  A.assert e.include?("text not found"), e
+
+  s, _o, e = H.run_tg(["edit", "-1000000000123", "999", "--replace", "x", "--with", "y"],
+                      { "channels.getMessages" => empty_page })
+  A.assert_equal 1, s
+  A.assert e.include?("Message 999 not found"), e
+
+  # Usage errors (exit 2), validated before connecting
+  A.assert_equal 2, H.run_tg(%w[edit -1000000000123 100])[0]
+  A.assert_equal 2, H.run_tg(%w[edit -1000000000123 100 --replace foo])[0]
+  A.assert_equal 2, H.run_tg(["edit", "-1000000000123", "100", "--replace", "", "--with", "x"])[0]
+  A.assert_equal 2, H.run_tg(%w[edit -1000000000123 100 text --replace foo --with bar])[0]
+  A.assert_equal 2, H.run_tg(%w[edit -1000000000123 100 text --with bar])[0]
+  A.assert_equal 2, H.run_tg(%w[edit -1000000000123 100 text --all])[0]
+  A.assert_equal 2, H.run_tg(["edit", "-1000000000123", "100", "hi", "--entities", "[]", "--parse-mode", "html"])[0]
+  A.assert_equal 2, H.run_tg(["edit", "-1000000000123", "100", "hi", "--entities", "[]", "--keep-formatting"])[0]
+  A.assert_equal 2, H.run_tg(["edit", "-1000000000123", "100", "hi", "--entities", "{bad"])[0]
+end

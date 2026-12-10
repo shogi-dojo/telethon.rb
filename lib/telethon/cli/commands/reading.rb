@@ -46,14 +46,15 @@ module Telethon
       def listen_command(args)
         rest, opts = parse_for("listen", args)
         json = opts["--json"] ? true : false
+        format = Args.format_mode(opts["--format"])
         with_client do |client|
           chats = rest.empty? ? nil : rest.map { |ref| client.get_entity(ref) }
           out = @out
           client.on(Events::NewMessage.new(chats: chats)) do |event|
-            emit_listen_message("new", event.message, json, out)
+            emit_listen_message("new", event.message, json, out, format)
           end
           client.on(Events::MessageEdited.new(chats: chats)) do |event|
-            emit_listen_message("edit", event.message, json, out)
+            emit_listen_message("edit", event.message, json, out, format)
           end
           client.on(Events::MessageDeleted.new(chats: chats)) do |event|
             if json
@@ -67,12 +68,12 @@ module Telethon
         end
       end
 
-      def emit_listen_message(kind, msg, json, out)
+      def emit_listen_message(kind, msg, json, out, format = "plain")
         if json
           payload = { "event" => kind }.merge(message_summary(msg))
           out.puts JSON.generate(payload)
         else
-          out.puts "#{kind}\t#{msg.chat_id}\t#{format_message_line(msg)}"
+          out.puts "#{kind}\t#{msg.chat_id}\t#{format_message_line(msg, format: format)}"
         end
         out.flush
       end
@@ -92,17 +93,29 @@ module Telethon
 
       def read_command(args)
         rest, opts = parse_for("read", args)
-        limit = Args.positive_int(opts["--limit"] || "20", "--limit")
-        topic = opts["--topic"] && Args.integer(opts["--topic"], "--topic")
+        format = Args.format_mode(opts["--format"])
+        raw_ids = opts["--id"]
+        if raw_ids
+          raise UsageError, "--id cannot be used with --limit or --topic" if opts["--limit"] || opts["--topic"]
+
+          ids = message_ids(raw_ids)
+        else
+          limit = Args.positive_int(opts["--limit"] || "20", "--limit")
+          topic = opts["--topic"] && Args.integer(opts["--topic"], "--topic")
+        end
         with_client do |client|
           chat = client.get_entity(rest[0])
           messages = []
-          client.iter_messages(chat, limit: limit, reply_to: topic) { |m| messages << m unless m.service? }
-          messages.reverse!
+          if raw_ids
+            client.get_messages(chat, ids).each { |m| messages << m if m && !m.service? }
+          else
+            client.iter_messages(chat, limit: limit, reply_to: topic) { |m| messages << m unless m.service? }
+            messages.reverse!
+          end
           if opts["--json"]
             @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
           else
-            messages.each { |m| @out.puts format_message_line(m) }
+            messages.each { |m| @out.puts format_message_line(m, format: format) }
           end
         end
       end
@@ -111,6 +124,7 @@ module Telethon
         rest, opts = parse_for("search", args)
         usage_error("search", "missing QUERY") if rest.empty? && opts["--filter"].nil? && opts["--from"].nil?
         limit = Args.positive_int(opts["--limit"] || "20", "--limit")
+        format = Args.format_mode(opts["--format"])
         chat_ref, query = if rest.size >= 2
                             [rest[0], rest[1..].join(" ")]
                           else
@@ -125,7 +139,7 @@ module Telethon
           if opts["--json"]
             @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
           else
-            messages.each { |m| @out.puts format_message_line(m) }
+            messages.each { |m| @out.puts format_message_line(m, format: format) }
           end
         end
       end
@@ -151,10 +165,13 @@ module Telethon
             next if m.service? # joins, pins, topic edits
 
             topic = CLI.message_topic(chat, m.raw, options[:topic])
+            raw = m.raw_text || ""
             messages << {
               "id" => m.id, "date" => CLI.iso_date(m.date), "from_id" => m.sender_id,
               "from_username" => sender && sender["username"], "from_name" => name_of(sender),
-              "text" => m.raw_text || "", "media" => !m.media.nil?, "file_name" => m.file_name,
+              "text" => raw, "html" => RichText.format(raw, m.entities, "html"),
+              "entities" => RichText.serialize_entities(m.entities),
+              "media" => !m.media.nil?, "file_name" => m.file_name,
               "topic_id" => topic, "link" => CLI.link_for(chat, topic, m.id)
             }
           end
