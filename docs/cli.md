@@ -425,13 +425,14 @@ tg info me
 stream new, edited, and deleted messages until Ctrl-C.
 
 ```sh
-tg listen [CHAT...] [--json]
+tg listen [CHAT...] [--format MODE] [--json]
 ```
 
 **Options**
 
 | Flag | Description |
 |---|---|
+| `--format` | how message text is printed: plain (default), html, or markdown |
 | `--json` | print one JSON object per line (NDJSON) |
 
 **JSON output**
@@ -477,7 +478,7 @@ tg topics @example_forum
 human-readable message history.
 
 ```sh
-tg read CHAT [--limit N] [--topic ID] [--json]
+tg read CHAT [--limit N] [--topic ID] [--id ID]... [--format MODE] [--json]
 ```
 
 **Options**
@@ -486,18 +487,20 @@ tg read CHAT [--limit N] [--topic ID] [--json]
 |---|---|
 | `--limit` | maximum number of messages to fetch (default 20) |
 | `--topic` | forum topic ID to read |
-| `--json` | print messages as JSON |
+| `--id` | fetch specific message ID(s) (repeatable; cannot be combined with --limit or --topic) |
+| `--format` | how message text is printed: plain (default), html, or markdown |
+| `--json` | print messages as JSON (includes text, html, and entities) |
 
 **JSON output**
 
 ```json
-[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "media": false, "file_name": null}]
+[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "html": "...", "entities": [], "media": false, "file_name": null}]
 ```
 
 **Example**
 
 ```sh
-tg read me --limit 10
+tg read me --limit 10 --format html
 ```
 
 #### `search`
@@ -505,7 +508,7 @@ tg read me --limit 10
 search messages in a chat or globally.
 
 ```sh
-tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
+tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--format MODE] [--json]
 ```
 
 **Options**
@@ -515,12 +518,13 @@ tg search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]
 | `--from` | filter messages by sender |
 | `--filter` | filter by media kind (photos, videos, documents, urls, voice, music, gifs, pinned) |
 | `--limit` | maximum number of results (default 20) |
-| `--json` | print messages as JSON |
+| `--format` | how message text is printed: plain (default), html, or markdown |
+| `--json` | print messages as JSON (includes text, html, and entities) |
 
 **JSON output**
 
 ```json
-[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "media": false, "file_name": null}]
+[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "html": "...", "entities": [], "media": false, "file_name": null}]
 ```
 
 **Example**

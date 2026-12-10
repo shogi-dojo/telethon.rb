@@ -58,6 +58,7 @@ module Telethon
       end
 
       PARSE_MODES = %w[markdown html plain].freeze
+      FORMAT_MODES = %w[plain html markdown].freeze
 
       # --parse-mode VALUE as the client's parse_mode: "markdown" (tg's default) or "html", and nil for
       # plain text, which is sent exactly as written.
@@ -68,6 +69,16 @@ module Telethon
         raise UsageError, "--parse-mode must be markdown, html or plain: #{value}" unless PARSE_MODES.include?(mode)
 
         mode == "plain" ? nil : mode
+      end
+
+      # --format VALUE for reading messages: "plain" (default), "html", or "markdown".
+      def format_mode(value)
+        return "plain" if value.nil?
+
+        mode = value.downcase
+        raise UsageError, "--format must be plain, html or markdown: #{value}" unless FORMAT_MODES.include?(mode)
+
+        mode
       end
 
       def seconds(value, what = "seconds")

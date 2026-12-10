@@ -191,12 +191,13 @@ module Telethon
         {
           name: "listen",
           group: "Reading",
-          usage: "listen [CHAT...] [--json]",
+          usage: "listen [CHAT...] [--format MODE] [--json]",
           summary: "stream new, edited, and deleted messages until Ctrl-C",
           positionals: [],
-          spec: { "--json" => :flag },
+          spec: { "--format" => :value, "--json" => :flag },
           json: true,
           options: {
+            "--format" => "how message text is printed: plain (default), html, or markdown",
             "--json" => "print one JSON object per line (NDJSON)"
           },
           example: "tg listen @example_group --json",
@@ -219,35 +220,38 @@ module Telethon
         {
           name: "read",
           group: "Reading",
-          usage: "read CHAT [--limit N] [--topic ID] [--json]",
+          usage: "read CHAT [--limit N] [--topic ID] [--id ID]... [--format MODE] [--json]",
           summary: "human-readable message history",
           positionals: ["CHAT"],
-          spec: { "--limit" => :value, "--topic" => :value, "--json" => :flag },
+          spec: { "--limit" => :value, "--topic" => :value, "--id" => :list, "--format" => :value, "--json" => :flag },
           json: true,
           options: {
             "--limit" => "maximum number of messages to fetch (default 20)",
             "--topic" => "forum topic ID to read",
-            "--json" => "print messages as JSON"
+            "--id" => "fetch specific message ID(s) (repeatable; cannot be combined with --limit or --topic)",
+            "--format" => "how message text is printed: plain (default), html, or markdown",
+            "--json" => "print messages as JSON (includes text, html, and entities)"
           },
-          example: "tg read me --limit 10",
-          json_shape: '[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "media": false, "file_name": null}]'
+          example: "tg read me --limit 10 --format html",
+          json_shape: '[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "html": "...", "entities": [], "media": false, "file_name": null}]'
         },
         {
           name: "search",
           group: "Reading",
-          usage: "search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--json]",
+          usage: "search [CHAT] QUERY [--from USER] [--filter KIND] [--limit N] [--format MODE] [--json]",
           summary: "search messages in a chat or globally",
           positionals: [],
-          spec: { "--from" => :value, "--filter" => :value, "--limit" => :value, "--json" => :flag },
+          spec: { "--from" => :value, "--filter" => :value, "--limit" => :value, "--format" => :value, "--json" => :flag },
           json: true,
           options: {
             "--from" => "filter messages by sender",
             "--filter" => "filter by media kind (photos, videos, documents, urls, voice, music, gifs, pinned)",
             "--limit" => "maximum number of results (default 20)",
-            "--json" => "print messages as JSON"
+            "--format" => "how message text is printed: plain (default), html, or markdown",
+            "--json" => "print messages as JSON (includes text, html, and entities)"
           },
           example: "tg search @example_group release --limit 10",
-          json_shape: '[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "media": false, "file_name": null}]'
+          json_shape: '[{"id": 1, "chat_id": 1, "date": "...", "from_id": 1, "from_username": "...", "from_name": "...", "text": "...", "html": "...", "entities": [], "media": false, "file_name": null}]'
         },
         {
           name: "export",

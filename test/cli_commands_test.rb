@@ -688,3 +688,78 @@ A.test("send-batch sends JSON lines over one connection and reports each line") 
   A.assert_equal 2, H.run_tg(%w[send-batch --pause soon], answers)[0]
   A.assert_equal 1, H.run_tg(["send-batch", File.join(dir, "nope.jsonl")], answers)[0]
 end
+
+A.test("read, search, listen, and export preserve rich formatting via html, entities, --format, and --id") do
+  rich_msg = H.make(
+    "message",
+    "id" => 100,
+    "peer_id" => H.make("peerChannel", "channel_id" => 123),
+    "from_id" => H.make("peerUser", "user_id" => 7),
+    "date" => 1_795_953_600,
+    "message" => "Title\n21.11",
+    "entities" => [
+      H.make("messageEntityUnderline", "offset" => 0, "length" => 5),
+      H.make("messageEntityTextUrl", "offset" => 6, "length" => 5, "url" => "https://example.com/rec")
+    ]
+  )
+  page = H.make("messages.channelMessages", "pts" => 0, "count" => 1, "messages" => [rich_msg],
+                                            "topics" => [], "chats" => [H.forum], "users" => [H.tester])
+  answers = {
+    "messages.getHistory" => page,
+    "channels.getMessages" => page,
+    "messages.search" => page
+  }
+
+  # read --format html / markdown / plain
+  s, o, e = H.run_tg(%w[read -1000000000123 --format html], answers)
+  A.assert_equal 0, s
+  A.assert_equal "", e
+  A.assert_equal "100\t2026-11-29T12:00:00+00:00\tTest\t<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>\n", o
+
+  s, o, = H.run_tg(%w[read -1000000000123 --format markdown], answers)
+  A.assert_equal 0, s
+  A.assert_equal "100\t2026-11-29T12:00:00+00:00\tTest\tTitle [21.11](https://example.com/rec)\n", o
+
+  # read --id fetches specific message IDs and --json includes html + entities
+  s, o, _e, sender = H.run_tg(%w[read -1000000000123 --id 100 --json], answers)
+  A.assert_equal 0, s
+  parsed = JSON.parse(o)
+  A.assert_equal 1, parsed.size
+  A.assert_equal "Title\n21.11", parsed[0]["text"]
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", parsed[0]["html"]
+  A.assert_equal [
+    { "_" => "messageEntityUnderline", "offset" => 0, "length" => 5 },
+    { "_" => "messageEntityTextUrl", "offset" => 6, "length" => 5, "url" => "https://example.com/rec" }
+  ], parsed[0]["entities"]
+  A.assert sender.requests.any? { |r| r.name == "channels.getMessages" }
+
+  # Usage errors: bad --format, or --id combined with --limit / --topic
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --format rtf], answers)[0]
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --id 100 --limit 5], answers)[0]
+  A.assert_equal 2, H.run_tg(%w[read -1000000000123 --id 100 --topic 1], answers)[0]
+
+  # search --format html and --json
+  s, o, = H.run_tg(%w[search -1000000000123 Title --format html], answers)
+  A.assert_equal 0, s
+  A.assert o.include?("<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>"), o
+
+  # listen --format html and --json
+  upd = H.make("updates", "updates" => [H.make("updateNewChannelMessage", "message" => rich_msg, "pts" => 2, "pts_count" => 1)],
+                          "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+  s, o, = H.run_tg(%w[listen --format html], {}, updates: [upd])
+  A.assert_equal 0, s
+  A.assert o.include?("<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>"), o
+
+  s, o, = H.run_tg(%w[listen --json], {}, updates: [upd])
+  A.assert_equal 0, s
+  ev = JSON.parse(o.lines.first)
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", ev["html"]
+  A.assert_equal 2, ev["entities"].size
+
+  # export includes html and entities
+  s, o, = H.run_tg(%w[export -1000000000123 --limit 5], answers)
+  A.assert_equal 0, s
+  exp = JSON.parse(o)["messages"][0]
+  A.assert_equal "<u>Title</u>\n<a href=\"https://example.com/rec\">21.11</a>", exp["html"]
+  A.assert_equal 2, exp["entities"].size
+end
