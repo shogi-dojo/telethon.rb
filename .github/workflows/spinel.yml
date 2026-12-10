@@ -27,4 +27,7 @@ jobs:
       - name: Build native binary and run Spinel parity tests
         uses: shogi-dojo/spinel-check@main
         with:
+          # Our fork: upstream master plus fixes not upstream yet.
+          spinel-repository: shogi-dojo/spinel
+          spinel-ref: 0cc25cc172d0d9f6296f3ea97ae0b4e66f0bb104
           command: "bundle exec rake build_native spin_test"
