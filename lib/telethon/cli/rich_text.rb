@@ -360,19 +360,38 @@ module Telethon
       end
 
       # Trims common UTF-16 prefix and suffix from a changed block so single-line/local edits
-      # produce a minimal hunk and keep surrounding inline formatting intact.
+      # produce a minimal hunk and keep surrounding inline formatting intact without splitting
+      # UTF-16 surrogate pairs.
       def trimmed_hunk(old_units, os, oe, new_units, ns, ne)
+        orig_os = os
+        orig_oe = oe
         while os < oe && ns < ne && old_units[os] == new_units[ns]
           os += 1
           ns += 1
+        end
+        if os > orig_os && high_surrogate?(old_units[os - 1])
+          os -= 1
+          ns -= 1
         end
         while oe > os && ne > ns && old_units[oe - 1] == new_units[ne - 1]
           oe -= 1
           ne -= 1
         end
+        if oe < orig_oe && low_surrogate?(old_units[oe])
+          oe += 1
+          ne += 1
+        end
         return [] if os == oe && ns == ne
 
         [[os, oe, ns, ne]]
+      end
+
+      def high_surrogate?(unit)
+        unit && unit >= 0xD800 && unit <= 0xDBFF
+      end
+
+      def low_surrogate?(unit)
+        unit && unit >= 0xDC00 && unit <= 0xDFFF
       end
     end
   end

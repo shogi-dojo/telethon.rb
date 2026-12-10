@@ -168,4 +168,12 @@ A.test("RichText.preserve_entities shifts formatting across inserted/deleted lin
   # Fixing a typo inside a bold line keeps bold expanded to cover the corrected word.
   t_merged = RT.preserve_entities("Hello wrld", [RTH.ent("messageEntityBold", 0, 10)], "Hello world", [])
   A.assert_equal [["messageEntityBold", 0, 11]], RTH.summary(t_merged)
+
+  # Swapping emojis that share a UTF-16 high surrogate (😀 U+1F600 -> 😁 U+1F601) never splits the surrogate pair.
+  e_merged = RT.preserve_entities("😀 hi", [RTH.ent("messageEntityBold", 0, 2), RTH.ent("messageEntityUnderline", 3, 2)],
+                                  "😁 hi", [])
+  A.assert_equal [
+    ["messageEntityBold", 0, 2],
+    ["messageEntityUnderline", 3, 2]
+  ], RTH.summary(e_merged)
 end
