@@ -119,7 +119,7 @@ task :test_install do
 
     bad = "#{tmp}/bad"
     cp_r mirror, bad
-    File.write("#{bad}/SHA256SUMS", File.read("#{bad}/SHA256SUMS").gsub(/^\h/, "0"))
+    File.write("#{bad}/SHA256SUMS", File.read("#{bad}/SHA256SUMS").gsub(/^\h/) { |digit| digit == "0" ? "1" : "0" })
     _, err, status = Open3.capture3(env.merge("TG_BASE_URL" => "file://#{bad}", "TG_INSTALL_DIR" => "#{tmp}/bad-bin"),
                                     "sh install.sh")
     abort "a bad checksum was accepted" if status.success? || File.exist?("#{tmp}/bad-bin/tg")
