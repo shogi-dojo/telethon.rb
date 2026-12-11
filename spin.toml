@@ -1,7 +1,7 @@
 # Spinel package manifest (https://github.com/matz/spinel). `rake build` compiles bin/tg.rb into
 # ./build/bin/tg. The C in native/ is linked only into the Spinel build; CRuby uses its openssl.
-# Verified with shogi-dojo/spinel 0cc25cc17 on macOS arm64.
+# Verified with shogi-dojo/spinel 823a005f6 on macOS arm64.
 [package]
 name = "telethon"
-version = "1.2.0"
+version = "1.2.1"
 sources = ["native/*.c"]

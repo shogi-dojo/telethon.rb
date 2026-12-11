@@ -26,7 +26,7 @@ Pass options either as script arguments (`sh -s -- ...`) or as environment varia
 
 | Flag | Environment variable | Default | Purpose |
 |---|---|---|---|
-| `--version V` | `TG_VERSION` | latest | Install a specific release (e.g. `1.1.0` or `1.2.0`) |
+| `--version V` | `TG_VERSION` | latest | Install a specific release (e.g. `1.2.0` or `1.2.1`) |
 | `--dir DIR` | `TG_INSTALL_DIR` | `~/.local/bin` | Directory where `tg` is installed |
 | — | `TG_BASE_URL` | GitHub Releases | Download archives and `SHA256SUMS` from a custom mirror |
 
@@ -37,7 +37,7 @@ Examples:
 curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --dir /usr/local/bin
 
 # Pin a specific version
-curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 1.2.0
+curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 1.2.1
 ```
 
 ### Adding `tg` to your `PATH`
@@ -95,7 +95,7 @@ rm -f ~/.local/bin/tg
 If you prefer to download and verify an archive yourself:
 
 ```sh
-VERSION=1.2.0
+VERSION=1.2.1
 PLATFORM=linux-amd64   # or macos-arm64, linux-arm64
 BASE="https://github.com/shogi-dojo/telethon.rb/releases/download/v${VERSION}"
 

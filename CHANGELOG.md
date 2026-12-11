@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] — 2026-12-11
+
+The `tg` binaries are built with a newer Spinel. The Ruby code is the same as in 1.2.0.
+
+### Fixed
+
+- `tg` builds with current Spinel again, which had stopped at an undeclared C function. The build needs
+  two Spinel fixes that are in our fork (`shogi-dojo/spinel`): that one, and a `case` whose `when nil`
+  matched `false`.
+
 ## [1.2.0] — 2026-12-10
 
 Rich read and formatting-preserving edit in `tg`: message JSON carries `html` and raw `entities`,
