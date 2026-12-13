@@ -136,7 +136,8 @@ def fd_call(client, method, args, kw)
                                   request_size: kw["request_size"] || Telethon::Client::MAX_CHUNK_SIZE)
   when "upload_file"
     client.upload_file(args[0], part_size_kb: kw["part_size_kb"], file_size: kw["file_size"], file_name: kw["file_name"],
-                                progress_callback: kw["progress_callback"], key: kw["key"], iv: kw["iv"])
+                                progress_callback: kw["progress_callback"], key: kw["key"], iv: kw["iv"],
+                                streamed: kw["streamed"] || false)
   when "send_file"
     client.send_file(args[0], args[1], caption: kw["caption"], force_document: kw["force_document"] || false,
                                        mime_type: kw["mime_type"], file_size: kw["file_size"],

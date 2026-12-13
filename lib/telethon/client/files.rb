@@ -172,6 +172,24 @@ module Telethon
       0
     end
 
+    # An upload's part size in bytes from part_size_kb, which Telegram takes as a positive multiple of
+    # 1 KB up to 512 KB. Both upload paths check this; a streamed one also needs it to divide 512 KB.
+    def self.upload_part_size(part_size_kb)
+      raise ArgumentError, "The part size must be less or equal to 512KB" if part_size_kb > 512
+
+      part_size = (part_size_kb * 1024).to_i
+      raise ArgumentError, "The part size must be evenly divisible by 1024" if part_size <= 0 || !(part_size % 1024).zero?
+
+      part_size
+    end
+
+    # The name an upload goes by: file_name when given, else the source's own name, else the file id.
+    def self.upload_name(file_name, name, file_id)
+      return file_name unless file_name.nil? || file_name.empty?
+
+      name.nil? || name.empty? ? file_id.to_s : name
+    end
+
     # The bytes left in an IO that knows its size (File, StringIO), or nil.
     def self.io_left(io)
       return nil unless io.respond_to?(:size)
@@ -291,17 +309,11 @@ module Telethon
         raise ArgumentError, "For streamed: true, file must be a path, binary String, or a readable IO"
       end
 
-      part_size_kb = 512 if part_size_kb.nil? || part_size_kb.zero?
-      raise ArgumentError, "The part size must be less or equal to 512KB" if part_size_kb > 512
-
-      part_size = (part_size_kb * 1024).to_i
-      raise ArgumentError, "The part size must be evenly divisible by 1024" if part_size <= 0 || !(part_size % 1024).zero?
+      part_size = Client.upload_part_size(part_size_kb.nil? || part_size_kb.zero? ? 512 : part_size_kb)
       raise ArgumentError, "The part size must evenly divide 512KB" unless ((512 * 1024) % part_size).zero?
 
       file_id = random_long
-      if file_name.nil? || file_name.empty?
-        file_name = name.nil? || name.empty? ? file_id.to_s : name
-      end
+      file_name = Client.upload_name(file_name, name, file_id)
 
       pos = 0
       part = source.part(part_size, pos)
@@ -356,16 +368,11 @@ module Telethon
 
     # Uploads what source gives, a part at a time: only the part being sent is in memory.
     def upload_stream(source, name, file_size, part_size_kb, file_name, progress_callback, key, iv)
-      part_size_kb = Client.appropriated_part_size(file_size) if part_size_kb.nil? || part_size_kb.zero?
-      raise ArgumentError, "The part size must be less or equal to 512KB" if part_size_kb > 512
-
-      part_size = (part_size_kb * 1024).to_i
-      raise ArgumentError, "The part size must be evenly divisible by 1024" unless (part_size % 1024).zero?
+      part_kb = part_size_kb.nil? || part_size_kb.zero? ? Client.appropriated_part_size(file_size) : part_size_kb
+      part_size = Client.upload_part_size(part_kb)
 
       file_id = random_long
-      if file_name.nil? || file_name.empty?
-        file_name = name.nil? || name.empty? ? file_id.to_s : name
-      end
+      file_name = Client.upload_name(file_name, name, file_id)
       if Mime.splitext(file_name)[1].empty? && name
         file_name += Mime.splitext(name)[1]
       end

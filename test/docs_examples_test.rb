@@ -198,6 +198,29 @@ A.test("docs/library.md section 3: files upload, download, iter_download, Bot AP
   client.send_file("me", fid, caption: "Re-sent")
 end
 
+A.test("docs/library.md section 3: streamed uploads read binary Strings as bytes and others as paths") do
+  dir = Dir.mktmpdir
+  path = File.join(dir, "dump.sql")
+  File.binwrite(path, "select 1;")
+  parts = []
+  client, = D.setup_client("upload.saveBigFilePart" => ->(req) { parts << req["bytes"]; true })
+
+  A.assert_equal "inputFileBig", client.upload_file(File.binread(path), streamed: true).name
+  client.upload_file("text built in UTF-8".b, streamed: true)
+  named = client.upload_file(path, streamed: true)
+  A.assert_equal ["select 1;".b, "text built in UTF-8".b, "select 1;".b], parts
+  A.assert_equal "dump.sql", named["name"]
+
+  # A UTF-8 String of bytes is taken as a path, which is why the docs say to call .b
+  raised = false
+  begin
+    client.upload_file("not a file on disk", streamed: true)
+  rescue SystemCallError
+    raised = true
+  end
+  A.assert raised, "expected a UTF-8 String to be opened as a path"
+end
+
 A.test("docs/library.md sections 4-8: events, buttons, inline, chats, errors, proxies") do
   markup = Telethon::Client.build_reply_markup([
     [Telethon::Button.inline("Approve", "ok"), Telethon::Button.url("Docs", "https://example.com")]
