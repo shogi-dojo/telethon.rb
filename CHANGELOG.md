@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Telegram API **layer 237** (synced to Telethon v1 commit `fe20d3c`), including ~300 newly synced
+  RPC error entries in `Telethon::ErrorData`.
+- `Client#upload_file(..., streamed: true)` to upload unknown-size streams (paths, binary strings, or
+  IOs) via `upload.saveBigFilePart` with one-part lookahead (`file_total_parts: -1` until the final
+  part) in constant memory, without spooling to a temp file. `tg send --file -` uses streamed uploads
+  automatically for piped stdin.
+- `Client#edit_folder(unpack:)` now deletes a folder via `folders.deleteFolder` (restored in layer
+  237) instead of raising.
+- `Telethon::Button` helpers: `copy`, `user_profile`, `web_view`, `request_peer`, `simple_web_view`,
+  and `peer_types:` on `switch_inline`.
+
+### Changed
+
+- `Telethon::ChatWriteForbiddenError` now inherits from `BadRequestError` (matching Telethon's synced
+  `errors.csv`, HTTP 400).
+
 ## [1.2.1] — 2026-12-11
 
 The `tg` binaries are built with a newer Spinel. The Ruby code is the same as in 1.2.0.
