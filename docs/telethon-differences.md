@@ -1,6 +1,6 @@
 # Differences from Python Telethon
 
-`telethon.rb` ports [Telethon](https://codeberg.org/Lonami/Telethon) v1.46 (layer 234) and checks its wire bytes, update state machine, parsers, custom objects, files, bots, and transports against Telethon itself (`rake oracle`, `rake parity`). Where Ruby idioms or Spinel's static compiler call for a cleaner choice, the differences are listed here.
+`telethon.rb` ports [Telethon](https://codeberg.org/Lonami/Telethon) v1.46 (layer 237) and checks its wire bytes, update state machine, parsers, custom objects, files, bots, and transports against Telethon itself (`rake oracle`, `rake parity`). Where Ruby idioms or Spinel's static compiler call for a cleaner choice, the differences are listed here.
 
 ## Naming differences
 

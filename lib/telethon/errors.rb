@@ -34,6 +34,8 @@ module Telethon
         ["INTERDC_X_CALL_RICH_ERROR", m[1].to_i]
       elsif (m = upper.match(/\APREVIOUS_CHAT_IMPORT_ACTIVE_WAIT_(\d+)MIN\z/))
         ["PREVIOUS_CHAT_IMPORT_ACTIVE_WAIT_XMIN", m[1].to_i]
+      elsif (m = upper.match(/\AFILE_REFERENCE_(\d+)_(EMPTY|EXPIRED|INVALID)\z/))
+        ["FILE_REFERENCE_X_#{m[2]}", m[1].to_i]
       elsif (m = raw_message.to_s.match(/\A(.*?)_(\d+)\z/))
         [m[1], m[2].to_i]
       else
@@ -349,7 +351,7 @@ module Telethon
   class ChatAdminRequiredError < BadRequestError
   end
 
-  class ChatWriteForbiddenError < ForbiddenError
+  class ChatWriteForbiddenError < BadRequestError
   end
 
   class UserNotParticipantError < BadRequestError
