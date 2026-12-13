@@ -49,16 +49,6 @@ module Telethon
               "style" => style_of(style, icon))
     end
 
-    def self.resolve_input_user(user, label = "user")
-      return user if user.is_a?(TL::Object) && user.name.start_with?("inputUser")
-      if user.is_a?(TL::Object) && user.is?("user")
-        return user["self"] ? TL.make("inputUserSelf") : TL.make("inputUser", "user_id" => user["id"], "access_hash" => user["access_hash"])
-      end
-      return Client.input_user(user) if user.is_a?(TL::Object)
-
-      raise ArgumentError, "#{label} must be an input user or peer"
-    end
-
     def self.switch_inline(text, query = "", same_peer: false, style: nil, icon: nil, peer_types: nil)
       TL.make("keyboardInlineButton",
               "text" => text,
@@ -76,7 +66,9 @@ module Telethon
     end
 
     def self.auth(text, url = nil, style: nil, icon: nil, bot: nil, write_access: false, fwd_text: nil)
-      input_bot = bot.nil? ? TL.make("inputUserSelf") : resolve_input_user(bot, "bot")
+      raise ArgumentError, "bot must be an input user or peer" unless bot.nil? || bot.is_a?(TL::Object)
+
+      input_bot = bot.nil? ? TL.make("inputUserSelf") : Client.input_user(bot)
       TL.make("keyboardInlineButton",
               "text" => text,
               "type" => TL.make("inputInlineButtonTypeUrlAuth",
@@ -96,8 +88,10 @@ module Telethon
     def self.user_profile(text, user, style: nil, icon: nil)
       button_type = if user.is_a?(Integer)
                       TL.make("inlineButtonTypeUserProfile", "user_id" => user)
+                    elsif user.is_a?(TL::Object)
+                      TL.make("inputInlineButtonTypeUserProfile", "user_id" => Client.input_user(user))
                     else
-                      TL.make("inputInlineButtonTypeUserProfile", "user_id" => resolve_input_user(user, "user"))
+                      raise ArgumentError, "user must be a user id, an input user or peer"
                     end
       TL.make("keyboardInlineButton",
               "text" => text,

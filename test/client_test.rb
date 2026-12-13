@@ -506,3 +506,36 @@ A.test("send_message, edit_message, forward_messages support schedule/send_as/co
   A.assert_equal "inputPeerUser", ip.name
   A.assert_equal 11, ip["user_id"]
 end
+
+A.test("input_user takes input peers, users and input users, as Telethon's get_input_user") do
+  user = make("inputUser", "user_id" => 5, "access_hash" => 6)
+  A.assert_equal user, CL.input_user(make("inputPeerUser", "user_id" => 5, "access_hash" => 6))
+  A.assert_equal "inputUserSelf", CL.input_user(make("inputPeerSelf")).name
+  A.assert_equal user, CL.input_user(make("user", "id" => 5, "access_hash" => 6))
+  A.assert_equal "inputUserSelf", CL.input_user(make("user", "id" => 5, "self" => true)).name
+  A.assert CL.input_user(user).equal?(user), "an input user is answered as it is"
+  self_user = make("inputUserSelf")
+  A.assert CL.input_user(self_user).equal?(self_user), "inputUserSelf is answered as it is"
+
+  raised = false
+  begin
+    CL.input_user(make("inputPeerChat", "chat_id" => 1))
+  rescue Telethon::Error
+    raised = true
+  end
+  A.assert raised, "a chat is not a user"
+
+  # Buttons take a user the same way and refuse what is not one
+  btn = Telethon::Button.user_profile("Profile", make("user", "id" => 5, "access_hash" => 6))
+  A.assert_equal user, btn["type"]["user_id"]
+  A.assert_equal user, Telethon::Button.auth("Log in", "https://x.test", bot: make("user", "id" => 5, "access_hash" => 6))["type"]["bot"]
+  ["@name", :sym].each do |bad|
+    refused = false
+    begin
+      Telethon::Button.user_profile("Profile", bad)
+    rescue ArgumentError
+      refused = true
+    end
+    A.assert refused, "expected ArgumentError for #{bad.inspect}"
+  end
+end
