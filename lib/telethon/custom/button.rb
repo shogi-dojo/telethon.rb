@@ -49,10 +49,22 @@ module Telethon
               "style" => style_of(style, icon))
     end
 
-    def self.switch_inline(text, query = "", same_peer: false, style: nil, icon: nil)
+    def self.resolve_input_user(user, label = "user")
+      return user if user.is_a?(TL::Object) && user.name.start_with?("inputUser")
+      if user.is_a?(TL::Object) && user.is?("user")
+        return user["self"] ? TL.make("inputUserSelf") : TL.make("inputUser", "user_id" => user["id"], "access_hash" => user["access_hash"])
+      end
+      return Client.input_user(user) if user.is_a?(TL::Object)
+
+      raise ArgumentError, "#{label} must be an input user or peer"
+    end
+
+    def self.switch_inline(text, query = "", same_peer: false, style: nil, icon: nil, peer_types: nil)
       TL.make("keyboardInlineButton",
               "text" => text,
-              "type" => TL.make("inlineButtonTypeSwitchInline", "query" => query, "same_peer" => same_peer ? true : false),
+              "type" => TL.make("inlineButtonTypeSwitchInline", "query" => query,
+                                                                "same_peer" => same_peer ? true : false,
+                                                                "peer_types" => peer_types),
               "style" => style_of(style, icon))
     end
 
@@ -64,21 +76,39 @@ module Telethon
     end
 
     def self.auth(text, url = nil, style: nil, icon: nil, bot: nil, write_access: false, fwd_text: nil)
-      input_bot = if bot.nil?
-                    TL.make("inputUserSelf")
-                  elsif bot.is_a?(TL::Object) && bot.name.start_with?("inputUser")
-                    bot
-                  elsif bot.is_a?(TL::Object)
-                    Client.input_user(bot)
-                  else
-                    raise ArgumentError, "bot must be an input user or peer"
-                  end
+      input_bot = bot.nil? ? TL.make("inputUserSelf") : resolve_input_user(bot, "bot")
       TL.make("keyboardInlineButton",
               "text" => text,
               "type" => TL.make("inputInlineButtonTypeUrlAuth",
                                 "url" => url || text, "bot" => input_bot,
                                 "request_write_access" => write_access ? true : false,
                                 "fwd_text" => fwd_text),
+              "style" => style_of(style, icon))
+    end
+
+    def self.copy(text, copy_text = nil, style: nil, icon: nil)
+      TL.make("keyboardInlineButton",
+              "text" => text,
+              "type" => TL.make("inlineButtonTypeCopy", "copy_text" => copy_text || text),
+              "style" => style_of(style, icon))
+    end
+
+    def self.user_profile(text, user, style: nil, icon: nil)
+      button_type = if user.is_a?(Integer)
+                      TL.make("inlineButtonTypeUserProfile", "user_id" => user)
+                    else
+                      TL.make("inputInlineButtonTypeUserProfile", "user_id" => resolve_input_user(user, "user"))
+                    end
+      TL.make("keyboardInlineButton",
+              "text" => text,
+              "type" => button_type,
+              "style" => style_of(style, icon))
+    end
+
+    def self.web_view(text, url = nil, style: nil, icon: nil)
+      TL.make("keyboardInlineButton",
+              "text" => text,
+              "type" => TL.make("inlineButtonTypeWebView", "url" => url || text),
               "style" => style_of(style, icon))
     end
 
@@ -112,6 +142,23 @@ module Telethon
           persistent: persistent, placeholder: placeholder)
     end
 
+    def self.request_peer(text, peer_type, button_id, max_quantity = 1, style: nil, icon: nil,
+                          name_requested: nil, username_requested: nil, photo_requested: nil,
+                          resize: nil, single_use: nil, selective: nil, persistent: nil, placeholder: nil)
+      new(TL.make("keyboardButton",
+                  "text" => text,
+                  "type" => TL.make("inputButtonTypeRequestPeer",
+                                    "button_id" => button_id,
+                                    "peer_type" => peer_type,
+                                    "max_quantity" => max_quantity,
+                                    "name_requested" => name_requested,
+                                    "username_requested" => username_requested,
+                                    "photo_requested" => photo_requested),
+                  "style" => style_of(style, icon)),
+          resize: resize, single_use: single_use, selective: selective,
+          persistent: persistent, placeholder: placeholder)
+    end
+
     def self.request_phone(text, style: nil, icon: nil, resize: nil, single_use: nil, selective: nil,
                            persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text, "type" => TL.make("buttonTypeRequestPhone"),
@@ -124,6 +171,15 @@ module Telethon
                           selective: nil, persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text,
                                     "type" => TL.make("buttonTypeRequestPoll", "quiz" => force_quiz ? true : false),
+                                    "style" => style_of(style, icon)),
+          resize: resize, single_use: single_use, selective: selective,
+          persistent: persistent, placeholder: placeholder)
+    end
+
+    def self.simple_web_view(text, url = nil, style: nil, icon: nil, resize: nil, single_use: nil,
+                             selective: nil, persistent: nil, placeholder: nil)
+      new(TL.make("keyboardButton", "text" => text,
+                                    "type" => TL.make("buttonTypeSimpleWebView", "url" => url || text),
                                     "style" => style_of(style, icon)),
           resize: resize, single_use: single_use, selective: selective,
           persistent: persistent, placeholder: placeholder)

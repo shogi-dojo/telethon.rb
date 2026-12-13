@@ -2,7 +2,7 @@
 
 [![Spinel-compatible](https://img.shields.io/github/actions/workflow/status/shogi-dojo/telethon.rb/spinel.yml?branch=main&label=Spinel-compatible)](https://github.com/shogi-dojo/telethon.rb/actions/workflows/spinel.yml)
 
-A Ruby port of [Telethon](https://codeberg.org/Lonami/Telethon) (v1.46, layer 234) with a complete `tg` CLI. It runs as a Telegram **user account** (or bot), so it can read history, manage chats, and delete messages of any age — things the Bot API cannot do.
+A Ruby port of [Telethon](https://codeberg.org/Lonami/Telethon) (v1.46, layer 237) with a complete `tg` CLI. It runs as a Telegram **user account** (or bot), so it can read history, manage chats, and delete messages of any age — things the Bot API cannot do.
 
 - **Zero runtime dependencies:** ships as the `telethon` Ruby gem and as a standalone native `tg` binary compiled with [Spinel](https://github.com/matz/spinel).
 - **100% Telethon v1 API surface (`rake parity`):** 64/64 client methods, 10/10 events, 13/13 custom classes, oracle-checked against Telethon itself.
@@ -31,7 +31,7 @@ tg login --qr                              # log in once (stored owner-only in ~
 tg chats --limit 10                        # list recent chats
 tg read me --limit 5                       # read Saved Messages
 tg send me "hello from tg" --at +10m       # send (or schedule) a message
-tg call help.getNearestDc '{}'             # call any raw layer 234 TL method as JSON
+tg call help.getNearestDc '{}'             # call any raw layer 237 TL method as JSON
 ```
 
 Every command supports `--json` for scripts; `tg help COMMAND` prints full usage.

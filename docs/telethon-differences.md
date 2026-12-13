@@ -1,6 +1,6 @@
 # Differences from Python Telethon
 
-`telethon.rb` ports [Telethon](https://codeberg.org/Lonami/Telethon) v1.46 (layer 234) and checks its wire bytes, update state machine, parsers, custom objects, files, bots, and transports against Telethon itself (`rake oracle`, `rake parity`). Where Ruby idioms or Spinel's static compiler call for a cleaner choice, the differences are listed here.
+`telethon.rb` ports [Telethon](https://codeberg.org/Lonami/Telethon) v1.46 (layer 237) and checks its wire bytes, update state machine, parsers, custom objects, files, bots, and transports against Telethon itself (`rake oracle`, `rake parity`). Where Ruby idioms or Spinel's static compiler call for a cleaner choice, the differences are listed here.
 
 ## Naming differences
 
@@ -97,7 +97,6 @@ The port intentionally improves on Python Telethon in several places (originally
   - `edit_admin` on a basic group without `is_admin:` infers admin status from the given rights (Python 3.13+ Telethon raises `KeyError`).
   - `iter_participants` on a basic group respects `limit:`.
   - `Conversation#wait_read` resolves once the read mark reaches the message (Telethon's comparison is inverted), and timed-out waits are cleaned up instead of left pending.
-  - `edit_folder(unpack:)` is refused cleanly because `folders.deleteFolder` no longer exists in layer 234.
   - `kick_participant` returns `nil` when there is no service message (instead of `{}`).
   - Conversations drive `step_updates` on the calling thread rather than awaiting a background asyncio loop.
   - `client.action` with a block repeats the action on a dedicated thread synchronized by the client's connection lock.
@@ -105,7 +104,7 @@ The port intentionally improves on Python Telethon in several places (originally
   - Downloads are written atomically to owner-only (`0600`) temporary files in `0700` directories so failed downloads leave no partial files behind, and `.` / `..` filenames are ignored.
   - Empty files download cleanly instead of raising `ZeroDivisionError`.
   - Full MTProto CDN downloads are implemented (separate CDN auth key via `help.getCdnConfig`, AES-256-CTR decryption, and SHA-256 hash verification).
-  - IO uploads stream one part at a time via `readpartial` (piped streams of unknown length spool to an owner-only temporary file first) rather than buffering the entire file in RAM.
+  - IO uploads stream one part at a time via `readpartial` (piped streams of unknown length spool to an owner-only temporary file unless `streamed: true` is given) rather than buffering the entire file in RAM.
   - No automatic Pillow image resizing, hachoir media metadata extraction, or `webDocument` HTTP downloads.
   - Python `TypeError` / `ValueError` map to Ruby `ArgumentError`; refused parts raise `Telethon::Error`.
 

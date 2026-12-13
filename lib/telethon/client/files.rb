@@ -142,11 +142,13 @@ module Telethon
     # Uploads a file in parts (saveBigFilePart past 10 MB) and answers the inputFile (or inputFileBig)
     # for it. file is a path, or an IO (readpartial; name or path when it has one). part_size_kb
     # is from the size unless given (at most 512). key and iv encrypt each part with AES-IGE, as Telethon
-    # does. An inputFile given is answered as it is.
+    # does. With streamed: true, uploads without knowing the size up front via saveBigFilePart
+    # (file_total_parts: -1 until the last part) and answers inputFileBig. An inputFile given is answered as it is.
     def upload_file(file, part_size_kb: nil, file_size: nil, file_name: nil, use_cache: nil,
-                    progress_callback: nil, key: nil, iv: nil)
+                    progress_callback: nil, key: nil, iv: nil, streamed: false)
       _ = use_cache
       return file if file.is_a?(TL::Object) && (file.is?("inputFile") || file.is?("inputFileBig"))
+      return upload_streamed(file, part_size_kb, file_name, progress_callback, key, iv) if streamed
 
       if file.is_a?(String)
         return upload_stream(PathParts.new(file), File.basename(file), File.size(file), part_size_kb, file_name,
@@ -188,6 +190,17 @@ module Telethon
 
       def part(size, pos)
         File.binread(@path, size, pos) || "".b
+      end
+    end
+
+    # The parts of a binary String, sliced at their offset.
+    class BytesParts
+      def initialize(bytes)
+        @bytes = bytes
+      end
+
+      def part(size, pos)
+        @bytes.byteslice(pos, size) || "".b
       end
     end
 
@@ -259,6 +272,70 @@ module Telethon
     end
 
     private
+
+    # Uploads an unknown-size stream in parts via upload.saveBigFilePart with one-part lookahead
+    # (file_total_parts: -1 until the final part) and answers inputFileBig.
+    def upload_streamed(file, part_size_kb, file_name, progress_callback, key, iv)
+      if file.is_a?(String)
+        if file.encoding == Encoding::BINARY
+          source = BytesParts.new(file)
+          name = nil
+        else
+          source = PathParts.new(file)
+          name = File.basename(file)
+        end
+      elsif file.respond_to?(:readpartial)
+        source = IOParts.new(file)
+        name = Client.file_name_of(file)
+      else
+        raise ArgumentError, "For streamed: true, file must be a path, binary String, or a readable IO"
+      end
+
+      part_size_kb = 512 if part_size_kb.nil? || part_size_kb.zero?
+      raise ArgumentError, "The part size must be less or equal to 512KB" if part_size_kb > 512
+
+      part_size = (part_size_kb * 1024).to_i
+      raise ArgumentError, "The part size must be evenly divisible by 1024" if part_size <= 0 || !(part_size % 1024).zero?
+      raise ArgumentError, "The part size must evenly divide 512KB" unless ((512 * 1024) % part_size).zero?
+
+      file_id = random_long
+      if file_name.nil? || file_name.empty?
+        file_name = name.nil? || name.empty? ? file_id.to_s : name
+      end
+
+      pos = 0
+      part = source.part(part_size, pos)
+      raise ArgumentError, "Cannot upload an empty stream" if part.empty?
+
+      pos += part.bytesize
+      part_index = 0
+      sent_size = 0
+      moved = 0
+      cb = progress_callback.is_a?(Proc) ? progress_callback : nil
+
+      loop do
+        next_part = source.part(part_size, pos)
+        pos += next_part.bytesize
+        is_last = next_part.empty?
+
+        upload_part = key && iv ? Crypto.ige_encrypt(pad_to_block(part), key, iv) : part
+        total_parts = is_last ? part_index + 1 : -1
+        request = TL.make("upload.saveBigFilePart", "file_id" => file_id, "file_part" => part_index,
+                                                    "file_total_parts" => total_parts, "bytes" => upload_part)
+        raise Error, "Failed to upload file part #{part_index}." unless call(request)
+
+        sent_size += part.bytesize
+        moved = Client.collect_every(moved + part.bytesize)
+        cb.call(sent_size, nil) if cb
+
+        break if is_last
+
+        part = next_part
+        part_index += 1
+      end
+
+      TL.make("inputFileBig", "id" => file_id, "parts" => part_index + 1, "name" => file_name)
+    end
 
     # Copies an IO of unknown size to an owner-only temporary file, uploads that, and removes it.
     def upload_spooled(io, name, part_size_kb, file_name, progress_callback, key, iv)

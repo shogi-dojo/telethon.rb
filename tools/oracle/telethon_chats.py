@@ -217,6 +217,7 @@ CASES = [
     ("edit folder", lambda: client.edit_folder([ALICE_PEER, GROUP_PEER], 1), [EMPTY]),
     ("edit folder each", lambda: client.edit_folder([ALICE_PEER, GROUP_PEER], [0, 1]), [EMPTY]),
     ("edit folder one", lambda: client.edit_folder(CHAN_PEER, 0), [EMPTY]),
+    ("edit folder unpack", lambda: client.edit_folder(unpack=1), [EMPTY]),
     ("delete channel", lambda: client.delete_dialog(GROUP_PEER), [EMPTY]),
     ("delete chat", lambda: client.delete_dialog(BASIC_PEER, revoke=True),
      [WHO, t.messages.AffectedHistory(pts=3, pts_count=1, offset=0)]),

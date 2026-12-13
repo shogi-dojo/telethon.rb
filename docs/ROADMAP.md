@@ -1,6 +1,6 @@
 # telethon.rb roadmap to 1.0
 
-Measured against Telethon commit `6eee46295bc3de278277fdbfdd6ed73bfccfb0ce` (v1.46, layer 234), the
+Measured against Telethon commit `fe20d3ca8bcf542817c0a4a04ab3b6b9b3d4b253` (v1.46, layer 237), the
 commit `rake oracle` runs.
 
 ## What 1.0 means

@@ -30,9 +30,20 @@ markups = {
     ]),
     "inline_auth": TelegramClient.build_reply_markup(
         Button.auth("Login", "https://example.com/auth", bot=BOT_PEER, write_access=True, fwd_text="Fwd")),
+    "inline_new_helpers": TelegramClient.build_reply_markup([
+        [Button.copy("Copy", "secret"), Button.copy("SelfCopy"), Button.web_view("App", "https://example.com/app")],
+        [Button.user_profile("ByID", 42), Button.user_profile("ByPeer", BOT_PEER, style="success", icon=7)],
+        [Button.switch_inline("Pick", "q", peer_types=[t.InlineQueryPeerTypePM(), t.InlineQueryPeerTypeBroadcast()])],
+    ]),
     "keyboard_rows": TelegramClient.build_reply_markup([
         [Button.text("Hi", resize=True, single_use=True, selective=True, persistent=True, placeholder="Type...")],
         [Button.request_phone("Phone"), Button.request_location("Loc"), Button.request_poll("Quiz", force_quiz=True)],
+    ]),
+    "keyboard_new_helpers": TelegramClient.build_reply_markup([
+        [Button.request_peer("PickUser", t.RequestPeerTypeUser(bot=False, premium=True), 7, 2,
+                             name_requested=True, username_requested=True, photo_requested=False,
+                             resize=True, style="primary")],
+        [Button.simple_web_view("MiniApp", "https://example.com/mini"), Button.simple_web_view("https://example.com/same")],
     ]),
     "clear": TelegramClient.build_reply_markup(Button.clear(selective=True)),
     "force_reply": TelegramClient.build_reply_markup(Button.force_reply(single_use=True, selective=False, placeholder="Reply")),

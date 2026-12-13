@@ -168,8 +168,20 @@ module Telethon
 
         show_progress = progress && @err.respond_to?(:tty?) && @err.tty?
         err = @err
-        cb = show_progress ? ->(done, total) { err.print("\rUploading #{done}/#{total} bytes"); err.flush } : nil
-        payload = (album || inputs.size > 1) ? inputs : inputs[0]
+        cb = if show_progress
+               lambda do |done, total|
+                 err.print(total ? "\rUploading #{done}/#{total} bytes" : "\rUploading #{done} bytes")
+                 err.flush
+               end
+             end
+        prepared = inputs.map do |item|
+          if !item.is_a?(String) && Client.io_left(item).nil?
+            client.upload_file(item, streamed: true, progress_callback: cb)
+          else
+            item
+          end
+        end
+        payload = (album || prepared.size > 1) ? prepared : prepared[0]
         sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule: schedule,
                                                parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
                                                force_document: force_document, progress_callback: cb)

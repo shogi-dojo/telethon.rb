@@ -23,9 +23,20 @@ BUILT_MARKUPS = {
   "inline_auth" => Telethon::Client.build_reply_markup(
     B.auth("Login", "https://example.com/auth", bot: BOT_PEER, write_access: true, fwd_text: "Fwd")
   ),
+  "inline_new_helpers" => Telethon::Client.build_reply_markup([
+    [B.copy("Copy", "secret"), B.copy("SelfCopy"), B.web_view("App", "https://example.com/app")],
+    [B.user_profile("ByID", 42), B.user_profile("ByPeer", BOT_PEER, style: "success", icon: 7)],
+    [B.switch_inline("Pick", "q", peer_types: [TL.make("inlineQueryPeerTypePM"), TL.make("inlineQueryPeerTypeBroadcast")])]
+  ]),
   "keyboard_rows" => Telethon::Client.build_reply_markup([
     [B.text("Hi", resize: true, single_use: true, selective: true, persistent: true, placeholder: "Type...")],
     [B.request_phone("Phone"), B.request_location("Loc"), B.request_poll("Quiz", force_quiz: true)]
+  ]),
+  "keyboard_new_helpers" => Telethon::Client.build_reply_markup([
+    [B.request_peer("PickUser", TL.make("requestPeerTypeUser", "bot" => false, "premium" => true), 7, 2,
+                    name_requested: true, username_requested: true, photo_requested: false,
+                    resize: true, style: "primary")],
+    [B.simple_web_view("MiniApp", "https://example.com/mini"), B.simple_web_view("https://example.com/same")]
   ]),
   "clear" => Telethon::Client.build_reply_markup(B.clear(selective: true)),
   "force_reply" => Telethon::Client.build_reply_markup(B.force_reply(single_use: true, selective: false, placeholder: "Reply"))
@@ -39,13 +50,25 @@ BF::MARKUPS.each do |name, expected_hex|
 end
 
 A.test("build_reply_markup rejects mixing inline and normal buttons, and >64 byte callback data") do
-  mixed = false
-  begin
-    Telethon::Client.build_reply_markup([B.inline("a"), B.text("b")])
-  rescue ArgumentError
-    mixed = true
+  [[B.inline("a"), B.text("b")],
+   [B.copy("c"), B.simple_web_view("w", "https://example.com")],
+   [B.web_view("w", "https://example.com"), B.request_peer("p", TL.make("requestPeerTypeUser"), 1)],
+   [B.user_profile("u", 42), B.text("b")]].each do |pair|
+    mixed = false
+    begin
+      Telethon::Client.build_reply_markup(pair)
+    rescue ArgumentError
+      mixed = true
+    end
+    A.assert mixed, "expected ArgumentError for mixed buttons"
   end
-  A.assert mixed, "expected ArgumentError for mixed buttons"
+
+  A.assert B.inline?(B.copy("c"))
+  A.assert B.inline?(B.user_profile("u", 42))
+  A.assert B.inline?(B.user_profile("u", TL.make("user", "id" => 7, "access_hash" => 9)))
+  A.assert B.inline?(B.web_view("https://example.com"))
+  A.assert !B.inline?(B.request_peer("p", TL.make("requestPeerTypeUser"), 1).button)
+  A.assert !B.inline?(B.simple_web_view("w", "https://example.com").button)
 
   too_long = false
   begin

@@ -62,7 +62,7 @@ line a test prints is a parity check. Print what the native code computes.
 
 ## Why TL is data and not classes
 
-A class per constructor would be about 2,000 classes at layer 234. Spinel's compile time grows
+A class per constructor would be about 2,000 classes at layer 237. Spinel's compile time grows
 faster than linearly with that: 200 such classes took 11 s, 500 took 48 s, 2,000 ran four minutes and
 failed. So the schema is embedded as data and one `TL::Object` holds a constructor's name and fields.
 
@@ -138,8 +138,6 @@ the same order. Both must send the same requests, to the same data centers, and 
   message is at or above the mark, which is backwards.
 - **A conversation's timed-out wait is forgotten.** Telethon leaves its cancelled future pending, and the
   next message would set a result on it.
-- **`edit_folder(unpack:)` is refused**: `folders.deleteFolder` is not in layer 234, so Telethon's
-  fails too.
 - **`kick_participant` answers `nil`** when the answer has no new message; Telethon answers an empty
   dict.
 - **Conversations wait by running the update loop** (`step_updates`) in the calling thread, where
@@ -183,7 +181,8 @@ The port departs from Telethon here:
   without aiohttp. Bot API file ids are resolved via `Utils.resolve_bot_file_id` and accepted by `send_file`.
 - **IO objects upload a part at a time**, through `readpartial` (see the Spinel rules), as paths do;
   Telethon reads a stream it cannot seek in whole. An IO that does not know its size (a pipe) is
-  spooled to an owner-only temporary file first, since Telegram needs the part count up front.
+  spooled to an owner-only temporary file unless `streamed: true` is passed (which streams as
+  `inputFileBig` with `file_total_parts: -1` until the final part, as `tg send --file -` does for pipes).
 - **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
   part a `Telethon::Error`.
 

@@ -235,8 +235,10 @@ A.test("a basic group's participants stop at the limit (Telethon's yields them a
   A.assert_equal "chatParticipant", got[0].participant.name
 end
 
-A.test("edit_folder takes entities or unpack, and unpack is gone from the schema") do
-  client, = cv_client
+A.test("edit_folder validates arguments and unpacks a folder via folders.deleteFolder") do
+  client, telegram, = cv_client do |r|
+    r.name == "folders.deleteFolder" ? cv_make("updates", "updates" => [], "users" => [], "chats" => [], "date" => CV_DATE, "seq" => 0) : nil
+  end
   begin
     client.edit_folder
     raise "expected ArgumentError"
@@ -244,11 +246,15 @@ A.test("edit_folder takes entities or unpack, and unpack is gone from the schema
     nil
   end
   begin
-    client.edit_folder(unpack: 1)
-    raise "expected an error"
-  rescue Telethon::Error => e
-    A.assert(e.message.include?("folders.deleteFolder"), e.message)
+    client.edit_folder(CV_ALICE, 1, unpack: 1)
+    raise "expected ArgumentError"
+  rescue ArgumentError
+    nil
   end
+  res = client.edit_folder(unpack: 1)
+  A.assert_equal "updates", res.name
+  A.assert_equal ["folders.deleteFolder"], telegram.names
+  A.assert_equal 1, telegram.requests[0]["folder_id"]
 end
 
 A.test("chat actions: names, upload progress, and refusals") do

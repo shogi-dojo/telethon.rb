@@ -138,7 +138,7 @@ task :test_install do
 end
 
 # The Telethon commit data/api.tl was copied from; the oracle runs that exact Telethon.
-TELETHON_COMMIT = "6eee46295bc3de278277fdbfdd6ed73bfccfb0ce"
+TELETHON_COMMIT = "fe20d3ca8bcf542817c0a4a04ab3b6b9b3d4b253"
 
 desc "Regenerate test/fixtures/telethon_{fixtures,updates,objects,chats}.rb by running Telethon itself (needs uv)"
 task :oracle do

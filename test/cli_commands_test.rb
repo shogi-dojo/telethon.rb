@@ -55,12 +55,22 @@ module CLICommandsTestHelper
 
   class FakeStdin
     def initialize(text, tty)
+      @raw = text.b
+      @pos = 0
       @lines = text.lines
       @tty = tty
     end
 
     def tty? = @tty
     def gets = @lines.shift
+
+    def readpartial(count)
+      raise EOFError, "end of file reached" if @pos >= @raw.bytesize
+
+      part = @raw.byteslice(@pos, count)
+      @pos += part.bytesize
+      part
+    end
   end
 
   class Sender
@@ -334,6 +344,17 @@ A.test("send supports --at scheduling, --voice/--video-note, documents unless --
                                { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
   A.assert_equal 0, s
   A.assert_equal "inputMediaUploadedPhoto", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"].name
+
+  # --file - from an unknown-size pipe streams via saveBigFilePart without spooling
+  s, o, e, sender = H.run_tg(["send", "-1000000000123", "piped", "--file", "-", "--json"],
+                             { "upload.saveBigFilePart" => true, "messages.sendMedia" => media_ans },
+                             input: "streamed-raw", err_tty: true)
+  A.assert_equal 0, s
+  A.assert_equal [89], JSON.parse(o)["ids"]
+  A.assert e.include?("Uploading 12 bytes"), e
+  part_req = sender.requests.find { |r| r.name == "upload.saveBigFilePart" }
+  A.assert_equal [0, 1, "streamed-raw".b], [part_req["file_part"], part_req["file_total_parts"], part_req["bytes"]]
+  A.assert_equal "inputFileBig", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"]["file"].name
 end
 
 A.test("draft lists, inspects, sets, sends, and clears drafts with --json") do
