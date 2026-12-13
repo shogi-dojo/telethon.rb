@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `Client.input_user` also takes a `user` and an input user, as Telethon's `get_input_user` does, so
+  `Button.auth(bot:)` and `Button.user_profile` take them through it.
+- `upload_file` refuses a negative part size on the normal path too, as the streamed path does.
+
+### Removed
+
+- `Button.resolve_input_user`, an undocumented helper that 1.3.0 left public; use `Client.input_user`.
+
+### Fixed
+
+- `docs/library.md` explains `upload_file(streamed: true)` and that byte Strings need `.b`, and the
+  files oracle now checks streamed uploads against Telethon.
+
 ## [1.3.0] — 2026-12-13
 
 Syncs `telethon.rb` with upstream Telethon v1 (`fe20d3c`, layer 237): adds streamed unknown-size
