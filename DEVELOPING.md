@@ -138,8 +138,6 @@ the same order. Both must send the same requests, to the same data centers, and 
   message is at or above the mark, which is backwards.
 - **A conversation's timed-out wait is forgotten.** Telethon leaves its cancelled future pending, and the
   next message would set a result on it.
-- **`edit_folder(unpack:)` is refused**: `folders.deleteFolder` is not in layer 234, so Telethon's
-  fails too.
 - **`kick_participant` answers `nil`** when the answer has no new message; Telethon answers an empty
   dict.
 - **Conversations wait by running the update loop** (`step_updates`) in the calling thread, where

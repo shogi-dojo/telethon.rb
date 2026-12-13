@@ -145,11 +145,10 @@ module Telethon
     end
 
     # Moves chats to a folder (1 is the archive, 0 the main list): one folder for all of them, or a list
-    # of one per chat. Telethon's unpack: deleted a folder through folders.deleteFolder, which layer
-    # 234 no longer has, so it is refused here (DEVELOPING.md).
+    # of one per chat. With unpack:, deletes that folder via folders.deleteFolder.
     def edit_folder(entity = nil, folder = nil, unpack: nil)
       raise ArgumentError, "You can only set either entities or unpack, not both" if entity.nil? == unpack.nil?
-      raise Error, "folders.deleteFolder is not in layer #{TL::LAYER}: there is no unpack" unless unpack.nil?
+      return call(TL.make("folders.deleteFolder", "folder_id" => unpack)) unless unpack.nil?
 
       entities = entity.is_a?(Array) ? entity.map { |e| get_input_entity(e) } : [get_input_entity(entity)]
       raise ArgumentError, "You must specify a folder" if folder.nil?

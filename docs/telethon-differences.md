@@ -97,7 +97,6 @@ The port intentionally improves on Python Telethon in several places (originally
   - `edit_admin` on a basic group without `is_admin:` infers admin status from the given rights (Python 3.13+ Telethon raises `KeyError`).
   - `iter_participants` on a basic group respects `limit:`.
   - `Conversation#wait_read` resolves once the read mark reaches the message (Telethon's comparison is inverted), and timed-out waits are cleaned up instead of left pending.
-  - `edit_folder(unpack:)` is refused cleanly because `folders.deleteFolder` no longer exists in layer 234.
   - `kick_participant` returns `nil` when there is no service message (instead of `{}`).
   - Conversations drive `step_updates` on the calling thread rather than awaiting a background asyncio loop.
   - `client.action` with a block repeats the action on a dedicated thread synchronized by the client's connection lock.
