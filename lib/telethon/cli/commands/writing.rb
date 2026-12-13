@@ -2,6 +2,24 @@
 
 module Telethon
   module CLI
+    # A pipe whose first bytes were already read: readpartial gives those, then the rest of the pipe.
+    class PipeInput
+      def initialize(head, io)
+        @head = head
+        @pos = 0
+        @io = io
+      end
+
+      def readpartial(count)
+        if @pos < @head.bytesize
+          part = @head.byteslice(@pos, count) || "".b
+          @pos += part.bytesize
+          return part
+        end
+        @io.readpartial(count)
+      end
+    end
+
     module WritingCommands
       private
 
@@ -174,19 +192,33 @@ module Telethon
                  err.flush
                end
              end
-        prepared = inputs.map do |item|
-          if !item.is_a?(String) && Client.io_left(item).nil?
-            client.upload_file(item, streamed: true, progress_callback: cb)
-          else
-            item
-          end
-        end
+        prepared = inputs.map { |item| item.is_a?(String) || Client.io_left(item) ? item : upload_pipe(client, item, cb) }
         payload = (album || prepared.size > 1) ? prepared : prepared[0]
         sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule: schedule,
                                                parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
                                                force_document: force_document, progress_callback: cb)
         @err.puts if show_progress
         sent.is_a?(Array) ? sent : [sent]
+      end
+
+      # Uploads a pipe of unknown size. Up to Client::BIG_FILE bytes are read first: a pipe that ends
+      # there goes up as a small file of that size, as files under 10 MB must (saveFilePart); a longer
+      # one is streamed through saveBigFilePart, so it never sits in memory or on disk whole.
+      def upload_pipe(client, io, cb)
+        head = +"".b
+        ended = false
+        while head.bytesize < Client::BIG_FILE
+          begin
+            head << io.readpartial(Client::BIG_FILE - head.bytesize)
+          rescue EOFError
+            ended = true
+            break
+          end
+        end
+        input = PipeInput.new(head, io)
+        return client.upload_file(input, file_size: head.bytesize, progress_callback: cb) if ended
+
+        client.upload_file(input, streamed: true, progress_callback: cb)
       end
 
       def reply_command(args)

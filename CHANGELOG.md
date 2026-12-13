@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RPC error entries in `Telethon::ErrorData`.
 - `Client#upload_file(..., streamed: true)` to upload unknown-size streams (paths, binary strings, or
   IOs) via `upload.saveBigFilePart` with one-part lookahead (`file_total_parts: -1` until the final
-  part) in constant memory, without spooling to a temp file. `tg send --file -` uses streamed uploads
-  automatically for piped stdin.
+  part) in constant memory, without spooling to a temp file. `tg send --file -` no longer spools
+  piped stdin to a temp file. Input up to 10 MB is read into memory and uploaded as a small file.
+  Longer input is streamed.
 - `Client#edit_folder(unpack:)` now deletes a folder via `folders.deleteFolder` (restored in layer
   237) instead of raising.
 - `Telethon::Button` helpers: `copy`, `user_profile`, `web_view`, `request_peer`, `simple_web_view`,
