@@ -350,3 +350,33 @@ A.test("CDN downloads go in whole hashed parts, and bots get none") do
     A.assert e.message.start_with?("FileCdnRedirect but"), e.message
   end
 end
+
+A.test("both upload paths share the part size checks and the upload name fallback") do
+  A.assert_equal 512 * 1024, Telethon::Client.upload_part_size(512)
+  A.assert_equal 3 * 1024, Telethon::Client.upload_part_size(3)
+  [513, 1.5, 0, -4].each do |kb|
+    raised = false
+    begin
+      Telethon::Client.upload_part_size(kb)
+    rescue ArgumentError
+      raised = true
+    end
+    A.assert raised, "expected ArgumentError for part_size_kb #{kb}"
+  end
+
+  A.assert_equal "given.txt", Telethon::Client.upload_name("given.txt", "own.bin", 7)
+  A.assert_equal "own.bin", Telethon::Client.upload_name(nil, "own.bin", 7)
+  A.assert_equal "own.bin", Telethon::Client.upload_name("", "own.bin", 7)
+  A.assert_equal "7", Telethon::Client.upload_name(nil, nil, 7)
+  A.assert_equal "7", Telethon::Client.upload_name(nil, "", 7)
+
+  # The normal path refuses a bad part size too, not only the streamed one
+  client, = ft_client { |_r| true }
+  raised = false
+  begin
+    client.upload_file(FtCountingIO.new("abc".b, false), file_size: 3, part_size_kb: -4)
+  rescue ArgumentError
+    raised = true
+  end
+  A.assert raised, "expected ArgumentError for a negative part size on the normal path"
+end
