@@ -3,5 +3,5 @@
 # Verified with shogi-dojo/spinel 823a005f6 on macOS arm64.
 [package]
 name = "telethon"
-version = "1.2.1"
+version = "1.3.0"
 sources = ["native/*.c"]

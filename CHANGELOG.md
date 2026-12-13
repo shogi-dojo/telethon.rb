@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-13
+
+Syncs `telethon.rb` with upstream Telethon v1 (`fe20d3c`, layer 237): adds streamed unknown-size
+uploads, restores `edit_folder(unpack:)`, adds the new `Button` helpers, and syncs ~300 RPC errors.
+
 ### Added
 
 - Telegram API **layer 237** (synced to Telethon v1 commit `fe20d3c`), including ~300 newly synced
