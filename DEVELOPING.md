@@ -181,7 +181,8 @@ The port departs from Telethon here:
   without aiohttp. Bot API file ids are resolved via `Utils.resolve_bot_file_id` and accepted by `send_file`.
 - **IO objects upload a part at a time**, through `readpartial` (see the Spinel rules), as paths do;
   Telethon reads a stream it cannot seek in whole. An IO that does not know its size (a pipe) is
-  spooled to an owner-only temporary file first, since Telegram needs the part count up front.
+  spooled to an owner-only temporary file unless `streamed: true` is passed (which streams as
+  `inputFileBig` with `file_total_parts: -1` until the final part, as `tg send --file -` does for pipes).
 - **Python's `TypeError` and `ValueError` are `ArgumentError`s**, and the `RuntimeError` of a refused
   part a `Telethon::Error`.
 

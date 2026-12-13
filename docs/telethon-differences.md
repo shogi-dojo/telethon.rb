@@ -104,7 +104,7 @@ The port intentionally improves on Python Telethon in several places (originally
   - Downloads are written atomically to owner-only (`0600`) temporary files in `0700` directories so failed downloads leave no partial files behind, and `.` / `..` filenames are ignored.
   - Empty files download cleanly instead of raising `ZeroDivisionError`.
   - Full MTProto CDN downloads are implemented (separate CDN auth key via `help.getCdnConfig`, AES-256-CTR decryption, and SHA-256 hash verification).
-  - IO uploads stream one part at a time via `readpartial` (piped streams of unknown length spool to an owner-only temporary file first) rather than buffering the entire file in RAM.
+  - IO uploads stream one part at a time via `readpartial` (piped streams of unknown length spool to an owner-only temporary file unless `streamed: true` is given) rather than buffering the entire file in RAM.
   - No automatic Pillow image resizing, hachoir media metadata extraction, or `webDocument` HTTP downloads.
   - Python `TypeError` / `ValueError` map to Ruby `ArgumentError`; refused parts raise `Telethon::Error`.
 

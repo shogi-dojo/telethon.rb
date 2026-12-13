@@ -187,6 +187,83 @@ A.test("an IO of unknown size is spooled to a temporary file, then removed") do
   A.assert_equal before, Dir.children(Dir.tmpdir).select { |n| n.start_with?("telethon-upload-") }
 end
 
+A.test("upload_file(streamed: true) streams parts via saveBigFilePart with -1 until the final part") do
+  data = ("0123456789abcdef" * 640).b # 10240 bytes: 4 KB + 4 KB + 2 KB
+  io = FtCountingIO.new(data, false)
+  before = Dir.children(Dir.tmpdir).select { |n| n.start_with?("telethon-upload-") }
+  seen = []
+  client, telegram = ft_client { |_r| true }
+  uploaded = client.upload_file(io, part_size_kb: 4, file_name: "stream.bin", streamed: true,
+                                    progress_callback: ->(sent, total) { seen << [sent, total] })
+  A.assert_equal "inputFileBig", uploaded.name
+  A.assert_equal 3, uploaded["parts"]
+  A.assert_equal "stream.bin", uploaded["name"]
+  A.assert_equal %w[upload.saveBigFilePart upload.saveBigFilePart upload.saveBigFilePart],
+                 telegram.requests.map(&:name)
+  A.assert_equal [0, 1, 2], telegram.requests.map { |r| r["file_part"] }
+  A.assert_equal [-1, -1, 3], telegram.requests.map { |r| r["file_total_parts"] }
+  A.assert_equal [uploaded["id"]], telegram.requests.map { |r| r["file_id"] }.uniq
+  A.assert_equal data, telegram.requests.map { |r| r["bytes"] }.join
+  A.assert_equal [[4096, nil], [8192, nil], [10_240, nil]], seen
+  A.assert_equal before, Dir.children(Dir.tmpdir).select { |n| n.start_with?("telethon-upload-") }
+end
+
+A.test("upload_file(streamed: true) accepts path, binary String, and AES key/iv") do
+  # Single-part path upload with default 512 KB part size.
+  dir = Dir.mktmpdir
+  path = File.join(dir, "clip.mp4")
+  File.binwrite(path, "hello-stream".b)
+  client, telegram = ft_client { |_r| true }
+  uploaded = client.upload_file(path, streamed: true)
+  A.assert_equal ["inputFileBig", 1, "clip.mp4"], [uploaded.name, uploaded["parts"], uploaded["name"]]
+  A.assert_equal [1], telegram.requests.map { |r| r["file_total_parts"] }
+  A.assert_equal "hello-stream".b, telegram.requests[0]["bytes"]
+
+  # Binary String with AES-IGE encryption across two parts.
+  key = ("k" * 32).b
+  iv = ("i" * 32).b
+  plain = ("a" * 1024 + "tail").b
+  client2, telegram2 = ft_client { |_r| true }
+  uploaded2 = client2.upload_file(plain, part_size_kb: 1, streamed: true, key: key, iv: iv)
+  A.assert_equal ["inputFileBig", 2], [uploaded2.name, uploaded2["parts"]]
+  A.assert_equal [-1, 2], telegram2.requests.map { |r| r["file_total_parts"] }
+  p0 = Telethon::Crypto.ige_decrypt(telegram2.requests[0]["bytes"], key, iv)
+  p1 = Telethon::Crypto.ige_decrypt(telegram2.requests[1]["bytes"], key, iv)
+  A.assert_equal "a" * 1024, p0
+  A.assert_equal "tail", p1.byteslice(0, 4)
+  A.assert_equal 16, p1.bytesize
+end
+
+A.test("upload_file(streamed: true) validates empty streams, part sizes, inputs, and server refusal") do
+  client, = ft_client { |_r| true }
+  [
+    ["".b, {}],
+    [FtCountingIO.new("".b, false), {}],
+    ["abc".b, { part_size_kb: 513 }],
+    ["abc".b, { part_size_kb: 1.5 }],
+    ["abc".b, { part_size_kb: 3 }],
+    ["abc".b, { part_size_kb: -4 }],
+    [123, {}]
+  ].each do |input, opts|
+    raised = false
+    begin
+      client.upload_file(input, **opts, streamed: true)
+    rescue ArgumentError
+      raised = true
+    end
+    A.assert raised, "expected ArgumentError for #{input.inspect} #{opts.inspect}"
+  end
+
+  refusing, = ft_client { |_r| false }
+  refused = false
+  begin
+    refusing.upload_file("data".b, streamed: true)
+  rescue Telethon::Error => e
+    refused = e.message.include?("Failed to upload file part 0.")
+  end
+  A.assert refused, "expected Telethon::Error when server refuses part"
+end
+
 # A file on a CDN, as https://core.telegram.org/cdn serves it: 200,000 bytes in two hashed parts.
 CDN_PART = 131_072
 CDN_KEY = ("K" * 32).b
