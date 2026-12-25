@@ -7,8 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-25
+
 ### Changed
 
+- The `tg` binaries are built with rubyspins/spinel `7783a8c658`, our Spinel fork with upstream merged.
 - `Client.input_user` also takes a `user` and an input user, as Telethon's `get_input_user` does, so
   `Button.auth(bot:)` and `Button.user_profile` take them through it.
 - `upload_file` refuses a negative part size on the normal path too, as the streamed path does.
