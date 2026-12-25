@@ -1,0 +1,50 @@
+# Pushing a vX.Y.Z tag publishes the gem to RubyGems, which trusts this workflow (trusted
+# publishing): no API key. The GitHub release holds the tg binaries, built with `rake dist`.
+# To publish a tag that already exists, run it by hand with that tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish, e.g. v1.3.1
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Check the tag matches the gemspec
+        run: |
+          version=$(ruby -e 'puts Gem::Specification.load("telethon.gemspec").version')
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match telethon $version in the gemspec"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: gem build telethon.gemspec
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+      - name: Push to RubyGems
+        run: |
+          if curl -fsS "https://rubygems.org/api/v1/versions/telethon.json" | grep -q "\"number\":\"$VERSION\""; then
+            echo "telethon $VERSION is already on RubyGems."
+          else
+            gem push "telethon-$VERSION.gem"
+          fi

@@ -27,6 +27,12 @@ Tests are plain programs that print and raise (`Telethon::Assertions`). There ar
 snapshots on purpose: without one, `spin test` runs the same file under `ruby` and compares, so every
 line a test prints is a parity check. Print what the native code computes.
 
+## Releasing
+
+Bump `lib/telethon/version.rb`, `spin.toml` and `CHANGELOG.md` in a PR. Once it is merged, run
+`rake dist test_install`, push the tag `vX.Y.Z`, and create its GitHub release with the files in
+`build/dist`. The tag starts `.github/workflows/release.yml`, which pushes the gem to RubyGems.
+
 ## Rules for Spinel
 
 - **Require every file literally.** `lib/telethon.rb` lists them all; `bin/test.rb` lists every test,
