@@ -20,11 +20,16 @@ module Telethon
       end
     end
 
-    # utils.get_input_user of an input peer.
+    # utils.get_input_user: the input user of an input peer, a user, or an input user (answered as it is).
     def self.input_user(peer)
       case peer.name
       when "inputPeerSelf" then TL.make("inputUserSelf")
       when "inputPeerUser" then TL.make("inputUser", "user_id" => peer["user_id"], "access_hash" => peer["access_hash"])
+      when "inputUser", "inputUserSelf", "inputUserFromMessage" then peer
+      when "user"
+        return TL.make("inputUserSelf") if peer["self"]
+
+        TL.make("inputUser", "user_id" => peer["id"], "access_hash" => peer["access_hash"])
       else raise Error, "#{peer.name} is not a user"
       end
     end

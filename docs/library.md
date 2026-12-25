@@ -128,6 +128,20 @@ file_id = msg.file.id # Bot API file ID string (or nil)
 client.send_file("me", file_id, caption: "Re-sent by Bot API file ID")
 ```
 
+`upload_file(..., streamed: true)` uploads something whose size is not known up front, such as a pipe, without
+spooling it to a temporary file. It answers an `inputFileBig` you then pass to `send_file`. This only works for
+documents: Telegram takes photos only as small files of known size. A String is read as raw bytes only when its
+encoding is binary, so call `.b` on bytes you built or read as text. Any other String is opened as a file path.
+
+```ruby
+file = client.upload_file($stdin, streamed: true, file_name: "dump.sql")
+client.send_file("me", file, force_document: true)
+
+client.upload_file(File.binread("dump.sql"), streamed: true)  # bytes: binread answers a binary String
+client.upload_file(csv_text.b, streamed: true)                # bytes: .b marks text built in UTF-8 as bytes
+client.upload_file("dump.sql", streamed: true)                # a path: a UTF-8 String names a file
+```
+
 ## 4. Events and the update loop
 
 Register handlers with `client.on(builder)` and run the update loop with `client.run_until_disconnected` (Ctrl-C disconnects cleanly):
