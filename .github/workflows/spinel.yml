@@ -28,6 +28,6 @@ jobs:
         uses: shogi-dojo/spinel-check@main
         with:
           # Our fork: upstream master plus fixes not upstream yet.
-          spinel-repository: shogi-dojo/spinel
-          spinel-ref: 0cc25cc172d0d9f6296f3ea97ae0b4e66f0bb104
+          spinel-repository: rubyspins/spinel
+          spinel-ref: 7783a8c658624987a17529aa9d43abe7e44e7f15
           command: "bundle exec rake build_native spin_test"
