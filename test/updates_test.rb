@@ -18,9 +18,7 @@ CHANNEL_ID = 500
 class ManualClock
   attr_accessor :now
 
-  def initialize
-    @now = 1000.0
-  end
+  def initialize = @now = 1000.0
 end
 
 # Answers requests from a block and records them; poll hands out pushed updates one batch at a time,
@@ -55,34 +53,26 @@ class ScriptedTelegram
     @pushed.shift
   end
 
-  def names
-    @requests.map { |r| r.name }
-  end
+  def names = @requests.map { |r| r.name }
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
 
-def state(pts, seq = 1, qts = 0)
-  make("updates.state", "pts" => pts, "qts" => qts, "date" => DATE, "seq" => seq, "unread_count" => 0)
-end
+def state(pts, seq = 1, qts = 0) = make("updates.state", "pts" => pts, "qts" => qts, "date" => DATE, "seq" => seq, "unread_count" => 0)
 
 def user_msg(id, text, out: false)
   make("message", "id" => id, "peer_id" => make("peerUser", "user_id" => 11), "date" => DATE, "message" => text,
-                  "out" => out, "from_id" => out ? nil : make("peerUser", "user_id" => 11))
+    "out" => out, "from_id" => out ? nil : make("peerUser", "user_id" => 11))
 end
 
 def channel_msg(id, text, grouped: nil)
   make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => CHANNEL_ID), "date" => DATE,
-                  "message" => text, "from_id" => make("peerUser", "user_id" => 12), "grouped_id" => grouped)
+    "message" => text, "from_id" => make("peerUser", "user_id" => 12), "grouped_id" => grouped)
 end
 
-def updates(list, seq = 0, users = [])
-  make("updates", "updates" => list, "users" => users, "chats" => [], "date" => DATE, "seq" => seq)
-end
+def updates(list, seq = 0, users = []) = make("updates", "updates" => list, "users" => users, "chats" => [], "date" => DATE, "seq" => seq)
 
 ALICE = make("user", "id" => 11, "access_hash" => 5, "first_name" => "Alice")
 
@@ -91,11 +81,11 @@ def scripted(dir = Dir.mktmpdir, catch_up: false, &extra)
   session = Telethon::Session.new(File.join(dir, "s"))
   session.user_id = SELF
   session.remember(-(Telethon::Client::CHANNEL_BASE + CHANNEL_ID), 77, nil, "Chan")
-  client = Telethon::Client.new(session, api_id: 1, api_hash: "h", catch_up: catch_up)
+  client = Telethon::Client.new(session, api_id: 1, api_hash: "h", catch_up:)
   clock = ManualClock.new
   client.clock = clock
   telegram = ScriptedTelegram.new(clock) do |request|
-    answer = extra ? extra.call(request) : nil
+    answer = extra ? yield(request) : nil
     next answer if answer
 
     case request.name
@@ -109,9 +99,7 @@ def scripted(dir = Dir.mktmpdir, catch_up: false, &extra)
   [client, telegram, clock, dir]
 end
 
-def steps(client, count)
-  count.times { client.step_updates }
-end
+def steps(client, count) = count.times { client.step_updates }
 
 A.test("starting takes the account's state from getState and the difference to it") do
   client, telegram, = scripted
@@ -122,9 +110,7 @@ end
 
 A.test("a new message reaches its handler, which replies; the reply's own update is not an event") do
   client, telegram, = scripted do |request|
-    if request.name == "messages.sendMessage"
-      make("updateShortSentMessage", "id" => 2, "pts" => 102, "pts_count" => 1, "date" => DATE)
-    end
+    make("updateShortSentMessage", "id" => 2, "pts" => 102, "pts_count" => 1, "date" => DATE) if request.name == "messages.sendMessage"
   end
   seen = []
   client.on(E::NewMessage.new(incoming: true, pattern: /\Ahi/)) do |event|
@@ -166,7 +152,7 @@ A.test("a gap fetches the difference, whose messages are dispatched") do
   client, telegram, = scripted do |request|
     if request.name == "updates.getDifference" && request["pts"] == 100 && ready
       make("updates.difference", "new_messages" => [user_msg(5, "missed")], "new_encrypted_messages" => [],
-                                 "other_updates" => [], "chats" => [], "users" => [ALICE], "state" => state(103, 3))
+        "other_updates" => [], "chats" => [], "users" => [ALICE], "state" => state(103, 3))
     end
   end
   texts = []
@@ -185,14 +171,13 @@ end
 A.test("a channel gap fetches the channel's difference with its cached hash; a ban forgets the channel") do
   answers = []
   client, telegram, clock = scripted do |request|
-    if request.name == "updates.getChannelDifference"
-      next answers.shift.call if answers.any?
-    end
+    next answers.shift.call if (request.name == "updates.getChannelDifference") && answers.any?
+
     nil
   end
   answers << lambda {
     make("updates.channelDifference", "final" => true, "pts" => 13, "new_messages" => [channel_msg(3, "filled")],
-                                      "other_updates" => [], "chats" => [], "users" => [])
+      "other_updates" => [], "chats" => [], "users" => [])
   }
   answers << -> { raise Telethon::RPCError.new(400, "CHANNEL_PRIVATE", "updates.getChannelDifference") }
   texts = []
@@ -267,7 +252,7 @@ A.test("disconnect saves the update state; catch_up resumes from it") do
   again, telegram, = scripted(dir, catch_up: true) do |request|
     if request.name == "updates.getDifference"
       make("updates.difference", "new_messages" => [user_msg(7, "while away")], "new_encrypted_messages" => [],
-                                 "other_updates" => [], "chats" => [], "users" => [], "state" => state(101))
+        "other_updates" => [], "chats" => [], "users" => [], "state" => state(101))
     end
   end
   texts = []
@@ -310,14 +295,14 @@ A.test("edits and deletions that only a difference brings reach their handlers (
       next nil unless differences == 2 # the first is the one at start, for the state only
 
       make("updates.difference",
-           "new_messages" => [], "new_encrypted_messages" => [], "chats" => [], "users" => [],
-           "other_updates" => [make("updateEditMessage", "message" => user_msg(1, "edited"), "pts" => 101, "pts_count" => 1),
-                               make("updateDeleteMessages", "messages" => [2], "pts" => 102, "pts_count" => 1)],
-           "state" => state(102))
+        "new_messages" => [], "new_encrypted_messages" => [], "chats" => [], "users" => [],
+        "other_updates" => [make("updateEditMessage", "message" => user_msg(1, "edited"), "pts" => 101, "pts_count" => 1),
+                            make("updateDeleteMessages", "messages" => [2], "pts" => 102, "pts_count" => 1)],
+        "state" => state(102))
     when "updates.getChannelDifference"
       make("updates.channelDifference", "final" => true, "pts" => 31, "new_messages" => [], "chats" => [], "users" => [],
-                                        "other_updates" => [make("updateEditChannelMessage", "message" => channel_msg(5, "chan edit"),
-                                                                                             "pts" => 31, "pts_count" => 1)])
+        "other_updates" => [make("updateEditChannelMessage", "message" => channel_msg(5, "chan edit"),
+          "pts" => 31, "pts_count" => 1)])
     end
   end
   seen = []
@@ -367,9 +352,7 @@ class DroppingPollTransport
     @inbox << @state.encrypt_as_server(@server_msg_id, 1, rpc)
   end
 
-  def recv_packet
-    @inbox.shift
-  end
+  def recv_packet = @inbox.shift
 
   def ready?(_timeout)
     raise Telethon::TransportError, "connection reset" if @drop_on_poll
@@ -377,9 +360,7 @@ class DroppingPollTransport
     !@inbox.empty?
   end
 
-  def close
-    @closed = true
-  end
+  def close = @closed = true
 
   private
 
@@ -393,6 +374,7 @@ class DroppingPollTransport
       end
       ctor = TL.schema.function_with_id(id) || TL.schema.with_id(id)
       return "?" unless ctor
+
       if ctor.name == "invokeWithLayer"
         reader.int # layer
         next
@@ -434,8 +416,8 @@ A.test("update loop reconnects on transport drop and catches up missed updates")
           make("updates.differenceEmpty", "date" => DATE, "seq" => 1)
         else
           make("updates.difference", "new_messages" => [user_msg(9, "missed during drop")],
-                                     "new_encrypted_messages" => [], "other_updates" => [],
-                                     "chats" => [], "users" => [ALICE], "state" => state(101, 2))
+            "new_encrypted_messages" => [], "other_updates" => [],
+            "chats" => [], "users" => [ALICE], "state" => state(101, 2))
         end
       else raise "unscripted #{req_name}"
       end

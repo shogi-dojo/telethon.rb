@@ -102,7 +102,7 @@ module Telethon
           url = if entity.is?("messageEntityTextUrl")
                   entity["url"]
                 elsif entity.is?("messageEntityMentionName")
-                  "tg://user?id=#{entity['user_id']}"
+                  "tg://user?id=#{entity["user_id"]}"
                 end
           if url
             insert_at << [s, i, "["]

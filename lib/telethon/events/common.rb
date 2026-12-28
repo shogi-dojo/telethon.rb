@@ -9,9 +9,7 @@ module Telethon
     end
 
     # utils.get_peer_id of what an event holds: a marked id stays as it is, a peer or entity is marked.
-    def self.peer_id_of(value)
-      value.is_a?(Integer) ? value : Client.peer_id(value)
-    end
+    def self.peer_id_of(value) = value.is_a?(Integer) ? value : Client.peer_id(value)
 
     # Telethon's _into_id_set: the marked ids a chats or from_users filter names, as a set. A positive
     # number may be a user, a basic group or a channel, so it stands for all three.
@@ -52,13 +50,9 @@ module Telethon
       end
 
       # The event's name, which also keys the events one update builds (Telethon's EventBuilderDict).
-      def kind
-        "Builder"
-      end
+      def kind = "Builder"
 
-      def resolved?
-        @resolved
-      end
+      def resolved? = @resolved
 
       def resolve(client)
         return if @resolved
@@ -68,9 +62,7 @@ module Telethon
       end
 
       # The event for an update, or nil. self_id is the logged-in user's.
-      def build(_update, _self_id)
-        nil
-      end
+      def build(_update, _self_id) = nil
 
       def filter(event)
         return false unless @resolved
@@ -86,9 +78,7 @@ module Telethon
 
       private
 
-      def resolve_ids(client)
-        @chat_ids = Events.id_set(client, @chats)
-      end
+      def resolve_ids(client) = @chat_ids = Events.id_set(client, @chats)
     end
 
     # Telethon's EventCommon with its ChatGetter: the chat an event happened in, and the update and
@@ -113,13 +103,9 @@ module Telethon
         self
       end
 
-      def kind
-        "Event"
-      end
+      def kind = "Event"
 
-      def chat_id
-        @chat_peer.nil? ? nil : Events.peer_id_of(@chat_peer)
-      end
+      def chat_id = @chat_peer.nil? ? nil : Events.peer_id_of(@chat_peer)
 
       def private?
         id = chat_id
@@ -148,26 +134,18 @@ module Telethon
         id && @entities[id]
       end
 
-      def get_chat
-        @chat ||= chat || (chat_id && @client.get_entity(chat_id))
-      end
+      def get_chat = @chat ||= chat || (chat_id && @client.get_entity(chat_id))
 
       def input_chat
         id = chat_id
         id && @client.input_peer(id)
       end
 
-      def respond(text)
-        @client.send_message(chat_id, text)
-      end
+      def respond(text) = @client.send_message(chat_id, text)
 
-      def to_s
-        "#<Telethon::Events::#{kind} chat=#{chat_id.inspect}>"
-      end
+      def to_s = "#<Telethon::Events::#{kind} chat=#{chat_id.inspect}>"
 
-      def inspect
-        to_s
-      end
+      def inspect = to_s
     end
   end
 end

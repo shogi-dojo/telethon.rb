@@ -25,7 +25,7 @@ MIME_CASES = [
   ["a.m4a", "audio/m4a", nil, ".m4a"],
   ["data:image/png;base64,xx", "image/png", nil, ".png"],
   ["data:foo,bar", "text/plain", nil, ".txt"],
-  ["http://h/p/a.ogg?x=1\#y", "audio/ogg", nil, ".ogg"],
+  ["http://h/p/a.ogg?x=1#y", "audio/ogg", nil, ".ogg"],
   ["ftp://h/a.flac", "audio/flac", nil, ".flac"],
   ["c:/x.mp4", "video/mp4", nil, ".mp4"],
   ["file.unknownext", nil, nil, nil],
@@ -34,7 +34,7 @@ MIME_CASES = [
   ["a.webp", "image/webp", nil, ".webp"],
   ["a.avi", "video/avi", nil, ".avi"],
   ["a.ogg", "audio/ogg", nil, ".ogg"],
-  ["a.oga", "audio/ogg", nil, ".ogg"],
+  ["a.oga", "audio/ogg", nil, ".ogg"]
 ].freeze
 
 MIME_CASES.each do |name, type, encoding, ext|

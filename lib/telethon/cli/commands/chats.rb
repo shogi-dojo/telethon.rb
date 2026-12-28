@@ -14,7 +14,7 @@ module Telethon
         with_client do |client|
           chat = client.get_entity(rest[0])
           users = []
-          client.iter_participants(chat, limit: limit, search: opts["--search"] || "", filter: filter) { |u| users << u }
+          client.iter_participants(chat, limit:, search: opts["--search"] || "", filter:) { |u| users << u }
           if opts["--json"]
             items = users.map do |u|
               entity_summary(u).merge("role" => u.participant && u.participant.name)
@@ -22,8 +22,8 @@ module Telethon
             @out.puts JSON.pretty_generate(items)
           else
             users.each do |u|
-              handle = u["username"] ? "@#{u['username']}" : "-"
-              @out.puts "#{u['id']}\t#{handle}\t#{name_of(u)}"
+              handle = u["username"] ? "@#{u["username"]}" : "-"
+              @out.puts "#{u["id"]}\t#{handle}\t#{name_of(u)}"
             end
           end
         end
@@ -44,7 +44,7 @@ module Telethon
             ban_users: opts["--ban-users"], invite_users: opts["--invite-users"],
             pin_messages: opts["--pin-messages"], add_admins: opts["--add-admins"],
             manage_call: opts["--manage-call"], anonymous: opts["--anonymous"],
-            is_admin: is_admin, title: opts["--title"]
+            is_admin:, title: opts["--title"]
           )
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "admin" => !revoke)
@@ -131,7 +131,7 @@ module Telethon
         limit = Args.positive_int(opts["--limit"] || "20", "--limit")
         with_client do |client|
           events = []
-          client.iter_admin_log(rest[0], limit: limit, search: opts["--search"]) { |ev| events << ev }
+          client.iter_admin_log(rest[0], limit:, search: opts["--search"]) { |ev| events << ev }
           if opts["--json"]
             items = events.map do |ev|
               { "id" => ev.id, "date" => CLI.iso_date(ev.date), "user_id" => ev.user_id,
@@ -157,7 +157,7 @@ module Telethon
             @out.puts "type: #{res.name}"
             res.fields.each do |k, v|
               if v.is_a?(TL::Object) && v.is?("statsAbsValueAndPrev")
-                @out.puts "#{k}: #{v['current']} (prev: #{v['previous']})"
+                @out.puts "#{k}: #{v["current"]} (prev: #{v["previous"]})"
               elsif v.is_a?(Integer) || v.is_a?(Float) || v.is_a?(String)
                 @out.puts "#{k}: #{v}"
               end
@@ -197,7 +197,7 @@ module Telethon
             client.call(TL.make("channels.leaveChannel", "channel" => channel))
           when :chat
             client.call(TL.make("messages.deleteChatUser", "chat_id" => peer["chat_id"],
-                                                           "user_id" => TL.make("inputUserSelf")))
+              "user_id" => TL.make("inputUserSelf")))
           else
             fail!("Cannot leave a private chat; use `tg delete-chat` instead.")
           end
@@ -243,7 +243,7 @@ module Telethon
           fail!("Nothing deleted.") unless answer == "yes"
         end
         with_client do |client|
-          client.delete_dialog(target, revoke: revoke)
+          client.delete_dialog(target, revoke:)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "chat" => target, "revoke" => revoke)
           else
@@ -259,7 +259,7 @@ module Telethon
         with_client do |client|
           target = out_dir ? private_target(out_dir) : nil
           items = []
-          client.iter_profile_photos(rest[0], limit: limit) do |photo|
+          client.iter_profile_photos(rest[0], limit:) do |photo|
             path = target ? client.download_media(photo, target) : nil
             items << { "id" => photo["id"], "date" => photo["date"] && CLI.iso_date(photo["date"]), "path" => path }
           end
@@ -267,8 +267,8 @@ module Telethon
             @out.puts JSON.pretty_generate(items)
           else
             items.each do |item|
-              line = "#{item['id']}\t#{item['date']}"
-              line = "#{line}\t#{item['path']}" if item["path"]
+              line = "#{item["id"]}\t#{item["date"]}"
+              line = "#{line}\t#{item["path"]}" if item["path"]
               @out.puts line
             end
           end

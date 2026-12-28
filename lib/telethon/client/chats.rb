@@ -60,13 +60,11 @@ module Telethon
       end
 
       channel = input_channel(peer)
-      if left&.zero?
-        return call(TL.make("channels.getFullChannel", "channel" => channel))["full_chat"]["participants_count"]
-      end
+      return call(TL.make("channels.getFullChannel", "channel" => channel))["full_chat"]["participants_count"] if left&.zero?
 
       request = TL.make("channels.getParticipants", "channel" => channel,
-                                                    "filter" => filter || TL.make("channelParticipantsSearch", "q" => search_text),
-                                                    "offset" => 0, "limit" => MAX_PARTICIPANTS_CHUNK, "hash" => 0)
+        "filter" => filter || TL.make("channelParticipantsSearch", "q" => search_text),
+        "offset" => 0, "limit" => MAX_PARTICIPANTS_CHUNK, "hash" => 0)
       seen = {}
       total = nil
       loop do
@@ -81,7 +79,7 @@ module Telethon
           f = request["filter"]
           unless f.is?("channelParticipantsRecent") || (f.is?("channelParticipantsSearch") && f["q"].to_s.empty?)
             total = call(TL.make("channels.getParticipants", "channel" => channel, "filter" => TL.make("channelParticipantsRecent"),
-                                                             "offset" => 0, "limit" => 1, "hash" => 0))["count"]
+              "offset" => 0, "limit" => 1, "hash" => 0))["count"]
           end
         end
         answer = call(request)
@@ -124,7 +122,7 @@ module Telethon
 
     def get_participants(entity, limit: nil, search: "", filter: nil, aggressive: false)
       list = TotalList.new
-      list.total = iter_participants(entity, limit: limit, search: search, filter: filter, aggressive: aggressive) { |u| list << u }
+      list.total = iter_participants(entity, limit:, search:, filter:, aggressive:) { |u| list << u }
       list
     end
 
@@ -147,11 +145,11 @@ module Telethon
       events_filter = nil
       if wanted.any? { |w| w }
         events_filter = TL.make("channelAdminLogEventsFilter",
-                                "join" => join == true, "leave" => leave == true, "invite" => invite == true,
-                                "ban" => restrict == true, "unban" => unrestrict == true, "kick" => ban == true,
-                                "unkick" => unban == true, "promote" => promote == true, "demote" => demote == true,
-                                "info" => info == true, "settings" => settings == true, "pinned" => pinned == true,
-                                "edit" => edit == true, "delete" => delete == true, "group_call" => group_call == true)
+          "join" => join == true, "leave" => leave == true, "invite" => invite == true,
+          "ban" => restrict == true, "unban" => unrestrict == true, "kick" => ban == true,
+          "unkick" => unban == true, "promote" => promote == true, "demote" => demote == true,
+          "info" => info == true, "settings" => settings == true, "pinned" => pinned == true,
+          "edit" => edit == true, "delete" => delete == true, "group_call" => group_call == true)
       end
       peer = get_input_entity(entity)
       admin_list = []
@@ -159,8 +157,8 @@ module Telethon
         (admins.is_a?(Array) ? admins : [admins]).each { |a| admin_list << Client.input_user(get_input_entity(a)) }
       end
       request = TL.make("channels.getAdminLog", "channel" => input_channel(peer), "q" => search || "", "min_id" => min_id,
-                                                "max_id" => max_id, "limit" => 0, "events_filter" => events_filter,
-                                                "admins" => admin_list.empty? ? nil : admin_list)
+        "max_id" => max_id, "limit" => 0, "events_filter" => events_filter,
+        "admins" => admin_list.empty? ? nil : admin_list)
       left = limit.nil? ? nil : [limit, 0].max
       return nil if left&.zero?
 
@@ -187,10 +185,10 @@ module Telethon
                       invite: nil, restrict: nil, unrestrict: nil, ban: nil, unban: nil, promote: nil, demote: nil,
                       info: nil, settings: nil, pinned: nil, edit: nil, delete: nil, group_call: nil)
       list = TotalList.new
-      iter_admin_log(entity, limit: limit, max_id: max_id, min_id: min_id, search: search, admins: admins, join: join,
-                             leave: leave, invite: invite, restrict: restrict, unrestrict: unrestrict, ban: ban,
-                             unban: unban, promote: promote, demote: demote, info: info, settings: settings,
-                             pinned: pinned, edit: edit, delete: delete, group_call: group_call) { |e| list << e }
+      iter_admin_log(entity, limit:, max_id:, min_id:, search:, admins:, join:,
+        leave:, invite:, restrict:, unrestrict:, ban:,
+        unban:, promote:, demote:, info:, settings:,
+        pinned:, edit:, delete:, group_call:) { |e| list << e }
       list
     end
 
@@ -202,11 +200,11 @@ module Telethon
       peer = get_input_entity(entity)
       request = if Client.entity_type(peer) == :user
                   TL.make("photos.getUserPhotos", "user_id" => Client.input_user(peer), "offset" => offset,
-                                                  "max_id" => max_id, "limit" => 1)
+                    "max_id" => max_id, "limit" => 1)
                 else
                   TL.make("messages.search", "peer" => peer, "q" => "", "filter" => TL.make("inputMessagesFilterChatPhotos"),
-                                             "min_date" => 0, "max_date" => 0, "offset_id" => 0, "add_offset" => offset,
-                                             "limit" => 1, "max_id" => max_id, "min_id" => 0, "hash" => 0)
+                    "min_date" => 0, "max_date" => 0, "offset_id" => 0, "add_offset" => offset,
+                    "limit" => 1, "max_id" => max_id, "min_id" => 0, "hash" => 0)
                 end
       left = limit.nil? ? nil : [limit, 0].max
       if left&.zero?
@@ -277,7 +275,7 @@ module Telethon
 
     def get_profile_photos(entity, limit: nil, offset: 0, max_id: 0)
       list = TotalList.new
-      list.total = iter_profile_photos(entity, limit: limit, offset: offset, max_id: max_id) { |p| list << p }
+      list.total = iter_profile_photos(entity, limit:, offset:, max_id:) { |p| list << p }
       list
     end
 
@@ -297,9 +295,7 @@ module Telethon
       unless action.is_a?(TL::Object) && TL.schema.named(action.name).result == "SendMessageAction"
         raise ArgumentError, "Cannot use #{action.inspect} as action"
       end
-      if action.is?("sendMessageCancelAction")
-        return call(TL.make("messages.setTyping", "peer" => get_input_entity(entity), "action" => action))
-      end
+      return call(TL.make("messages.setTyping", "peer" => get_input_entity(entity), "action" => action)) if action.is?("sendMessageCancelAction")
 
       chat_action = ChatAction.new(self, entity, action, delay, auto_cancel)
       return chat_action unless block_given?
@@ -341,7 +337,7 @@ module Telethon
           rights[name] = value ? true : false
         end
         return call(TL.make("channels.editAdmin", "channel" => input_channel(peer), "user_id" => Client.input_user(user),
-                                                  "admin_rights" => TL.make("chatAdminRights", rights), "rank" => title || ""))
+          "admin_rights" => TL.make("chatAdminRights", rights), "rank" => title || ""))
       end
       raise ArgumentError, "You can only edit permissions in groups and channels" unless type == :chat
 
@@ -350,7 +346,7 @@ module Telethon
                     add_admins, anonymous, manage_call].any? { |v| v }
       end
       call(TL.make("messages.editChatAdmin", "chat_id" => peer["chat_id"], "user_id" => Client.input_user(user),
-                                             "is_admin" => is_admin ? true : false))
+        "is_admin" => is_admin ? true : false))
     end
 
     # Restricts a user in a channel or megagroup (or, with no user, everyone's default rights):
@@ -364,18 +360,16 @@ module Telethon
 
       until_date = until_date.to_i if until_date.is_a?(Time)
       rights = TL.make("chatBannedRights", "until_date" => until_date || 0, "view_messages" => !view_messages,
-                                           "send_messages" => !send_messages, "send_media" => !send_media,
-                                           "send_stickers" => !send_stickers, "send_gifs" => !send_gifs,
-                                           "send_games" => !send_games, "send_inline" => !send_inline,
-                                           "embed_links" => !embed_link_previews, "send_polls" => !send_polls,
-                                           "change_info" => !change_info, "invite_users" => !invite_users,
-                                           "pin_messages" => !pin_messages)
-      if user.nil?
-        return call(TL.make("messages.editChatDefaultBannedRights", "peer" => peer, "banned_rights" => rights))
-      end
+        "send_messages" => !send_messages, "send_media" => !send_media,
+        "send_stickers" => !send_stickers, "send_gifs" => !send_gifs,
+        "send_games" => !send_games, "send_inline" => !send_inline,
+        "embed_links" => !embed_link_previews, "send_polls" => !send_polls,
+        "change_info" => !change_info, "invite_users" => !invite_users,
+        "pin_messages" => !pin_messages)
+      return call(TL.make("messages.editChatDefaultBannedRights", "peer" => peer, "banned_rights" => rights)) if user.nil?
 
       call(TL.make("channels.editBanned", "channel" => input_channel(peer), "participant" => get_input_entity(user),
-                                          "banned_rights" => rights))
+        "banned_rights" => rights))
     end
 
     # Removes a user from a group or channel without banning them (in a channel: banned, then let back
@@ -391,11 +385,11 @@ module Telethon
           resp = call(TL.make("channels.leaveChannel", "channel" => input_channel(peer)))
         else
           resp = call(TL.make("channels.editBanned", "channel" => input_channel(peer), "participant" => user,
-                                                     "banned_rights" => TL.make("chatBannedRights", "until_date" => 0,
-                                                                                                    "view_messages" => true)))
+            "banned_rights" => TL.make("chatBannedRights", "until_date" => 0,
+              "view_messages" => true)))
           @kick_sleep.call(0.5)
           call(TL.make("channels.editBanned", "channel" => input_channel(peer), "participant" => user,
-                                              "banned_rights" => TL.make("chatBannedRights", "until_date" => 0)))
+            "banned_rights" => TL.make("chatBannedRights", "until_date" => 0)))
         end
       else
         raise ArgumentError, "You must pass either a channel or a chat"

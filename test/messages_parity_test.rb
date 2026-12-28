@@ -24,9 +24,7 @@ class MessagesParitySender
     raise Telethon::Error, "no answer left for #{request.name}" if @answers.empty?
 
     answer = @answers.shift
-    if answer.is_a?(Array) && answer[0] == "error"
-      raise Telethon::RPCError.from_rpc(answer[1], answer[2], request.name)
-    end
+    raise Telethon::RPCError.from_rpc(answer[1], answer[2], request.name) if answer.is_a?(Array) && answer[0] == "error"
 
     mf_unhex(answer)
   end
@@ -40,12 +38,12 @@ MF_ALICE = TL.make("inputPeerUser", "user_id" => 11, "access_hash" => 5)
 MF_BOB = TL.make("inputPeerUser", "user_id" => 12, "access_hash" => 6)
 MF_DATE = 1_795_953_600
 
-def mf_collect(client, &block)
+def mf_collect(_client, &)
   items = []
-  total = block.call(items)
+  total = yield(items)
   tot_s = total.nil? ? "None" : total.to_s
   parts = items.map { |m| m.nil? ? "None" : "msg:#{m.id}:#{m.raw_text}" }
-  "iter:#{tot_s}:#{parts.join(',')}"
+  "iter:#{tot_s}:#{parts.join(",")}"
 end
 
 def mf_describe(result)
@@ -54,7 +52,7 @@ def mf_describe(result)
 
   items = result.map { |m| m.nil? ? "None" : "msg:#{m.id}:#{m.raw_text}" }
   tot = result.is_a?(Telethon::TotalList) && !result.total.nil? ? result.total.to_s : "None"
-  "list:#{tot}:#{items.join(',')}"
+  "list:#{tot}:#{items.join(",")}"
 end
 
 def mf_run(name, client)

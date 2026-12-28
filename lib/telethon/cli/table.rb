@@ -777,9 +777,7 @@ module Telethon
         nil
       end
 
-      def names
-        COMMANDS.map { |entry| entry[:name] }
-      end
+      def names = COMMANDS.map { |entry| entry[:name] }
 
       def grouped
         out = []

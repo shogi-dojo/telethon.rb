@@ -77,18 +77,18 @@ end
 
 A.test("RSA keys and encryption") do
   A.assert_equal 8, C::RSA::KEYS.size
-  A.assert C::RSA.key_for(-4344800451088585951).nil?, "old keys need use_old"
-  A.assert !C::RSA.key_for(-4344800451088585951, use_old: true).nil?
+  A.assert C::RSA.key_for(-4_344_800_451_088_585_951).nil?, "old keys need use_old"
+  A.assert !C::RSA.key_for(-4_344_800_451_088_585_951, use_old: true).nil?
   data = ("d" * 200).b
-  out = C::RSA.encrypt(847625836280919973, data, padding: ("p" * 35).b)
+  out = C::RSA.encrypt(847_625_836_280_919_973, data, padding: ("p" * 35).b)
   A.assert_equal 256, out.bytesize
   puts "rsa #{hex(C.sha256(out))}"
 end
 
 A.test("SRP check against a fixed a") do
   a, m1 = C::SRP.compute(salt1: C.sha256("s1"), salt2: C.sha256("s2"), g: 3, p: C::SRP::GOOD_PRIME,
-                         srp_b: N.modpow(N.from_int(3, 1), C.sha512("b") * 4, C::SRP::GOOD_PRIME),
-                         password: "hunter2", random_a: C.sha512("a") * 4)
+    srp_b: N.modpow(N.from_int(3, 1), C.sha512("b") * 4, C::SRP::GOOD_PRIME),
+    password: "hunter2", random_a: C.sha512("a") * 4)
   A.assert_equal 256, a.bytesize
   puts "srp #{hex(C.sha256(a))} #{hex(m1)}"
 end

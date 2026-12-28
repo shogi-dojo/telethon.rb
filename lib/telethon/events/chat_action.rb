@@ -5,9 +5,7 @@ module Telethon
     # Telethon's events.ChatAction: someone joined, left, was added or kicked; a chat was created,
     # renamed or got a new photo; a message was pinned or unpinned; a game score changed.
     class ChatAction < Builder
-      def kind
-        "ChatAction"
-      end
+      def kind = "ChatAction"
 
       def build(update, _self_id)
         case update.name
@@ -15,7 +13,7 @@ module Telethon
           return nil if update["pinned"]
 
           ChatAction::Event.new(TL.make("peerChannel", "channel_id" => update["channel_id"]),
-                                pin_ids: update["messages"], pin: update["pinned"])
+            pin_ids: update["messages"], pin: update["pinned"])
         when "updatePinnedMessages"
           return nil if update["pinned"]
 
@@ -32,14 +30,12 @@ module Telethon
           return nil if joined == !update["prev_participant"].nil?
 
           ChatAction::Event.new(TL.make("peerChannel", "channel_id" => update["channel_id"]), users: update["user_id"],
-                                added_by: joined ? update["actor_id"] : nil,
-                                kicked_by: joined ? nil : update["actor_id"])
+            added_by: joined ? update["actor_id"] : nil,
+            kicked_by: joined ? nil : update["actor_id"])
         end
       end
 
-      def self.chat(update)
-        TL.make("peerChat", "chat_id" => update["chat_id"])
-      end
+      def self.chat(update) = TL.make("peerChat", "chat_id" => update["chat_id"])
 
       def self.from_service(message)
         action = message["action"]
@@ -49,7 +45,7 @@ module Telethon
           ChatAction::Event.new(message, added_by: true, users: from)
         when "messageActionChatAddUser"
           added_by = [Client.sender_id(message)] == action["users"] ? true : from
-          ChatAction::Event.new(message, added_by: added_by, users: action["users"])
+          ChatAction::Event.new(message, added_by:, users: action["users"])
         when "messageActionChatDeleteUser"
           ChatAction::Event.new(message, kicked_by: from ? Client.peer_id(from) : true, users: action["user_id"])
         when "messageActionChatCreate"
@@ -117,9 +113,7 @@ module Telethon
           @unpin = !pin # as Telethon: true for any event but a pin
         end
 
-        def kind
-          "ChatAction"
-        end
+        def kind = "ChatAction"
 
         def attach(client, update, entities)
           super
@@ -136,13 +130,9 @@ module Telethon
         def created? = @created
         def unpin? = @unpin
 
-        def user_ids
-          @user_ids.dup
-        end
+        def user_ids = @user_ids.dup
 
-        def user_id
-          @user_ids.empty? ? nil : @user_ids[0]
-        end
+        def user_id = @user_ids.empty? ? nil : @user_ids[0]
 
         # The users the update came with, of those the action is about.
         def users
@@ -151,18 +141,12 @@ module Telethon
           found
         end
 
-        def user
-          users[0]
-        end
+        def user = users[0]
 
         # Who added or kicked the users: the user if the update came with them, else their id or peer.
-        def added_by
-          entity_for(@added_by)
-        end
+        def added_by = entity_for(@added_by)
 
-        def kicked_by
-          entity_for(@kicked_by)
-        end
+        def kicked_by = entity_for(@kicked_by)
 
         def input_users
           found = []
@@ -182,12 +166,10 @@ module Telethon
         def delete(revoke: true)
           return nil unless @action_message
 
-          @client.delete_messages(chat_id, [@action_message.id], revoke: revoke)
+          @client.delete_messages(chat_id, [@action_message.id], revoke:)
         end
 
-        def pin_ids
-          @pin_ids
-        end
+        attr_reader :pin_ids
 
         def get_pinned_messages
           return [] unless @pin_ids
@@ -195,9 +177,7 @@ module Telethon
           @pinned_messages ||= @client.get_messages(chat_id, @pin_ids).compact
         end
 
-        def get_pinned_message
-          get_pinned_messages[0]
-        end
+        def get_pinned_message = get_pinned_messages[0]
 
         private
 

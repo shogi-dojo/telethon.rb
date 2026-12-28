@@ -6,7 +6,7 @@ module Telethon
     # message sent by a bot (updateBotCallbackQuery) or via inline mode (updateInlineBotCallbackQuery).
     class CallbackQuery < Builder
       def initialize(chats: nil, blacklist_chats: false, func: nil, data: nil, pattern: nil)
-        super(chats: chats, blacklist_chats: blacklist_chats, func: func)
+        super(chats:, blacklist_chats:, func:)
         raise ArgumentError, "Only pass either data or pattern, not both." if !data.nil? && !pattern.nil?
 
         @match_bytes = nil
@@ -36,9 +36,7 @@ module Telethon
         @no_check = chats.nil? && func.nil? && @match_bytes.nil? && @match_regexp.nil? && @match_proc.nil?
       end
 
-      def kind
-        "CallbackQuery"
-      end
+      def kind = "CallbackQuery"
 
       def build(update, _self_id)
         case update.name
@@ -94,8 +92,6 @@ module Telethon
         m && m.begin(0).zero? ? m : nil
       end
 
-      public
-
       class Event < Common
         attr_reader :query
         attr_accessor :data_match, :pattern_match
@@ -110,45 +106,25 @@ module Telethon
           @answered = false
         end
 
-        def kind
-          "CallbackQuery"
-        end
+        def kind = "CallbackQuery"
 
-        def id
-          @query["query_id"]
-        end
+        def id = @query["query_id"]
 
-        def message_id
-          @message_id
-        end
+        attr_reader :message_id
 
-        def data
-          @query["data"]
-        end
+        def data = @query["data"]
 
-        def chat_instance
-          @query["chat_instance"]
-        end
+        def chat_instance = @query["chat_instance"]
 
-        def sender_id
-          @query["user_id"]
-        end
+        def sender_id = @query["user_id"]
 
-        def sender
-          @entities[sender_id]
-        end
+        def sender = @entities[sender_id]
 
-        def get_sender
-          @sender ||= sender || @client.get_entity(sender_id)
-        end
+        def get_sender = @sender ||= sender || @client.get_entity(sender_id)
 
-        def via_inline?
-          @query.is?("updateInlineBotCallbackQuery")
-        end
+        def via_inline? = @query.is?("updateInlineBotCallbackQuery")
 
-        def via_inline
-          via_inline?
-        end
+        def via_inline = via_inline?
 
         def get_message
           return @msg unless @msg.nil?
@@ -164,20 +140,20 @@ module Telethon
 
           @answered = true
           @client.call(TL.make("messages.setBotCallbackAnswer",
-                               "query_id" => id, "cache_time" => cache_time,
-                               "alert" => alert ? true : false, "message" => message, "url" => url))
+            "query_id" => id, "cache_time" => cache_time,
+            "alert" => alert ? true : false, "message" => message, "url" => url))
         end
 
         def respond(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
           answer
-          @client.send_message(chat_id, text, parse_mode: parse_mode, link_preview: link_preview,
-                                              silent: silent, buttons: buttons)
+          @client.send_message(chat_id, text, parse_mode:, link_preview:,
+            silent:, buttons:)
         end
 
         def reply(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
           answer
-          @client.send_message(chat_id, text, reply_to: @message_id, parse_mode: parse_mode,
-                                              link_preview: link_preview, silent: silent, buttons: buttons)
+          @client.send_message(chat_id, text, reply_to: @message_id, parse_mode:,
+            link_preview:, silent:, buttons:)
         end
 
         def edit(text, parse_mode: :default, link_preview: true, buttons: nil)
@@ -185,12 +161,12 @@ module Telethon
           if via_inline?
             msg_text, ents = @client.parse_message_text(text, parse_mode)
             @client.call(TL.make("messages.editInlineBotMessage",
-                                 "id" => @query["msg_id"], "message" => msg_text, "entities" => ents,
-                                 "no_webpage" => !link_preview,
-                                 "reply_markup" => @client.build_reply_markup(buttons)))
+              "id" => @query["msg_id"], "message" => msg_text, "entities" => ents,
+              "no_webpage" => !link_preview,
+              "reply_markup" => @client.build_reply_markup(buttons)))
           else
-            @client.edit_message(chat_id, @message_id, text, parse_mode: parse_mode,
-                                                             link_preview: link_preview, buttons: buttons)
+            @client.edit_message(chat_id, @message_id, text, parse_mode:,
+              link_preview:, buttons:)
           end
         end
 
@@ -198,7 +174,7 @@ module Telethon
           answer
           raise ArgumentError, "Inline messages cannot be deleted" if via_inline?
 
-          @client.delete_messages(chat_id, [@message_id], revoke: revoke)
+          @client.delete_messages(chat_id, [@message_id], revoke:)
         end
       end
     end

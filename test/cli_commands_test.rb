@@ -16,20 +16,16 @@ module CLICommandsTestHelper
 
   def forum
     make("channel", "id" => 123, "access_hash" => 7, "title" => "Group", "forum" => true, "megagroup" => true,
-                    "username" => "example_group", "photo" => make("chatPhotoEmpty"), "date" => 0)
+      "username" => "example_group", "photo" => make("chatPhotoEmpty"), "date" => 0)
   end
 
-  def tester
-    make("user", "id" => 7, "access_hash" => 1, "first_name" => "Test", "username" => "test")
-  end
+  def tester = make("user", "id" => 7, "access_hash" => 1, "first_name" => "Test", "username" => "test")
 
-  def me_user
-    make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me", "username" => "me_user")
-  end
+  def me_user = make("user", "id" => 1, "self" => true, "access_hash" => 3, "first_name" => "Me", "username" => "me_user")
 
   def msg(id, text = "hello", chat_id: 123, from_id: 7)
     make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => chat_id),
-                    "from_id" => make("peerUser", "user_id" => from_id), "date" => 1_795_953_600, "message" => text)
+      "from_id" => make("peerUser", "user_id" => from_id), "date" => 1_795_953_600, "message" => text)
   end
 
   class FakeTTY
@@ -42,6 +38,7 @@ module CLICommandsTestHelper
 
     def tty? = @tty
     def print(*args) = args.each { |a| @output << a.to_s }
+
     def puts(*args)
       if args.empty?
         @output << "\n"
@@ -49,6 +46,7 @@ module CLICommandsTestHelper
         args.each { |a| @output << "#{a}\n" }
       end
     end
+
     def flush; end
     def string = @output
   end
@@ -84,9 +82,7 @@ module CLICommandsTestHelper
       @closed = false
     end
 
-    def on_update=(cb)
-      @on_update = cb
-    end
+    attr_writer :on_update
 
     def call(request)
       @requests << request
@@ -96,9 +92,7 @@ module CLICommandsTestHelper
       answer.respond_to?(:call) ? answer.call(request) : answer
     end
 
-    def take_updates
-      []
-    end
+    def take_updates = []
 
     def poll(_timeout = 0)
       return [] if @closed
@@ -111,9 +105,8 @@ module CLICommandsTestHelper
     end
 
     def transport = self
-    def close
-      @closed = true
-    end
+
+    def close = @closed = true
   end
 
   def run_tg(argv, answers = {}, updates: [], tty: false, err_tty: false, input: "")
@@ -131,8 +124,8 @@ module CLICommandsTestHelper
       "updates.getDifference" => make("updates.differenceEmpty", "date" => 1, "seq" => 1),
       "channels.getChannels" => make("messages.chats", "chats" => [forum]),
       "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 7),
-                                                                  "chats" => [], "users" => [tester]),
-      "users.getUsers" => ->(req) {
+        "chats" => [], "users" => [tester]),
+      "users.getUsers" => lambda { |req|
         ids = req["id"]
         if ids.any? { |u| u.is?("inputUserSelf") }
           [me_user]
@@ -144,7 +137,7 @@ module CLICommandsTestHelper
     sender = Sender.new(all, updates)
     factory = lambda do |config|
       client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
-                                    auto_reconnect: false)
+        auto_reconnect: false)
       client.use_sender(sender)
       client.kick_sleep = ->(_s) {}
       client
@@ -154,7 +147,7 @@ module CLICommandsTestHelper
     err = FakeTTY.new(tty: err_tty)
     saved = ENV.fetch("TG_HOME", nil)
     ENV["TG_HOME"] = home
-    status = Telethon::CLI.run(argv, client_factory: factory, input: stdin, out: out, err: err)
+    status = Telethon::CLI.run(argv, client_factory: factory, input: stdin, out:, err:)
     ENV["TG_HOME"] = saved
     [status, out.string, err.string, sender, home]
   end
@@ -164,11 +157,11 @@ H = CLICommandsTestHelper
 
 A.test("chats lists dialogs with --archived, --folder, --limit, and --json") do
   dlg = H.make("dialog", "peer" => H.make("peerChannel", "channel_id" => 123), "top_message" => 5,
-                         "read_inbox_max_id" => 4, "read_outbox_max_id" => 5, "unread_count" => 2,
-                         "unread_mentions_count" => 0, "unread_reactions_count" => 0,
-                         "notify_settings" => H.make("peerNotifySettings"), "pinned" => true)
+    "read_inbox_max_id" => 4, "read_outbox_max_id" => 5, "unread_count" => 2,
+    "unread_mentions_count" => 0, "unread_reactions_count" => 0,
+    "notify_settings" => H.make("peerNotifySettings"), "pinned" => true)
   dialogs_res = H.make("messages.dialogs", "dialogs" => [dlg], "messages" => [H.msg(5, "hi there")],
-                                           "chats" => [H.forum], "users" => [H.tester])
+    "chats" => [H.forum], "users" => [H.tester])
   s, o, e, sender = H.run_tg(%w[chats --limit 5], { "messages.getDialogs" => dialogs_res })
   A.assert_equal 0, s
   A.assert_equal "", e
@@ -180,8 +173,8 @@ A.test("chats lists dialogs with --archived, --folder, --limit, and --json") do
   parsed = JSON.parse(o2)
   A.assert_equal 1, parsed.size
   A.assert_equal [-1_000_000_000_123, "supergroup", "Group", 2, true, "hi there"],
-                 [parsed[0]["id"], parsed[0]["kind"], parsed[0]["name"], parsed[0]["unread_count"],
-                  parsed[0]["pinned"], parsed[0]["last_message"]]
+    [parsed[0]["id"], parsed[0]["kind"], parsed[0]["name"], parsed[0]["unread_count"],
+     parsed[0]["pinned"], parsed[0]["last_message"]]
   A.assert_equal 1, sender2.requests.find { |r| r.name == "messages.getDialogs" }["folder_id"]
 
   # --archived and --folder together refused (exit 2)
@@ -202,19 +195,19 @@ A.test("info prints entity metadata in human and --json formats") do
   A.assert_equal 0, s2
   parsed = JSON.parse(o2)
   A.assert_equal [-1_000_000_000_123, "supergroup", "example_group", true],
-                 [parsed["id"], parsed["kind"], parsed["username"], parsed["forum"]]
+    [parsed["id"], parsed["kind"], parsed["username"], parsed["forum"]]
 end
 
 A.test("listen streams new, edited, and deleted messages and exits 0 on Interrupt") do
   upd_new = H.make("updates", "updates" => [H.make("updateNewChannelMessage", "message" => H.msg(10, "hi"),
-                                                   "pts" => 2, "pts_count" => 1)],
-                              "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+    "pts" => 2, "pts_count" => 1)],
+    "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   upd_edit = H.make("updates", "updates" => [H.make("updateEditChannelMessage", "message" => H.msg(10, "edited"),
-                                                    "pts" => 3, "pts_count" => 1)],
-                               "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+    "pts" => 3, "pts_count" => 1)],
+    "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   upd_del = H.make("updates", "updates" => [H.make("updateDeleteChannelMessages", "channel_id" => 123,
-                                                   "messages" => [10, 11], "pts" => 4, "pts_count" => 1)],
-                              "users" => [], "chats" => [], "date" => 1, "seq" => 0)
+    "messages" => [10, 11], "pts" => 4, "pts_count" => 1)],
+    "users" => [], "chats" => [], "date" => 1, "seq" => 0)
   s, o, e = H.run_tg(%w[listen], {}, updates: [upd_new, upd_edit, upd_del])
   A.assert_equal 0, s
   A.assert_equal "", e
@@ -238,7 +231,7 @@ A.test("reply, pin, unpin, mark-read, react, typing send exact requests and supp
     m = H.msg(77, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 77, "random_id" => req["random_id"]),
                                     H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
   answers = {
@@ -304,14 +297,14 @@ A.test("send supports --at scheduling, --voice/--video-note, documents unless --
     m = H.msg(88, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 88, "random_id" => req["random_id"]),
                                     H.make("updateNewScheduledMessage", "message" => m)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   s, o, _e, sender = H.run_tg(%w[send -1000000000123 scheduled --at 2026-12-01T15:00:00Z --json],
-                              { "messages.sendMessage" => send_ans })
+    { "messages.sendMessage" => send_ans })
   A.assert_equal 0, s
   A.assert_equal [88], JSON.parse(o)["ids"]
   A.assert_equal Time.utc(2026, 12, 1, 15, 0, 0).to_i,
-                 sender.requests.find { |r| r.name == "messages.sendMessage" }["schedule_date"]
+    sender.requests.find { |r| r.name == "messages.sendMessage" }["schedule_date"]
 
   # Bad --at -> exit 2
   A.assert_equal 2, H.run_tg(%w[send -1000000000123 hi --at not-a-date])[0]
@@ -324,10 +317,10 @@ A.test("send supports --at scheduling, --voice/--video-note, documents unless --
     m = H.msg(89, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 89, "random_id" => req["random_id"]),
                                     H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   s, o, e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", audio, "--voice", "--json"],
-                             { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans }, err_tty: true)
+    { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans }, err_tty: true)
   A.assert_equal 0, s
   A.assert_equal [89], JSON.parse(o)["ids"]
   A.assert e.include?("Uploading 16/16 bytes"), e
@@ -337,18 +330,18 @@ A.test("send supports --at scheduling, --voice/--video-note, documents unless --
   # A photo goes as a document, as tg send always did; --media sends it as a photo
   photo = File.join(dir, "pic.jpg")
   File.binwrite(photo, "\xFF\xD8\xFF\xE0jpeg-bytes".b)
-  s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", photo],
-                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+  _, _o, _e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", photo],
+    { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
   A.assert_equal "inputMediaUploadedDocument", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"].name
   s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "cap", "--file", photo, "--media"],
-                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+    { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
   A.assert_equal 0, s
   A.assert_equal "inputMediaUploadedPhoto", sender.requests.find { |r| r.name == "messages.sendMedia" }["media"].name
 
   # --file - from a pipe under 10 MB goes up as a small file of the size read, without spooling
   s, o, e, sender = H.run_tg(["send", "-1000000000123", "piped", "--file", "-", "--json"],
-                             { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans },
-                             input: "streamed-raw", err_tty: true)
+    { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans },
+    input: "streamed-raw", err_tty: true)
   A.assert_equal 0, s
   A.assert_equal [89], JSON.parse(o)["ids"]
   A.assert e.include?("Uploading 12/12 bytes"), e
@@ -360,7 +353,7 @@ A.test("send supports --at scheduling, --voice/--video-note, documents unless --
   # A pipe past 10 MB streams through saveBigFilePart, its part count unknown until the last part
   big = ("x" * (Telethon::Client::BIG_FILE + 1000)).b
   s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "piped", "--file", "-", "--json"],
-                               { "upload.saveBigFilePart" => true, "messages.sendMedia" => media_ans }, input: big)
+    { "upload.saveBigFilePart" => true, "messages.sendMedia" => media_ans }, input: big)
   A.assert_equal 0, s
   parts = sender.requests.select { |r| r.name == "upload.saveBigFilePart" }
   A.assert_equal 21, parts.size
@@ -373,16 +366,16 @@ end
 A.test("draft lists, inspects, sets, sends, and clears drafts with --json") do
   draft_obj = H.make("draftMessage", "message" => "work in progress", "date" => 1_795_953_600)
   peer_dlgs = H.make("messages.peerDialogs",
-                     "dialogs" => [H.make("dialog", "peer" => H.make("peerChannel", "channel_id" => 123),
-                                                    "top_message" => 1, "read_inbox_max_id" => 0, "read_outbox_max_id" => 0,
-                                                    "unread_count" => 0, "unread_mentions_count" => 0,
-                                                    "unread_reactions_count" => 0, "notify_settings" => H.make("peerNotifySettings"),
-                                                    "draft" => draft_obj)],
-                     "messages" => [], "chats" => [H.forum], "users" => [],
-                     "state" => H.make("updates.state", "pts" => 1, "qts" => 0, "date" => 1, "seq" => 1, "unread_count" => 0))
+    "dialogs" => [H.make("dialog", "peer" => H.make("peerChannel", "channel_id" => 123),
+      "top_message" => 1, "read_inbox_max_id" => 0, "read_outbox_max_id" => 0,
+      "unread_count" => 0, "unread_mentions_count" => 0,
+      "unread_reactions_count" => 0, "notify_settings" => H.make("peerNotifySettings"),
+      "draft" => draft_obj)],
+    "messages" => [], "chats" => [H.forum], "users" => [],
+    "state" => H.make("updates.state", "pts" => 1, "qts" => 0, "date" => 1, "seq" => 1, "unread_count" => 0))
   all_drafts = H.make("updates", "updates" => [H.make("updateDraftMessage", "peer" => H.make("peerChannel", "channel_id" => 123),
-                                                      "draft" => draft_obj)],
-                                 "users" => [], "chats" => [H.forum], "date" => 1, "seq" => 0)
+    "draft" => draft_obj)],
+    "users" => [], "chats" => [H.forum], "date" => 1, "seq" => 0)
   answers = {
     "messages.getAllDrafts" => all_drafts,
     "messages.getPeerDialogs" => peer_dlgs,
@@ -407,10 +400,10 @@ end
 A.test("members, admin, ban, kick, unban, permissions work with human and --json output") do
   empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
   p_admin = H.make("channelParticipantAdmin", "user_id" => 7, "inviter_id" => 1, "promoted_by" => 1, "date" => 1,
-                                              "admin_rights" => H.make("chatAdminRights", "delete_messages" => true, "ban_users" => true))
+    "admin_rights" => H.make("chatAdminRights", "delete_messages" => true, "ban_users" => true))
   answers = {
     "channels.getParticipants" => H.make("channels.channelParticipants", "count" => 1, "participants" => [p_admin],
-                                                                         "chats" => [], "users" => [H.tester]),
+      "chats" => [], "users" => [H.tester]),
     "channels.editAdmin" => empty_upd,
     "channels.editBanned" => empty_upd,
     "channels.getParticipant" => H.make("channels.channelParticipant", "participant" => p_admin, "chats" => [], "users" => [H.tester])
@@ -453,11 +446,11 @@ end
 A.test("admin-log, stats, join, leave, archive, unarchive, delete-chat, profile-photos work") do
   empty_upd = H.make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 1, "seq" => 0)
   log_ev = H.make("channelAdminLogEvent", "id" => 99, "date" => 1_795_953_600, "user_id" => 7,
-                                          "action" => H.make("channelAdminLogEventActionChangeTitle", "prev_value" => "Old", "new_value" => "New"))
+    "action" => H.make("channelAdminLogEventActionChangeTitle", "prev_value" => "Old", "new_value" => "New"))
   stats_res = H.make("stats.messageStats", "views_graph" => H.make("statsGraphError", "error" => "none"),
-                                           "reactions_by_emotion_graph" => H.make("statsGraphError", "error" => "none"))
+    "reactions_by_emotion_graph" => H.make("statsGraphError", "error" => "none"))
   photo_obj = H.make("photo", "id" => 501, "access_hash" => 9, "file_reference" => "r".b, "date" => 1_795_953_600,
-                              "sizes" => [], "dc_id" => 2)
+    "sizes" => [], "dc_id" => 2)
   answers = {
     "channels.getAdminLog" => H.make("channels.adminLogResults", "events" => [log_ev], "chats" => [H.forum], "users" => [H.tester]),
     "stats.getMessageStats" => stats_res,
@@ -514,14 +507,14 @@ end
 
 A.test("sessions lists authorizations and terminates by hash; profile shows and updates account") do
   auth = H.make("authorization", "current" => true, "hash" => 0, "device_model" => "Mac", "platform" => "macOS",
-                                 "system_version" => "15", "api_id" => 1, "app_name" => "tg", "app_version" => "0.4",
-                                 "date_created" => 1_795_953_600, "date_active" => 1_795_953_600,
-                                 "ip" => "127.0.0.1", "country" => "UA", "region" => "")
+    "system_version" => "15", "api_id" => 1, "app_name" => "tg", "app_version" => "0.4",
+    "date_created" => 1_795_953_600, "date_active" => 1_795_953_600,
+    "ip" => "127.0.0.1", "country" => "UA", "region" => "")
   full_user = H.make("users.userFull", "full_user" => H.make("userFull", "id" => 1, "about" => "Hello bio",
-                                                                         "settings" => H.make("peerSettings"),
-                                                                         "notify_settings" => H.make("peerNotifySettings"),
-                                                                         "common_chats_count" => 0),
-                                       "chats" => [], "users" => [H.me_user])
+    "settings" => H.make("peerSettings"),
+    "notify_settings" => H.make("peerNotifySettings"),
+    "common_chats_count" => 0),
+    "chats" => [], "users" => [H.me_user])
   answers = {
     "account.getAuthorizations" => H.make("account.authorizations", "authorization_ttl_days" => 180, "authorizations" => [auth]),
     "account.resetAuthorization" => true,
@@ -544,8 +537,8 @@ A.test("sessions lists authorizations and terminates by hash; profile shows and 
 
   s, o, _e, sender = H.run_tg(%w[sessions --terminate 98765 --yes --json], answers)
   A.assert_equal 0, s
-  A.assert_equal({ "ok" => true, "terminated" => 98765 }, JSON.parse(o))
-  A.assert_equal 98765, sender.requests.find { |r| r.name == "account.resetAuthorization" }["hash"]
+  A.assert_equal({ "ok" => true, "terminated" => 98_765 }, JSON.parse(o))
+  A.assert_equal 98_765, sender.requests.find { |r| r.name == "account.resetAuthorization" }["hash"]
 
   s, o, = H.run_tg(%w[profile --json], answers)
   A.assert_equal 0, s
@@ -610,12 +603,12 @@ A.test("send, reply and edit take --parse-mode markdown (default), html or plain
     m = H.msg(90, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 90, "random_id" => req["random_id"]),
                                     H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   edit_ans = lambda do |req|
     m = H.msg(req["id"], req["message"])
     H.make("updates", "updates" => [H.make("updateEditChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   answers = { "messages.sendMessage" => send_ans, "messages.editMessage" => edit_ans }
   sent = lambda do |argv, method = "messages.sendMessage"|
@@ -628,15 +621,15 @@ A.test("send, reply and edit take --parse-mode markdown (default), html or plain
 
   text = "**bold** <b>tag</b> [link](https://example.com) a__b__c"
   A.assert_equal ["bold <b>tag</b> link abc", %w[messageEntityBold messageEntityTextUrl messageEntityItalic]],
-                 sent.call(["send", "-1000000000123", text])
+    sent.call(["send", "-1000000000123", text])
   A.assert_equal ["bold <b>tag</b> link abc", %w[messageEntityBold messageEntityTextUrl messageEntityItalic]],
-                 sent.call(["send", "-1000000000123", text, "--parse-mode", "markdown"])
+    sent.call(["send", "-1000000000123", text, "--parse-mode", "markdown"])
   A.assert_equal [text, []], sent.call(["send", "-1000000000123", text, "--parse-mode", "plain"])
   A.assert_equal ["**bold** tag [link](https://example.com) a__b__c", ["messageEntityBold"]],
-                 sent.call(["send", "-1000000000123", text, "--parse-mode=HTML"])
+    sent.call(["send", "-1000000000123", text, "--parse-mode=HTML"])
   A.assert_equal [text, []], sent.call(["reply", "-1000000000123", "42", text, "--parse-mode", "plain"])
   A.assert_equal ["x tag", ["messageEntityBold"]],
-                 sent.call(["edit", "-1000000000123", "55", "x <b>tag</b>", "--parse-mode", "html"], "messages.editMessage")
+    sent.call(["edit", "-1000000000123", "55", "x <b>tag</b>", "--parse-mode", "html"], "messages.editMessage")
 
   # A caption follows the same mode
   photo = File.join(Dir.mktmpdir, "pic.jpg")
@@ -645,10 +638,10 @@ A.test("send, reply and edit take --parse-mode markdown (default), html or plain
     m = H.msg(91, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => 91, "random_id" => req["random_id"]),
                                     H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   s, _o, _e, sender = H.run_tg(["send", "-1000000000123", "<i>cap</i>", "--file", photo, "--media", "--parse-mode", "html"],
-                               { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
+    { "upload.saveFilePart" => true, "messages.sendMedia" => media_ans })
   A.assert_equal 0, s
   req = sender.requests.find { |r| r.name == "messages.sendMedia" }
   A.assert_equal "cap", req["message"]
@@ -668,7 +661,7 @@ A.test("send-batch sends JSON lines over one connection and reports each line") 
     m = H.msg(next_id, req["message"])
     H.make("updates", "updates" => [H.make("updateMessageID", "id" => next_id, "random_id" => req["random_id"]),
                                     H.make("updateNewChannelMessage", "message" => m, "pts" => 2, "pts_count" => 1)],
-                      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   no_dialogs = H.make("messages.dialogs", "dialogs" => [], "messages" => [], "chats" => [], "users" => [])
   answers = { "messages.sendMessage" => send_ans, "messages.sendMedia" => send_ans, "upload.saveFilePart" => true,
@@ -689,7 +682,7 @@ A.test("send-batch sends JSON lines over one connection and reports each line") 
     JSON.generate("chat" => "-1000000000123")
   ].join("\n") + "\n"
 
-  s, o, e, sender = H.run_tg(%w[send-batch --parse-mode html --pause 0 --json], answers, input: input)
+  s, o, e, sender = H.run_tg(%w[send-batch --parse-mode html --pause 0 --json], answers, input:)
   A.assert_equal 1, s # some lines failed
   results = o.lines.map { |l| JSON.parse(l) }
   A.assert_equal [1, 3, 4, 5, 6, 7, 8, 9, 10], results.map { |r| r["line"] } # line numbers count the blank line
@@ -697,13 +690,13 @@ A.test("send-batch sends JSON lines over one connection and reports each line") 
   A.assert_equal [101], results[0]["ids"]
   A.assert results[1]["error"].start_with?("not JSON"), results[1]["error"]
   A.assert_equal "\"chat\" must be a non-empty string", results[2]["error"]
-  A.assert_equal "no such file: #{File.join(dir, 'missing.jpg')}", results[5]["error"]
+  A.assert_equal "no such file: #{File.join(dir, "missing.jpg")}", results[5]["error"]
   A.assert results[6]["error"].include?("--parse-mode must be markdown, html or plain: rtf"), results[6]["error"]
   A.assert_equal "nothing to send: no text and no files", results[8]["error"]
   A.assert e.include?("6 of 9 messages failed"), e
 
   texts = sender.requests.select { |r| %w[messages.sendMessage messages.sendMedia].include?(r.name) }
-  A.assert_equal ["one", "two", "cap"], texts.map { |r| r["message"] } # html default; markdown where a line says so
+  A.assert_equal %w[one two cap], texts.map { |r| r["message"] } # html default; markdown where a line says so
   A.assert_equal "inputMediaUploadedPhoto", texts[2]["media"].name
   A.assert_equal ["messageEntityItalic"], texts[2]["entities"].map(&:name)
   # The chat is looked up once for the whole batch, not once per line
@@ -737,7 +730,7 @@ A.test("read, search, listen, and export preserve rich formatting via html, enti
     ]
   )
   page = H.make("messages.channelMessages", "pts" => 0, "count" => 1, "messages" => [rich_msg],
-                                            "topics" => [], "chats" => [H.forum], "users" => [H.tester])
+    "topics" => [], "chats" => [H.forum], "users" => [H.tester])
   answers = {
     "messages.getHistory" => page,
     "channels.getMessages" => page,
@@ -779,7 +772,7 @@ A.test("read, search, listen, and export preserve rich formatting via html, enti
 
   # listen --format html and --json
   upd = H.make("updates", "updates" => [H.make("updateNewChannelMessage", "message" => rich_msg, "pts" => 2, "pts_count" => 1)],
-                          "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
+    "users" => [H.tester], "chats" => [H.forum], "date" => 1, "seq" => 0)
   s, o, = H.run_tg(%w[listen --format html], {}, updates: [upd])
   A.assert_equal 0, s
   A.assert o.include?("<u>Title</u> <a href=\"https://example.com/rec\">21.11</a>"), o
@@ -815,15 +808,15 @@ A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and
   )
   edit_ans = lambda do |req|
     m = H.make("message", "id" => req["id"], "peer_id" => H.make("peerChannel", "channel_id" => 123),
-                          "from_id" => H.make("peerUser", "user_id" => 1), "date" => 1_795_953_600,
-                          "message" => req["message"], "entities" => req["entities"])
+      "from_id" => H.make("peerUser", "user_id" => 1), "date" => 1_795_953_600,
+      "message" => req["message"], "entities" => req["entities"])
     H.make("updates", "updates" => [H.make("updateEditChannelMessage", "message" => m, "pts" => 3, "pts_count" => 1)],
-                      "users" => [H.me_user], "chats" => [H.forum], "date" => 1, "seq" => 0)
+      "users" => [H.me_user], "chats" => [H.forum], "date" => 1, "seq" => 0)
   end
   page = H.make("messages.channelMessages", "pts" => 0, "count" => 1, "messages" => [existing],
-                                            "topics" => [], "chats" => [H.forum], "users" => [H.me_user])
+    "topics" => [], "chats" => [H.forum], "users" => [H.me_user])
   empty_page = H.make("messages.channelMessages", "pts" => 0, "count" => 0, "messages" => [],
-                                                  "topics" => [], "chats" => [H.forum], "users" => [])
+    "topics" => [], "chats" => [H.forum], "users" => [])
   answers = { "channels.getMessages" => page, "messages.editMessage" => edit_ans }
 
   # --keep-formatting preserves underline on unchanged heading while replacing recording links
@@ -837,7 +830,7 @@ A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and
   req = sender.requests.find { |r| r.name == "messages.editMessage" }
   A.assert_equal true, req["no_webpage"]
   A.assert_equal %w[messageEntityUrl messageEntityUnderline messageEntityTextUrl messageEntityTextUrl],
-                 req["entities"].map(&:name)
+    req["entities"].map(&:name)
   A.assert_equal [59, 24], [req["entities"][1]["offset"], req["entities"][1]["length"]]
   res_json = JSON.parse(o)
   A.assert res_json["message"]["html"].include?("<u>Записи попередніх занять</u>"), res_json["message"]["html"]
@@ -851,7 +844,7 @@ A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and
   req = sender.requests.find { |r| r.name == "messages.editMessage" }
   A.assert req["message"].include?("\n21.11\n28.11 - запис"), req["message"]
   A.assert_equal %w[messageEntityUrl messageEntityUnderline messageEntityTextUrl messageEntityTextUrl],
-                 req["entities"].map(&:name)
+    req["entities"].map(&:name)
   A.assert_equal [59, 24], [req["entities"][1]["offset"], req["entities"][1]["length"]]
   A.assert_equal [84, 5], [req["entities"][2]["offset"], req["entities"][2]["length"]]
   A.assert_equal [98, 5], [req["entities"][3]["offset"], req["entities"][3]["length"]]
@@ -867,9 +860,9 @@ A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and
 
   # --entities passes explicit TL entities and upgrades messageEntityMentionName to inputMessageEntityMentionName
   ents_json = JSON.generate([
-    { "_" => "messageEntityUnderline", "offset" => 0, "length" => 2 },
-    { "_" => "messageEntityMentionName", "offset" => 3, "length" => 4, "user_id" => 7 }
-  ])
+                              { "_" => "messageEntityUnderline", "offset" => 0, "length" => 2 },
+                              { "_" => "messageEntityMentionName", "offset" => 3, "length" => 4, "user_id" => 7 }
+                            ])
   s, _o, e, sender = H.run_tg(["edit", "-1000000000123", "100", "Hi Test", "--entities", ents_json], answers)
   A.assert_equal 0, s
   A.assert_equal "", e
@@ -883,7 +876,7 @@ A.test("edit supports --keep-formatting, --replace/--with/--all, --entities, and
   A.assert e.include?("text not found"), e
 
   s, _o, e = H.run_tg(["edit", "-1000000000123", "999", "--replace", "x", "--with", "y"],
-                      { "channels.getMessages" => empty_page })
+    { "channels.getMessages" => empty_page })
   A.assert_equal 1, s
   A.assert e.include?("Message 999 not found"), e
 

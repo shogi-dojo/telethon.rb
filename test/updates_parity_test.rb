@@ -15,9 +15,7 @@ E = Telethon::Events
 class TestClock
   attr_accessor :now
 
-  def initialize(now)
-    @now = now
-  end
+  def initialize(now) = @now = now
 end
 
 def unhex(text) = TL.decode([text].pack("H*"))
@@ -33,7 +31,7 @@ def py(value)
   when true then "True"
   when false then "False"
   when String then "'#{value}'"
-  when Array then "[#{value.map { |v| py(v) }.join(', ')}]"
+  when Array then "[#{value.map { |v| py(v) }.join(", ")}]"
   else value.to_s
   end
 end
@@ -41,12 +39,10 @@ end
 def snapshot(mb)
   entries = mb.map.keys.sort.map { |k| "#{k}:#{mb.map[k].pts}" }
   gaps = mb.possible_gaps.keys.sort.map { |k| "#{k}:#{mb.possible_gaps[k].updates.size}" }
-  "map=#{entries.join(',')} date=#{mb.date} seq=#{mb.seq} gaps=#{gaps.join(',')} diff=#{mb.getting_diff_for.keys.sort.join(',')}"
+  "map=#{entries.join(",")} date=#{mb.date} seq=#{mb.seq} gaps=#{gaps.join(",")} diff=#{mb.getting_diff_for.keys.sort.join(",")}"
 end
 
-def updates_text(updates)
-  "[#{updates.map { |u| "#{class_name(u.name)}:#{hex_of(u)}" }.join(',')}]"
-end
+def updates_text(updates) = "[#{updates.map { |u| "#{class_name(u.name)}:#{hex_of(u)}" }.join(",")}]"
 
 def replay(ops)
   clock = TestClock.new(1000.0)
@@ -76,7 +72,7 @@ def replay(ops)
       "check_deadlines #{snapshot(mb)}"
     when "get_difference"
       request = mb.get_difference
-      "get_difference #{request ? hex_of(request) : 'none'} #{snapshot(mb)}"
+      "get_difference #{request ? hex_of(request) : "none"} #{snapshot(mb)}"
     when "apply_difference"
       updates, users, chats = mb.apply_difference(unhex(op[1]))
       "apply_difference #{updates_text(updates)} users=#{users.size} chats=#{chats.size} #{snapshot(mb)}"
@@ -93,7 +89,7 @@ def replay(ops)
           mb.forget_channel(id)
         end
       end
-      "channel_difference #{request ? hex_of(request) : 'none'} #{snapshot(mb)}"
+      "channel_difference #{request ? hex_of(request) : "none"} #{snapshot(mb)}"
     when "apply_channel_difference"
       updates, users, chats = mb.apply_channel_difference(op[1], unhex(op[2]))
       "apply_channel_difference #{updates_text(updates)} users=#{users.size} chats=#{chats.size} #{snapshot(mb)}"

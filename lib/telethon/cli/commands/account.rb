@@ -54,7 +54,7 @@ module Telethon
         if options["--json"]
           @out.puts JSON.generate("ok" => true, "user" => entity_summary(me), "session_path" => client.session.session_path)
         else
-          @out.puts "Logged in as @#{me['username']} (#{me['id']}). Session: #{client.session.session_path}"
+          @out.puts "Logged in as @#{me["username"]} (#{me["id"]}). Session: #{client.session.session_path}"
         end
       ensure
         client&.disconnect
@@ -125,7 +125,7 @@ module Telethon
             email = opts["--email"]
             cb = email ? ->(len) { ask("Email verification code (#{len} digits): ") } : nil
             client.edit_2fa(current_password: current, new_password: new_pw, hint: opts["--hint"] || "",
-                            email: email, email_code_callback: cb)
+              email:, email_code_callback: cb)
             if opts["--json"]
               @out.puts JSON.generate("ok" => true, "action" => "set")
             else
@@ -150,9 +150,7 @@ module Telethon
         fail!("#{session.session_path} exists already; remove it to import again.") if session.exists?
 
         if opts["--string"]
-          unless rest.empty?
-            raise UsageError, "do not pass the session string as an argument; pass it via TG_SESSION_STRING or stdin"
-          end
+          raise UsageError, "do not pass the session string as an argument; pass it via TG_SESSION_STRING or stdin" unless rest.empty?
 
           str = ENV.fetch("TG_SESSION_STRING", "").strip
           if str.empty?
@@ -161,10 +159,10 @@ module Telethon
           fail!("No session string provided (set TG_SESSION_STRING or pass it on stdin).") if str.empty?
 
           imported = begin
-                       StringSession.new(str)
-                     rescue ArgumentError => e
-                       fail!(e.message)
-                     end
+            StringSession.new(str)
+          rescue ArgumentError => e
+            fail!(e.message)
+          end
           fail!("Session string has no auth key.") unless imported.auth_key
 
           session.set_dc(imported.dc_id, imported.address, imported.port)
@@ -191,9 +189,7 @@ module Telethon
       def export_session(args)
         _rest, opts = parse_for("export-session", args)
         session = Session.new(@home)
-        unless session.exists? && session.auth_key
-          raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal."
-        end
+        raise NotLoggedIn, "The session is not logged in: run `tg login` in an interactive terminal." unless session.exists? && session.auth_key
 
         @err.puts "WARNING: this session string grants full access to the Telegram account. Keep it secret."
         encoded = StringSession.save(session)
@@ -211,7 +207,7 @@ module Telethon
           if opts["--json"]
             @out.puts JSON.pretty_generate(entity_summary(me))
           else
-            @out.puts "@#{me['username']} (#{me['id']}) #{name_of(me)}".rstrip
+            @out.puts "@#{me["username"]} (#{me["id"]}) #{name_of(me)}".rstrip
           end
         end
       end
@@ -234,9 +230,9 @@ module Telethon
         else
           items.each do |item|
             mark = item["current"] ? "*" : " "
-            user = item["username"] ? "@#{item['username']}" : "-"
+            user = item["username"] ? "@#{item["username"]}" : "-"
             state = item["logged_in"] ? "logged in" : "not logged in"
-            @out.puts "#{mark} #{item['name']}\t#{user}\t#{item['id'] || '-'}\t#{state}"
+            @out.puts "#{mark} #{item["name"]}\t#{user}\t#{item["id"] || "-"}\t#{state}"
           end
         end
       end
@@ -253,6 +249,7 @@ module Telethon
         unless new_name.match?(CLI::ACCOUNT_NAME) && new_name != "default" && !new_name.match?(/\A\d+\z/)
           raise UsageError, "bad account name #{new_name.inspect} (letters, digits, _ . -; not default, not only digits)"
         end
+
         new_dir = File.join(@base_home, "accounts", new_name)
         fail!("An account named #{new_name} exists already.") if File.exist?(new_dir)
 
@@ -296,7 +293,7 @@ module Telethon
             else
               auths.each do |a|
                 mark = a["current"] ? "*" : " "
-                @out.puts "#{a['hash']}\t#{mark}\t#{a['app_name']} #{a['app_version']}\t#{a['device_model']}\t#{a['country']}\t#{CLI.iso_date(a['date_active'])}"
+                @out.puts "#{a["hash"]}\t#{mark}\t#{a["app_name"]} #{a["app_version"]}\t#{a["device_model"]}\t#{a["country"]}\t#{CLI.iso_date(a["date_active"])}"
               end
             end
           end
@@ -320,8 +317,8 @@ module Telethon
             if opts["--json"]
               @out.puts JSON.pretty_generate(summary)
             else
-              @out.puts "name: #{summary['name']}"
-              @out.puts "username: @#{summary['username']}" if summary["username"]
+              @out.puts "name: #{summary["name"]}"
+              @out.puts "username: @#{summary["username"]}" if summary["username"]
               @out.puts "bio: #{bio}" if bio && !bio.empty?
             end
             return
@@ -330,8 +327,8 @@ module Telethon
           updated = []
           if changing_profile
             client.call(TL.make("account.updateProfile", "first_name" => opts["--first-name"],
-                                                         "last_name" => opts["--last-name"],
-                                                         "about" => opts["--bio"]))
+              "last_name" => opts["--last-name"],
+              "about" => opts["--bio"]))
             updated << "first_name" if opts.key?("--first-name")
             updated << "last_name" if opts.key?("--last-name")
             updated << "bio" if opts.key?("--bio")
@@ -348,7 +345,7 @@ module Telethon
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "updated" => updated)
           else
-            @out.puts "Profile updated (#{updated.join(', ')})."
+            @out.puts "Profile updated (#{updated.join(", ")})."
           end
         end
       end

@@ -28,7 +28,7 @@ namespace :bench do
     require "open3"
     flag = RUBY_PLATFORM.include?("darwin") ? "-l" : "-v"
     out, err, status = Open3.capture3("/usr/bin/time", flag, *cmd)
-    abort "#{cmd.join(' ')} failed:\n#{out}#{err}" unless status.success?
+    abort "#{cmd.join(" ")} failed:\n#{out}#{err}" unless status.success?
     puts out
     if (m = err.match(/(\d+)\s+maximum resident set size/))
       m[1].to_i
@@ -55,7 +55,7 @@ namespace :bench do
         over << "#{runtime} #{mode}: #{rss} MB" if rss > ceiling
       end
     end
-    abort "over the #{ceiling} MB ceiling: #{over.join(', ')}" unless over.empty?
+    abort "over the #{ceiling} MB ceiling: #{over.join(", ")}" unless over.empty?
   end
 end
 
@@ -79,7 +79,7 @@ namespace :dist do
     require "digest"
     require_relative "lib/telethon/version"
     missing = DIST_TARGETS.reject { |_, bin| File.exist?(bin) }
-    abort "not built: #{missing.values.join(', ')} (run rake dist)" unless missing.empty?
+    abort "not built: #{missing.values.join(", ")} (run rake dist)" unless missing.empty?
 
     rm_rf "build/dist"
     mkdir_p "build/dist"
@@ -93,12 +93,12 @@ namespace :dist do
       # COPYFILE_DISABLE keeps macOS's tar from adding ._ metadata files, and --no-xattrs its pax headers
       # for extended attributes (com.apple.provenance), which GNU tar warns about on every extract.
       sh({ "COPYFILE_DISABLE" => "1" }, "tar", "--no-xattrs", "-czf", "build/dist/#{archive}", "-C", dir, "tg",
-         "LICENSE")
+        "LICENSE")
       rm_rf dir
       "#{Digest::SHA256.file("build/dist/#{archive}").hexdigest}  #{archive}\n"
     end
     File.write("build/dist/SHA256SUMS", sums.join)
-    puts "build/dist: tg #{Telethon::VERSION} for #{DIST_TARGETS.keys.join(', ')}"
+    puts "build/dist: tg #{Telethon::VERSION} for #{DIST_TARGETS.keys.join(", ")}"
   end
 end
 
@@ -121,7 +121,7 @@ task :test_install do
     cp_r mirror, bad
     File.write("#{bad}/SHA256SUMS", File.read("#{bad}/SHA256SUMS").gsub(/^\h/) { |digit| digit == "0" ? "1" : "0" })
     _, err, status = Open3.capture3(env.merge("TG_BASE_URL" => "file://#{bad}", "TG_INSTALL_DIR" => "#{tmp}/bad-bin"),
-                                    "sh install.sh")
+      "sh install.sh")
     abort "a bad checksum was accepted" if status.success? || File.exist?("#{tmp}/bad-bin/tg")
     abort "no checksum message: #{err}" unless err.include?("checksum mismatch")
     puts "ok - refuses an archive whose checksum does not match"
@@ -132,7 +132,7 @@ task :test_install do
     script = "apt-get update -qq >/dev/null && apt-get install -y -qq curl >/dev/null && " \
              "TG_BASE_URL=file:///dist sh /install.sh && ~/.local/bin/tg --version"
     sh "podman", "run", "--rm", "--platform", "linux/#{arch}", "-v", "#{mirror}:/dist:ro",
-       "-v", "#{File.expand_path('install.sh')}:/install.sh:ro", "docker.io/library/ubuntu:22.04", "sh", "-c", script
+      "-v", "#{File.expand_path("install.sh")}:/install.sh:ro", "docker.io/library/ubuntu:22.04", "sh", "-c", script
     puts "ok - installs on Ubuntu 22.04 #{arch}"
   end
 end

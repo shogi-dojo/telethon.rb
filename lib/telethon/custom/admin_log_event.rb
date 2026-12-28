@@ -29,26 +29,16 @@ module Telethon
       end
     end
 
-    def id
-      @original["id"]
-    end
+    def id = @original["id"]
 
-    def date
-      @original["date"]
-    end
+    def date = @original["date"]
 
-    def user_id
-      @original["user_id"]
-    end
+    def user_id = @original["user_id"]
 
-    def action
-      @original["action"]
-    end
+    def action = @original["action"]
 
     # The action's name without its prefix: "ChangeTitle", "ParticipantJoin"...
-    def kind
-      action.name.delete_prefix(PREFIX)
-    end
+    def kind = action.name.delete_prefix(PREFIX)
 
     # The value before the change, or nil when the action has none.
     def old
@@ -122,12 +112,8 @@ module Telethon
     def joined_by_invite? = kind == "ParticipantJoinByInvite"
     def changed_user_volume? = kind == "ParticipantVolume"
 
-    def to_s
-      "#<Telethon::AdminLogEvent #{id} #{kind}>"
-    end
+    def to_s = "#<Telethon::AdminLogEvent #{id} #{kind}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
   end
 end

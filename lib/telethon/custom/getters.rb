@@ -5,9 +5,7 @@ module Telethon
   # class sets @chat_peer (a peer, or nil), @chat, @input_chat, @broadcast and @client.
   module ChatGetter
     # The chat as it came with the message, or nil; get_chat fetches it.
-    def chat
-      @chat
-    end
+    def chat = @chat
 
     def get_chat
       if (@chat.nil? || @chat["min"]) && get_input_chat
@@ -40,14 +38,10 @@ module Telethon
       @input_chat
     end
 
-    def chat_id
-      @chat_peer && Client.peer_id(@chat_peer)
-    end
+    def chat_id = @chat_peer && Client.peer_id(@chat_peer)
 
     # true in a private chat, nil when there is no chat.
-    def private?
-      @chat_peer && @chat_peer.is?("peerUser")
-    end
+    def private? = @chat_peer && @chat_peer.is?("peerUser")
 
     # A basic group or megagroup: true or false, or nil for a channel whose kind is not known.
     def group?
@@ -59,22 +53,16 @@ module Telethon
       @chat_peer ? @chat_peer.is?("peerChat") : false
     end
 
-    def channel?
-      @chat_peer ? @chat_peer.is?("peerChannel") : false
-    end
+    def channel? = @chat_peer ? @chat_peer.is?("peerChannel") : false
   end
 
   # Telethon's tl/custom/sendergetter.py: who sent something. The class sets @sender_id, @sender,
   # @input_sender and @client.
   module SenderGetter
-    def sender_id
-      @sender_id
-    end
+    def sender_id = @sender_id
 
     # The sender as it came with the message, or nil; get_sender fetches it.
-    def sender
-      @sender
-    end
+    def sender = @sender
 
     def get_sender
       if (@sender.nil? || @sender["min"]) && get_input_sender
@@ -114,7 +102,12 @@ module Telethon
 
       case entity.name
       when "user"
-        entity["access_hash"] ? TL.make("inputPeerUser", "user_id" => entity["id"], "access_hash" => entity["access_hash"]) : client.input_peer(entity["id"])
+        if entity["access_hash"]
+          TL.make("inputPeerUser", "user_id" => entity["id"],
+            "access_hash" => entity["access_hash"])
+        else
+          client.input_peer(entity["id"])
+        end
       when "chat", "chatForbidden", "chatEmpty" then TL.make("inputPeerChat", "chat_id" => entity["id"])
       when "channel", "channelForbidden", "community", "communityForbidden"
         if entity["access_hash"]
@@ -145,8 +138,6 @@ module Telethon
 
     # The entity for a marked id among those that came with an answer (Telethon's _get_entity_pair,
     # without the input half, which the getters work out when asked).
-    def self.entity(entities, id)
-      id.nil? ? nil : entities[id]
-    end
+    def self.entity(entities, id) = id.nil? ? nil : entities[id]
   end
 end

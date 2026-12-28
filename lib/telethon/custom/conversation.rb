@@ -21,9 +21,7 @@ module Telethon
         @error = nil
       end
 
-      def done?
-        @done
-      end
+      def done? = @done
 
       def set(value)
         @value = value
@@ -35,9 +33,7 @@ module Telethon
         @done = true
       end
 
-      def cancel
-        fail(CancelledError.new("The conversation was cancelled"))
-      end
+      def cancel = fail(CancelledError.new("The conversation was cancelled"))
     end
 
     attr_reader :client, :incoming, :outgoing
@@ -76,7 +72,10 @@ module Telethon
       @input_chat = @client.get_input_entity(@entity)
       @chat_peer = @client.get_peer(@input_chat)
       set = (@client.conversations[chat_id] ||= [])
-      raise AlreadyInConversationError, "Cannot open exclusive conversation in a chat that already has one open conversation" if @exclusive && !set.empty?
+      if @exclusive && !set.empty?
+        raise AlreadyInConversationError,
+          "Cannot open exclusive conversation in a chat that already has one open conversation"
+      end
 
       set << self
       @cancelled = false
@@ -107,17 +106,17 @@ module Telethon
     def send_message(text, reply_to: nil, parse_mode: :default, formatting_entities: nil, link_preview: true,
                      silent: false)
       check_cancelled
-      sent = @client.send_message(@input_chat, text, reply_to: reply_to, parse_mode: parse_mode,
-                                                     formatting_entities: formatting_entities, link_preview: link_preview,
-                                                     silent: silent)
+      sent = @client.send_message(@input_chat, text, reply_to:, parse_mode:,
+        formatting_entities:, link_preview:,
+        silent:)
       remember_outgoing([sent])
       sent
     end
 
     def send_file(files, caption: "", reply_to: nil, force_document: false, parse_mode: :default)
       check_cancelled
-      sent = @client.send_file(@input_chat, files, caption: caption, reply_to: reply_to, force_document: force_document,
-                                                   parse_mode: parse_mode)
+      sent = @client.send_file(@input_chat, files, caption:, reply_to:, force_document:,
+        parse_mode:)
       remember_outgoing(sent.is_a?(Array) ? sent : [sent])
       sent
     end
@@ -130,18 +129,14 @@ module Telethon
                else
                  message.is_a?(Integer) ? message : message.id
                end
-      @client.send_read_acknowledge(@input_chat, max_id: max_id)
+      @client.send_read_acknowledge(@input_chat, max_id:)
     end
 
     # The next message received after message (an id or a Message; the last one sent by default).
-    def get_response(message = nil, timeout: nil)
-      get_message(message, @response_indices, @pending_responses, timeout, false)
-    end
+    def get_response(message = nil, timeout: nil) = get_message(message, @response_indices, @pending_responses, timeout, false)
 
     # The next message received that replies to message.
-    def get_reply(message = nil, timeout: nil)
-      get_message(message, @reply_indices, @pending_replies, timeout, true)
-    end
+    def get_reply(message = nil, timeout: nil) = get_message(message, @reply_indices, @pending_replies, timeout, true)
 
     # The next edit of a message received after message.
     def get_edit(message = nil, timeout: nil)
@@ -194,18 +189,12 @@ module Telethon
     end
 
     # Cancels what this conversation waits for; it cannot be used after.
-    def cancel
-      cancel_all_pending
-    end
+    def cancel = cancel_all_pending
 
     # Cancels every conversation in this chat.
-    def cancel_all
-      (@client.conversations[chat_id] || []).dup.each { |conv| conv.cancel }
-    end
+    def cancel_all = (@client.conversations[chat_id] || []).dup.each { |conv| conv.cancel }
 
-    def cancelled?
-      @cancelled
-    end
+    def cancelled? = @cancelled
 
     # ---- what the client's update loop hands it ----
 
@@ -273,17 +262,11 @@ module Telethon
       end
     end
 
-    def custom_builders
-      @custom.values.map { |pair| pair[0] }
-    end
+    def custom_builders = @custom.values.map { |pair| pair[0] }
 
-    def to_s
-      "#<Telethon::Conversation #{chat_id}>"
-    end
+    def to_s = "#<Telethon::Conversation #{chat_id}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
 
     private
 

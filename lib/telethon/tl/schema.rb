@@ -13,13 +13,9 @@ module Telethon
         @flag_bit = flag_bit
       end
 
-      def flags?
-        @type == "#"
-      end
+      def flags? = @type == "#"
 
-      def optional?
-        @flag_bit >= 0
-      end
+      def optional? = @flag_bit >= 0
     end
 
     # A constructor or a function of the schema.
@@ -70,21 +66,13 @@ module Telethon
         end
       end
 
-      def size
-        @by_name.size
-      end
+      def size = @by_name.size
 
-      def named(name)
-        @by_name[name]
-      end
+      def named(name) = @by_name[name]
 
-      def with_id(id)
-        @by_id[id]
-      end
+      def with_id(id) = @by_id[id]
 
-      def function_with_id(id)
-        @functions_by_id[id]
-      end
+      def function_with_id(id) = @functions_by_id[id]
 
       private
 

@@ -10,7 +10,7 @@ module Telethon
 
     attr_reader :session, :api_id, :api_hash, :connection, :proxy
     attr_accessor :flood_sleep_threshold, :on_flood_wait, :connection_retries, :retry_delay, :auto_reconnect,
-                  :takeout_success
+      :takeout_success
     # A Proc that answers count random bytes, for tests that need the same ids every run.
     attr_writer :random_source, :retry_sleep, :transport_factory, :iter_sleep
 
@@ -75,9 +75,7 @@ module Telethon
     end
 
     # Changes the proxy used on subsequent connections (Telethon's set_proxy).
-    def set_proxy(proxy)
-      @proxy = Network::Proxy.parse(proxy)
-    end
+    def set_proxy(proxy) = @proxy = Network::Proxy.parse(proxy)
 
     # Replaces the connection, for tests that script Telegram's answers: the home data center's, or
     # with dc_id the one call_on uses for that data center.
@@ -89,9 +87,7 @@ module Telethon
       end
     end
 
-    def connected?
-      !@sender.nil?
-    end
+    def connected? = !@sender.nil?
 
     def disconnect
       if @updates_started && @sender
@@ -108,9 +104,7 @@ module Telethon
     end
 
     # Calls a TL function on the home data center.
-    def call(request)
-      locked { call_unlocked(request) }
-    end
+    def call(request) = locked { call_unlocked(request) }
 
     # One call or read on the connection at a time: a typing action's thread (Client#action) calls
     # while the program does. The lock is the caller's again inside (a call during a call).
@@ -145,9 +139,7 @@ module Telethon
     end
 
     # Replaces a CDN data center's connection, for tests that script Telegram's answers.
-    def use_cdn_sender(sender, dc_id)
-      @cdn_senders[dc_id] = sender
-    end
+    def use_cdn_sender(sender, dc_id) = @cdn_senders[dc_id] = sender
 
     # Reads what the server pushes (updates) for up to timeout seconds.
     def poll_updates(timeout)
@@ -201,9 +193,9 @@ module Telethon
         files = true if max_file_size && files.nil?
         file_max_size = files ? (max_file_size || 0) : nil
         req = TL.make("account.initTakeoutSession",
-                      "contacts" => contacts, "message_users" => users, "message_chats" => chats,
-                      "message_megagroups" => megagroups, "message_channels" => channels,
-                      "files" => files, "file_max_size" => file_max_size)
+          "contacts" => contacts, "message_users" => users, "message_chats" => chats,
+          "message_megagroups" => megagroups, "message_channels" => channels,
+          "files" => files, "file_max_size" => file_max_size)
         @session.takeout_id = call(req)["id"]
         @session.save
       end
@@ -224,7 +216,11 @@ module Telethon
         raise
       ensure
         @in_takeout = prev
-        ok = @takeout_success.nil? ? (finalize ? !failed : nil) : @takeout_success
+        ok = if @takeout_success.nil?
+               finalize ? !failed : nil
+             else
+               @takeout_success
+             end
         @takeout_success = nil
         end_takeout(ok) unless ok.nil?
       end
@@ -238,7 +234,7 @@ module Telethon
       begin
         @in_takeout = false
         result = call(TL.make("invokeWithTakeout", "takeout_id" => id,
-                              "query" => TL.make("account.finishTakeoutSession", "success" => success ? true : false)))
+          "query" => TL.make("account.finishTakeoutSession", "success" => success ? true : false)))
         raise Error, "Failed to finish the takeout." unless result
 
         @session.takeout_id = nil
@@ -258,45 +254,43 @@ module Telethon
       attempts = 0
       reconnects = 0
       loop do
-        begin
-          connect unless @sender
-          result = @sender.call(request)
-          take_updates(request, result)
-          if result.is_a?(Array)
-            result.each { |item| remember(item) }
-          else
-            remember_entities(result)
-          end
-          return result
-        rescue RPCError => e
-          attempts += 1
-          raise if attempts > 5
-
-          if e.migrate? && MIGRATING.include?(e.name)
-            switch_dc(e.value)
-            next
-          end
-          if e.flood_wait? && e.value <= @flood_sleep_threshold
-            cb = @on_flood_wait
-            cb.call(e.value) if cb
-            sleep(e.value + 1)
-            next
-          end
-          raise
-        rescue TransportError, IOError, SystemCallError => e
-          raise unless @auto_reconnect
-
-          reconnects += 1
-          if reconnects > @connection_retries
-            close_sender_unlocked
-            raise TransportError, "gave up on #{request.name} after #{@connection_retries} reconnects: #{e.message}"
-          end
-
-          close_sender_unlocked
-          backoff = @retry_delay * (2**(reconnects - 1))
-          sleep_fn = @retry_sleep
-          sleep_fn.call(backoff) if backoff.positive?
+        connect unless @sender
+        result = @sender.call(request)
+        take_updates(request, result)
+        if result.is_a?(Array)
+          result.each { |item| remember(item) }
+        else
+          remember_entities(result)
         end
+        return result
+      rescue RPCError => e
+        attempts += 1
+        raise if attempts > 5
+
+        if e.migrate? && MIGRATING.include?(e.name)
+          switch_dc(e.value)
+          next
+        end
+        if e.flood_wait? && e.value <= @flood_sleep_threshold
+          cb = @on_flood_wait
+          cb.call(e.value) if cb
+          sleep(e.value + 1)
+          next
+        end
+        raise
+      rescue TransportError, IOError, SystemCallError => e
+        raise unless @auto_reconnect
+
+        reconnects += 1
+        if reconnects > @connection_retries
+          close_sender_unlocked
+          raise TransportError, "gave up on #{request.name} after #{@connection_retries} reconnects: #{e.message}"
+        end
+
+        close_sender_unlocked
+        backoff = @retry_delay * (2**(reconnects - 1))
+        sleep_fn = @retry_sleep
+        sleep_fn.call(backoff) if backoff.positive?
       end
     end
 
@@ -309,7 +303,7 @@ module Telethon
       factory = @transport_factory
       return factory.call(address, port) if factory
 
-      Network::Transport.new(address, port, connection: @connection, dc_id: dc_id, proxy: @proxy).connect
+      Network::Transport.new(address, port, connection: @connection, dc_id:, proxy: @proxy).connect
     end
 
     def fetch_dc_options
@@ -319,7 +313,7 @@ module Telethon
     end
 
     def open_sender(address, port, auth_key, dc_id: @session.dc_id)
-      transport = open_transport(address, port, dc_id: dc_id)
+      transport = open_transport(address, port, dc_id:)
       if auth_key
         key = Network::AuthKey.new(auth_key)
         offset = 0
@@ -346,21 +340,19 @@ module Telethon
       found = options.find { |o| o["id"] == dc_id && o["cdn"] && !o["ipv6"] }
       raise Error, "no address for CDN data center #{dc_id}" unless found
 
-      transport = open_transport(found["ip_address"], found["port"], dc_id: dc_id)
+      transport = open_transport(found["ip_address"], found["port"], dc_id:)
       key, offset = Network::Authenticator.run(transport, keys)
       sender = Network::Sender.new(transport, Network::State.new(key, offset))
       sender.wrap_first { |query| init_connection(query) }
       sender
     end
 
-    def fetch_dc_options_unlocked
-      @dc_options = call_unlocked(TL.make("help.getConfig"))["dc_options"]
-    end
+    def fetch_dc_options_unlocked = @dc_options = call_unlocked(TL.make("help.getConfig"))["dc_options"]
 
     def exported_sender(dc_id)
       exported = call(TL.make("auth.exportAuthorization", "dc_id" => dc_id))
       address, port = dc_address(dc_id)
-      sender = open_sender(address, port, nil, dc_id: dc_id)
+      sender = open_sender(address, port, nil, dc_id:)
       sender.call(TL.make("auth.importAuthorization", "id" => exported["id"], "bytes" => exported["bytes"]))
       sender
     end
@@ -369,14 +361,12 @@ module Telethon
     def init_connection(query)
       TL.encode(TL.make("invokeWithLayer", "layer" => TL::LAYER, "query" => TL.make(
         "initConnection", "api_id" => @api_id, "device_model" => @device_model,
-                          "system_version" => @system_version, "app_version" => @app_version,
-                          "system_lang_code" => @lang_code, "lang_pack" => "", "lang_code" => @lang_code,
-                          "query" => query
+        "system_version" => @system_version, "app_version" => @app_version,
+        "system_lang_code" => @lang_code, "lang_pack" => "", "lang_code" => @lang_code,
+        "query" => query
       )))
     end
 
-    def default_device_model
-      "telethon.rb"
-    end
+    def default_device_model = "telethon.rb"
   end
 end

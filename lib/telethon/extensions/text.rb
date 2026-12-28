@@ -74,14 +74,10 @@ module Telethon
         units[index] >= 0xD800 && units[index] <= 0xDFFF
     end
 
-    def self.space?(unit)
-      SPACE.include?(unit)
-    end
+    def self.space?(unit) = SPACE.include?(unit)
 
     # The units of units from start (Python's units[start:], empty past the end).
-    def self.from(units, start)
-      start >= units.size ? [] : units[start..]
-    end
+    def self.from(units, start) = start >= units.size ? [] : units[start..]
 
     # The index of needle in units at or after start, or nil (Python's str.find).
     def self.find(units, needle, start)

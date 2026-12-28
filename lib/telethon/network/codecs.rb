@@ -8,17 +8,11 @@ module Telethon
     # FullCodec (length + seq + CRC32), AbridgedCodec (0xef), IntermediateCodec (0xeeeeeeee),
     # RandomizedIntermediateCodec (0xdddddddd), and HttpCodec (HTTP/1.1 POST /api).
     class FullCodec
-      def initialize
-        @send_counter = 0
-      end
+      def initialize = @send_counter = 0
 
-      def tag
-        nil
-      end
+      def tag = nil
 
-      def obfuscate_tag
-        nil
-      end
+      def obfuscate_tag = nil
 
       def encode_packet(data)
         length = data.bytesize + 12
@@ -51,13 +45,9 @@ module Telethon
       TAG = "\xef".b
       OBFUSCATE_TAG = "\xef\xef\xef\xef".b
 
-      def tag
-        TAG
-      end
+      def tag = TAG
 
-      def obfuscate_tag
-        OBFUSCATE_TAG
-      end
+      def obfuscate_tag = OBFUSCATE_TAG
 
       def encode_packet(data)
         words = data.bytesize >> 2
@@ -71,9 +61,7 @@ module Telethon
 
       def read_packet(io)
         words = io.read_exactly(1).unpack1("C")
-        if words >= 127
-          words = (io.read_exactly(3) + "\x00".b).unpack1("l<")
-        end
+        words = (io.read_exactly(3) + "\x00".b).unpack1("l<") if words >= 127
         data = io.read_exactly(words << 2)
         if data.bytesize == 4
           code = data.unpack1("l<")
@@ -86,17 +74,11 @@ module Telethon
     class IntermediateCodec
       TAG = "\xee\xee\xee\xee".b
 
-      def tag
-        TAG
-      end
+      def tag = TAG
 
-      def obfuscate_tag
-        TAG
-      end
+      def obfuscate_tag = TAG
 
-      def encode_packet(data)
-        [data.bytesize].pack("l<") + data
-      end
+      def encode_packet(data) = [data.bytesize].pack("l<") + data
 
       def read_packet(io)
         length = io.read_exactly(4).unpack1("l<")
@@ -114,13 +96,9 @@ module Telethon
     class RandomizedIntermediateCodec < IntermediateCodec
       OBFUSCATE_TAG = "\xdd\xdd\xdd\xdd".b
 
-      def tag
-        nil
-      end
+      def tag = nil
 
-      def obfuscate_tag
-        OBFUSCATE_TAG
-      end
+      def obfuscate_tag = OBFUSCATE_TAG
 
       def encode_packet(data, pad: nil)
         padding = pad || Crypto.random_bytes(rand(4))
@@ -140,13 +118,9 @@ module Telethon
         @port = port
       end
 
-      def tag
-        nil
-      end
+      def tag = nil
 
-      def obfuscate_tag
-        nil
-      end
+      def obfuscate_tag = nil
 
       def encode_packet(data)
         "POST /api HTTP/1.1\r\n" \
@@ -160,11 +134,11 @@ module Telethon
       def read_packet(io)
         loop do
           line = io.read_line
-          if line.downcase.start_with?("content-length: ")
-            io.read_exactly(2) # trailing \r\n
-            length = line.byteslice(16, line.bytesize - 18).to_i
-            return io.read_exactly(length)
-          end
+          next unless line.downcase.start_with?("content-length: ")
+
+          io.read_exactly(2) # trailing \r\n
+          length = line.byteslice(16, line.bytesize - 18).to_i
+          return io.read_exactly(length)
         end
       end
     end

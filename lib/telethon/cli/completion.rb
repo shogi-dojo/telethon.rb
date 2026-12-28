@@ -33,7 +33,7 @@ module Telethon
               return 0
             fi
             if [[ "$cmd" == "help" ]]; then
-              COMPREPLY=( $(compgen -W "#{Table.names.join(' ')}" -- "$cur") )
+              COMPREPLY=( $(compgen -W "#{Table.names.join(" ")}" -- "$cur") )
               return 0
             fi
             case "$cmd" in
@@ -92,9 +92,7 @@ module Telethon
         "#{lines.join("\n")}\n"
       end
 
-      def escape_single(text)
-        text.to_s.gsub("'", "'\\\\''")
-      end
+      def escape_single(text) = text.to_s.gsub("'", "'\\\\''")
     end
   end
 end

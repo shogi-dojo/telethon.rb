@@ -21,21 +21,13 @@ module Telethon
       @reply_to_msg_id = reply && reply.is?("inputReplyToMessage") ? reply["reply_to_msg_id"] : nil
     end
 
-    def input_entity
-      @input_entity ||= @peer_id && @client.input_peer(@peer_id)
-    end
+    def input_entity = @input_entity ||= @peer_id && @client.input_peer(@peer_id)
 
-    def get_entity
-      @entity ||= @peer_id && @client.get_entity(@peer_id)
-    end
+    def get_entity = @entity ||= @peer_id && @client.get_entity(@peer_id)
 
-    def get_input_entity
-      input_entity
-    end
+    def get_input_entity = input_entity
 
-    def empty?
-      @text.nil? || @text.empty?
-    end
+    def empty? = @text.nil? || @text.empty?
 
     # Saves the draft (messages.saveDraft): the text in the client's parse mode unless parse_mode says
     # otherwise, replying to reply_to (nil for none, :keep for the draft's).
@@ -60,27 +52,21 @@ module Telethon
     # Sends the draft as a message, clearing it unless clear is false.
     def send_draft(clear: true, parse_mode: :default)
       @client.send_message(input_entity, @text, reply_to: @reply_to_msg_id, link_preview: @link_preview,
-                                                parse_mode: parse_mode, clear_draft: clear)
+        parse_mode:, clear_draft: clear)
     end
 
-    def delete
-      set_message("")
-    end
+    def delete = set_message("")
 
-    def to_s
-      "#<Telethon::Draft #{@peer_id.inspect} #{@text.inspect}>"
-    end
+    def to_s = "#<Telethon::Draft #{@peer_id.inspect} #{@text.inspect}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
   end
 
   # Telethon's tl/custom/dialog.py: a chat in the dialog list, with its entity, last message, unread
   # counts and draft.
   class Dialog
     attr_reader :dialog, :pinned, :folder_id, :archived, :message, :date, :entity, :input_entity, :id, :name,
-                :unread_count, :unread_mentions_count, :unread_reactions_count, :unread_poll_votes_count, :draft
+      :unread_count, :unread_mentions_count, :unread_reactions_count, :unread_poll_votes_count, :draft
 
     def initialize(client, dialog, entities, message)
       @client = client
@@ -101,49 +87,33 @@ module Telethon
       @draft = Draft.new(client, @entity, dialog["draft"])
     end
 
-    def title
-      @name
-    end
+    def title = @name
 
-    def user?
-      @entity.is?("user")
-    end
+    def user? = @entity.is?("user")
 
-    def group?
-      %w[chat chatForbidden].include?(@entity.name) || (@entity.is?("channel") && @entity["megagroup"] ? true : false)
-    end
+    def group? = %w[chat chatForbidden].include?(@entity.name) || (@entity.is?("channel") && @entity["megagroup"] ? true : false)
 
-    def channel?
-      @entity.is?("channel")
-    end
+    def channel? = @entity.is?("channel")
 
     # A community (layer 234), which Telethon's Dialog calls is_community.
-    def community?
-      @entity.is?("community")
-    end
+    def community? = @entity.is?("community")
 
     def send_message(text, reply_to: nil, parse_mode: :default, link_preview: true, silent: false)
-      @client.send_message(@input_entity, text, reply_to: reply_to, parse_mode: parse_mode, link_preview: link_preview,
-                                                silent: silent)
+      @client.send_message(@input_entity, text, reply_to:, parse_mode:, link_preview:,
+        silent:)
     end
 
     # Moves the dialog to a folder: 1 is the archive, 0 takes it out.
     def archive(folder = 1)
       @client.call(TL.make("folders.editPeerFolders",
-                           "folder_peers" => [TL.make("inputFolderPeer", "peer" => @input_entity, "folder_id" => folder)]))
+        "folder_peers" => [TL.make("inputFolderPeer", "peer" => @input_entity, "folder_id" => folder)]))
     end
 
     # Leaves a channel or group and deletes the dialog.
-    def delete(revoke: false)
-      @client.delete_dialog(@input_entity, revoke: revoke)
-    end
+    def delete(revoke: false) = @client.delete_dialog(@input_entity, revoke:)
 
-    def to_s
-      "#<Telethon::Dialog #{@id} #{@name.inspect}>"
-    end
+    def to_s = "#<Telethon::Dialog #{@id} #{@name.inspect}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
   end
 end

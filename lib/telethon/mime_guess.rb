@@ -47,8 +47,6 @@ module Telethon
     end
 
     # The extension (with its dot) for a mime type, or nil: mimetypes.guess_extension.
-    def self.guess_extension(mime)
-      EXTENSIONS[mime.to_s.downcase]
-    end
+    def self.guess_extension(mime) = EXTENSIONS[mime.to_s.downcase]
   end
 end

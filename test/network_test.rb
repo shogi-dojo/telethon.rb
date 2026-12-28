@@ -33,23 +33,15 @@ class FakeServer
     @inbox.shift
   end
 
-  def ready?(_timeout)
-    !@inbox.empty?
-  end
+  def ready?(_timeout) = !@inbox.empty?
 
   private
 
-  def next_id
-    @server_msg_id += 4
-  end
+  def next_id = @server_msg_id += 4
 
-  def packet(body, seq = 1)
-    @state.encrypt_as_server(next_id, seq, body)
-  end
+  def packet(body, seq = 1) = @state.encrypt_as_server(next_id, seq, body)
 
-  def rpc_result(req_msg_id, inner)
-    TL::Writer.new.uint(TL::RPC_RESULT).long(req_msg_id).raw(inner).to_s
-  end
+  def rpc_result(req_msg_id, inner) = TL::Writer.new.uint(TL::RPC_RESULT).long(req_msg_id).raw(inner).to_s
 
   def yield_answers(name, msg_id, _body)
     case @requests.count(name)
@@ -57,7 +49,7 @@ class FakeServer
       # First try: a container with new_session_created and bad_server_salt, as a fresh session gets.
       created = TL.encode(TL.make("new_session_created", "first_msg_id" => msg_id, "unique_id" => 1, "server_salt" => 9))
       bad = TL.encode(TL.make("bad_server_salt", "bad_msg_id" => msg_id, "bad_msg_seqno" => 1, "error_code" => 48,
-                                                 "new_server_salt" => 77))
+        "new_server_salt" => 77))
       w = TL::Writer.new.uint(TL::MSG_CONTAINER).int(2)
       [created, bad].each { |m| w.long(next_id).int(1).int(m.bytesize).raw(m) }
       [packet(w.to_s, 0)]
@@ -194,13 +186,9 @@ class ReconnectTransport
     @inbox.shift
   end
 
-  def ready?(_timeout)
-    !@inbox.empty?
-  end
+  def ready?(_timeout) = !@inbox.empty?
 
-  def close
-    @closed = true
-  end
+  def close = @closed = true
 end
 
 require "tmpdir"
@@ -328,7 +316,7 @@ A.test("SOCKS5 proxy handshake (no-auth and user/pass) over local loopback TCP s
   end
 
   t1 = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
-                          proxy: "socks5://127.0.0.1:#{port1}").connect
+    proxy: "socks5://127.0.0.1:#{port1}").connect
   t1.send_packet("hi5!".b)
   A.assert_equal "ok5!".b, t1.recv_packet
   t1.close
@@ -366,7 +354,7 @@ A.test("SOCKS5 proxy handshake (no-auth and user/pass) over local loopback TCP s
   end
 
   t2 = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
-                          proxy: "socks5://alice:secret@127.0.0.1:#{port2}").connect
+    proxy: "socks5://alice:secret@127.0.0.1:#{port2}").connect
   t2.send_packet("ping".b)
   A.assert_equal "auth".b, t2.recv_packet
   t2.close
@@ -384,6 +372,7 @@ A.test("HTTP CONNECT proxy handshake, proxy parsing, Client#set_proxy, and FakeT
     loop do
       line = st.read_line
       break if line == "\r\n"
+
       req_lines << line.strip
     end
     st.write("HTTP/1.1 200 Connection Established\r\n\r\n".b)
@@ -397,7 +386,7 @@ A.test("HTTP CONNECT proxy handshake, proxy parsing, Client#set_proxy, and FakeT
   end
 
   t = NET::Transport.new("149.154.167.51", 443, connection: :tcp_intermediate,
-                         proxy: "http://bob:pw@127.0.0.1:#{port}").connect
+    proxy: "http://bob:pw@127.0.0.1:#{port}").connect
   t.send_packet("ping".b)
   A.assert_equal "http".b, t.recv_packet
   t.close
@@ -408,9 +397,9 @@ A.test("HTTP CONNECT proxy handshake, proxy parsing, Client#set_proxy, and FakeT
   # Proxy parsing & Client#set_proxy
   dir = Dir.mktmpdir
   client = Telethon::Client.new(Telethon::Session.new(File.join(dir, "s")), api_id: 1, api_hash: "h",
-                                proxy: [:socks5, "127.0.0.1", 1080, true, "u", "p"])
+    proxy: [:socks5, "127.0.0.1", 1080, true, "u", "p"])
   A.assert_equal [:socks5, "127.0.0.1", 1080, "u", "p"],
-                 [client.proxy.type, client.proxy.host, client.proxy.port, client.proxy.username, client.proxy.password]
+    [client.proxy.type, client.proxy.host, client.proxy.port, client.proxy.username, client.proxy.password]
   client.set_proxy("mtproxy://dd00112233445566778899aabbccddeeff@127.0.0.1:443")
   A.assert_equal :mtproxy, client.proxy.type
 
@@ -432,13 +421,9 @@ class HttpFakeServer < FakeServer
     @pending = nil
   end
 
-  def http?
-    true
-  end
+  def http? = true
 
-  def outstanding
-    @inbox.size
-  end
+  def outstanding = @inbox.size
 
   def send_packet(packet)
     msg_id, _seq, body = decrypt_from_client(packet)

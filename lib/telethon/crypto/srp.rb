@@ -21,13 +21,9 @@ module Telethon
 
       module_function
 
-      def sha256(*parts)
-        Crypto.sha256(parts.join.b)
-      end
+      def sha256(*parts) = Crypto.sha256(parts.join.b)
 
-      def for_hash(bytes)
-        Num.pad(bytes, SIZE)
-      end
+      def for_hash(bytes) = Num.pad(bytes, SIZE)
 
       def bit_length(bytes)
         stripped = Num.strip(bytes)

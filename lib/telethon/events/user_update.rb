@@ -5,9 +5,7 @@ module Telethon
     # Telethon's events.UserUpdate: someone came online or went offline, or is typing, recording or
     # uploading something.
     class UserUpdate < Builder
-      def kind
-        "UserUpdate"
-      end
+      def kind = "UserUpdate"
 
       def build(update, _self_id)
         case update.name
@@ -15,10 +13,10 @@ module Telethon
           UserUpdate::Event.new(TL.make("peerUser", "user_id" => update["user_id"]), status: update["status"])
         when "updateChannelUserTyping"
           UserUpdate::Event.new(update["from_id"], chat_peer: TL.make("peerChannel", "channel_id" => update["channel_id"]),
-                                                   typing: update["action"])
+            typing: update["action"])
         when "updateChatUserTyping"
           UserUpdate::Event.new(update["from_id"], chat_peer: TL.make("peerChat", "chat_id" => update["chat_id"]),
-                                                   typing: update["action"])
+            typing: update["action"])
         when "updateUserTyping"
           UserUpdate::Event.new(update["user_id"], typing: update["action"])
         end
@@ -40,29 +38,17 @@ module Telethon
           @action = typing
         end
 
-        def kind
-          "UserUpdate"
-        end
+        def kind = "UserUpdate"
 
-        def user_id
-          @sender_id
-        end
+        def user_id = @sender_id
 
-        def user
-          @entities[@sender_id]
-        end
+        def user = @entities[@sender_id]
 
-        def sender
-          user
-        end
+        def sender = user
 
-        def get_user
-          user || @client.get_entity(@sender_id)
-        end
+        def get_user = user || @client.get_entity(@sender_id)
 
-        def input_user
-          @client.input_peer(@sender_id)
-        end
+        def input_user = @client.input_peer(@sender_id)
 
         # What the user is doing: nil when the update was about the status, not an action.
         def typing? = action_is(%w[sendMessageTypingAction])

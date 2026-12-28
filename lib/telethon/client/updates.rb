@@ -16,9 +16,7 @@ module Telethon
     #   client.on(Telethon::Events::NewMessage.new(incoming: true)) { |event| event.reply("got it") }
     #
     # Answers the handler, to remove it later.
-    def on(builder = nil, &handler)
-      add_event_handler(handler, builder)
-    end
+    def on(builder = nil, &handler) = add_event_handler(handler, builder)
 
     def add_event_handler(handler, builder = nil)
       @event_builders << [builder || Events::Raw.new, handler]
@@ -35,9 +33,7 @@ module Telethon
     end
 
     # [handler, builder] pairs, in the order they run.
-    def list_event_handlers
-      @event_builders.map { |pair| [pair[1], pair[0]] }
-    end
+    def list_event_handlers = @event_builders.map { |pair| [pair[1], pair[0]] }
 
     # Fetches what was missed: while offline (with catch_up: true, the state saved last time) or now.
     def catch_up
@@ -134,7 +130,7 @@ module Telethon
       if @message_box.empty?
         state = call(TL.make("updates.getState"))
         difference = call(TL.make("updates.getDifference", "pts" => state["pts"], "date" => state["date"],
-                                                           "qts" => state["qts"]))
+          "qts" => state["qts"]))
         case difference.name
         when "updates.difference" then state = difference["state"]
         when "updates.differenceSlice" then state = difference["intermediate_state"]
@@ -165,10 +161,10 @@ module Telethon
         channel = request["channel"]
         update = if channel.is_a?(TL::Object) && channel.is?("inputChannel")
                    TL.make("updateDeleteChannelMessages", "channel_id" => channel["channel_id"], "messages" => [],
-                                                          "pts" => result["pts"], "pts_count" => result["pts_count"])
+                     "pts" => result["pts"], "pts_count" => result["pts_count"])
                  else
                    TL.make("updateDeleteMessages", "messages" => [], "pts" => result["pts"],
-                                                   "pts_count" => result["pts_count"])
+                     "pts_count" => result["pts_count"])
                  end
         @update_queue << [TL.make("updateShort", "update" => update, "date" => 0), true]
       elsif result.is?("messages.invitedUsers")

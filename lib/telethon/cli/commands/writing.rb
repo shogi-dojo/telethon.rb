@@ -73,15 +73,15 @@ module Telethon
         force_document = !(opts["--media"] || voice_note || video_note)
         with_client do |client|
           chat = client.get_entity(rest[0])
-          sent = deliver(client, chat, rest[1], inputs, topic: topic, schedule: schedule, parse_mode: parse_mode,
-                                                        album: opts["--album"] ? true : false, voice_note: voice_note,
-                                                        video_note: video_note, force_document: force_document,
-                                                        progress: inputs.any?)
+          sent = deliver(client, chat, rest[1], inputs, topic:, schedule:, parse_mode:,
+            album: opts["--album"] ? true : false, voice_note:,
+            video_note:, force_document:,
+            progress: inputs.any?)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
-                                    "messages" => sent.compact.map { |m| message_summary(m) })
+              "messages" => sent.compact.map { |m| message_summary(m) })
           else
-            @out.puts "Sent message #{sent.map { |m| m&.id }.join(', ')}."
+            @out.puts "Sent message #{sent.map { |m| m&.id }.join(", ")}."
           end
         end
       end
@@ -173,7 +173,7 @@ module Telethon
         elsif error
           @out.puts "line #{number}: failed: #{error}"
         else
-          @out.puts "line #{number}: sent message #{ids.join(', ')}"
+          @out.puts "line #{number}: sent message #{ids.join(", ")}"
         end
         @out.flush
       end
@@ -182,7 +182,7 @@ module Telethon
       # messages, several for an album. progress shows the upload on a terminal's stderr.
       def deliver(client, chat, text, inputs, topic: nil, schedule: nil, parse_mode: "markdown", album: false,
                   voice_note: false, video_note: false, force_document: true, progress: false)
-        return [client.send_message(chat, text, reply_to: topic, schedule: schedule, parse_mode: parse_mode)] if inputs.empty?
+        return [client.send_message(chat, text, reply_to: topic, schedule:, parse_mode:)] if inputs.empty?
 
         show_progress = progress && @err.respond_to?(:tty?) && @err.tty?
         err = @err
@@ -193,10 +193,10 @@ module Telethon
                end
              end
         prepared = inputs.map { |item| item.is_a?(String) || Client.io_left(item) ? item : upload_pipe(client, item, cb) }
-        payload = (album || prepared.size > 1) ? prepared : prepared[0]
-        sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule: schedule,
-                                               parse_mode: parse_mode, voice_note: voice_note, video_note: video_note,
-                                               force_document: force_document, progress_callback: cb)
+        payload = album || prepared.size > 1 ? prepared : prepared[0]
+        sent = client.send_file(chat, payload, caption: text, reply_to: topic, schedule:,
+          parse_mode:, voice_note:, video_note:,
+          force_document:, progress_callback: cb)
         @err.puts if show_progress
         sent.is_a?(Array) ? sent : [sent]
       end
@@ -227,7 +227,7 @@ module Telethon
         parse_mode = Args.parse_mode(opts["--parse-mode"])
         with_client do |client|
           chat = client.get_entity(rest[0])
-          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id, parse_mode: parse_mode)
+          sent = client.send_message(chat, rest[2..].join(" "), reply_to: id, parse_mode:)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => sent&.id, "message" => sent && message_summary(sent))
           else
@@ -242,7 +242,7 @@ module Telethon
         with_client do |client|
           chat = client.get_entity(rest[0])
           client.pin_message(chat, id, notify: opts["--notify"] ? true : false,
-                                       pm_oneside: opts["--pm-oneside"] ? true : false)
+            pm_oneside: opts["--pm-oneside"] ? true : false)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => id)
           else
@@ -270,9 +270,9 @@ module Telethon
         max_id = rest[1] ? Args.integer(rest[1], "max id") : 0
         with_client do |client|
           chat = client.get_entity(rest[0])
-          client.send_read_acknowledge(chat, max_id: max_id,
-                                             clear_mentions: opts["--clear-mentions"] ? true : false,
-                                             clear_reactions: opts["--clear-reactions"] ? true : false)
+          client.send_read_acknowledge(chat, max_id:,
+            clear_mentions: opts["--clear-mentions"] ? true : false,
+            clear_reactions: opts["--clear-reactions"] ? true : false)
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "max_id" => max_id)
           else
@@ -289,8 +289,8 @@ module Telethon
         with_client do |client|
           peer = client.get_input_entity(rest[0])
           client.call(TL.make("messages.sendReaction", "peer" => peer, "msg_id" => id,
-                                                       "big" => opts["--big"] ? true : nil,
-                                                       "reaction" => reaction))
+            "big" => opts["--big"] ? true : nil,
+            "reaction" => reaction))
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => id, "reaction" => emoji)
           else
@@ -310,7 +310,7 @@ module Telethon
             if opts["--json"]
               @out.puts JSON.pretty_generate(drafts.map { |d| draft_summary(d) })
             else
-              drafts.each { |d| @out.puts "#{d.entity && Client.peer_id(d.entity)}\t#{d.raw_text.tr("\n", ' ')}" }
+              drafts.each { |d| @out.puts "#{d.entity && Client.peer_id(d.entity)}\t#{d.raw_text.tr("\n", " ")}" }
             end
             return
           end
@@ -334,7 +334,7 @@ module Telethon
             end
           elsif rest.size >= 2
             text = rest[1..].join(" ")
-            d.set_message(text, reply_to: reply_to)
+            d.set_message(text, reply_to:)
             if opts["--json"]
               @out.puts JSON.generate(draft_summary(d).merge("ok" => true))
             else
@@ -360,10 +360,10 @@ module Telethon
         raise UsageError, "--seconds must be >= 0" if seconds.negative?
 
         action_obj = begin
-                       ChatAction.named(kind)
-                     rescue ArgumentError => e
-                       raise UsageError, e.message
-                     end
+          ChatAction.named(kind)
+        rescue ArgumentError => e
+          raise UsageError, e.message
+        end
         with_client do |client|
           chat = client.get_entity(rest[0])
           if action_obj.is?("sendMessageCancelAction") || seconds.zero?
@@ -410,17 +410,17 @@ module Telethon
           chat = client.get_entity(rest[0])
           edited = if entities_json
                      entities = RichText.coerce_entities(entities_json, client)
-                     client.edit_message(chat, id, rest[2], formatting_entities: entities, link_preview: link_preview)
+                     client.edit_message(chat, id, rest[2], formatting_entities: entities, link_preview:)
                    elsif replace_old
                      edit_replace(client, chat, id, replace_old, replace_new, parse_mode, replace_all, link_preview)
                    elsif keep_formatting
                      edit_keep_formatting(client, chat, id, rest[2], parse_mode, link_preview)
                    else
-                     client.edit_message(chat, id, rest[2], parse_mode: parse_mode, link_preview: link_preview)
+                     client.edit_message(chat, id, rest[2], parse_mode:, link_preview:)
                    end
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "id" => edited ? edited.id : id,
-                                    "message" => edited && message_summary(edited))
+              "message" => edited && message_summary(edited))
           else
             @out.puts "Edited message #{edited ? edited.id : id}."
           end
@@ -442,22 +442,22 @@ module Telethon
                                    client.parse_message_text(replacement, parse_mode)
                                  end
         new_text, new_entities = begin
-                                   RichText.replace(existing.raw_text || "", existing.entities, needle,
-                                                    rep_text || "", rep_entities, all: replace_all)
-                                 rescue ArgumentError => e
-                                   fail!(e.message)
-                                 end
+          RichText.replace(existing.raw_text || "", existing.entities, needle,
+            rep_text || "", rep_entities, all: replace_all)
+        rescue ArgumentError => e
+          fail!(e.message)
+        end
         new_entities = RichText.resolve_mention_entities(new_entities, client)
-        client.edit_message(chat, id, new_text, formatting_entities: new_entities, link_preview: link_preview)
+        client.edit_message(chat, id, new_text, formatting_entities: new_entities, link_preview:)
       end
 
       def edit_keep_formatting(client, chat, id, text, parse_mode, link_preview)
         existing = fetch_message_for_edit(client, chat, id)
         parsed_text, parsed_entities = client.parse_message_text(text, parse_mode)
         merged = RichText.preserve_entities(existing.raw_text || "", existing.entities,
-                                            parsed_text || "", parsed_entities)
+          parsed_text || "", parsed_entities)
         merged = RichText.resolve_mention_entities(merged, client)
-        client.edit_message(chat, id, parsed_text, formatting_entities: merged, link_preview: link_preview)
+        client.edit_message(chat, id, parsed_text, formatting_entities: merged, link_preview:)
       end
 
       def forward(args)
@@ -468,14 +468,12 @@ module Telethon
           source = client.get_entity(options[:from])
           target = client.get_entity(rest[0])
           sent = client.forward_messages(target, ids, source, drop_author: true)
-          if options[:delete_source]
-            client.delete_messages(source, ids)
-          end
+          client.delete_messages(source, ids) if options[:delete_source]
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
-                                    "deleted_source" => options[:delete_source] ? ids : [])
+              "deleted_source" => options[:delete_source] ? ids : [])
           else
-            @out.puts "Forwarded as message #{sent.map { |m| m&.id }.join(', ')}."
+            @out.puts "Forwarded as message #{sent.map { |m| m&.id }.join(", ")}."
             @out.puts "Deleted #{ids.size} source messages." if options[:delete_source]
           end
         end

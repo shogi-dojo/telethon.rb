@@ -17,9 +17,7 @@ CV_ALICE = cv_make("inputPeerUser", "user_id" => 11, "access_hash" => 5)
 class CvClock
   attr_accessor :now
 
-  def initialize
-    @now = 1000.0
-  end
+  def initialize = @now = 1000.0
 end
 
 # Answers requests from a block; poll hands out pushed updates, and lets the clock run on when there
@@ -39,9 +37,7 @@ class CvTelegram
     @answer.call(request)
   end
 
-  def take_updates
-    []
-  end
+  def take_updates = []
 
   def poll(timeout)
     if @pushed.empty?
@@ -51,13 +47,9 @@ class CvTelegram
     @pushed.shift
   end
 
-  def names
-    @requests.map { |r| r.name }
-  end
+  def names = @requests.map { |r| r.name }
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
@@ -72,7 +64,7 @@ def cv_client(&extra)
   client.clock = clock
   pts = [100]
   telegram = CvTelegram.new(clock) do |request|
-    answer = extra ? extra.call(request) : nil
+    answer = extra ? yield(request) : nil
     next answer if answer
 
     case request.name
@@ -82,7 +74,7 @@ def cv_client(&extra)
     when "messages.sendMessage"
       pts[0] += 1
       cv_make("updateShortSentMessage", "id" => 50 + pts[0] - 101, "pts" => pts[0], "pts_count" => 1, "date" => CV_DATE,
-                                        "out" => true)
+        "out" => true)
     when "messages.readHistory" then cv_make("messages.affectedMessages", "pts" => pts[0], "pts_count" => 0)
     else raise "unscripted #{request.name}"
     end
@@ -97,7 +89,7 @@ end
 def cv_push(telegram, pts, update_name, fields)
   pts[0] += 1
   telegram.pushed << [cv_make("updates", "updates" => [cv_make(update_name, fields.merge("pts" => pts[0], "pts_count" => 1))],
-                                         "users" => [], "chats" => [], "date" => CV_DATE, "seq" => 0)]
+    "users" => [], "chats" => [], "date" => CV_DATE, "seq" => 0)]
 end
 
 def cv_incoming(id, text, reply_to: nil, edit_date: nil)
@@ -153,9 +145,9 @@ A.test("get_edit and wait_read see the other side edit and read") do
     A.assert_equal [60, "second"], [edited.id, edited.raw_text]
     A.assert_equal "second", conv.incoming[0].raw_text
     telegram.pushed << [cv_make("updateShort", "update" => cv_make("updateReadHistoryOutbox",
-                                                                    "peer" => cv_make("peerUser", "user_id" => 11),
-                                                                    "max_id" => 50, "pts" => pts[0] + 1,
-                                                                    "pts_count" => 1), "date" => CV_DATE)]
+      "peer" => cv_make("peerUser", "user_id" => 11),
+      "max_id" => 50, "pts" => pts[0] + 1,
+      "pts_count" => 1), "date" => CV_DATE)]
     pts[0] += 1
     A.assert_equal true, conv.wait_read
     A.assert_equal nil, conv.wait_read # read already
@@ -226,8 +218,8 @@ A.test("a basic group's participants stop at the limit (Telethon's yields them a
     next nil unless r.name == "messages.getFullChat"
 
     cv_make("messages.chatFull", "full_chat" => cv_make("chatFull", "id" => 42, "about" => "", "participants" => participants,
-                                                                    "notify_settings" => cv_make("peerNotifySettings")),
-                                 "chats" => [], "users" => users)
+      "notify_settings" => cv_make("peerNotifySettings")),
+      "chats" => [], "users" => users)
   end
   got = client.get_participants(cv_make("inputPeerChat", "chat_id" => 42), limit: 1)
   A.assert_equal [11], got.map { |u| u["id"] }

@@ -37,17 +37,11 @@ module Telethon
       @entities_changed = false
     end
 
-    def session_path
-      nil
-    end
+    def session_path = nil
 
-    def exists?
-      !@auth_key.nil?
-    end
+    def exists? = !@auth_key.nil?
 
-    def default_address(dc)
-      (@test ? TEST : PRODUCTION)[dc]
-    end
+    def default_address(dc) = (@test ? TEST : PRODUCTION)[dc]
 
     def set_dc(dc, address, port)
       @dc_id = dc
@@ -65,9 +59,7 @@ module Telethon
       @entities_changed = true
     end
 
-    def entity(id)
-      @entities[id.to_s]
-    end
+    def entity(id) = @entities[id.to_s]
 
     def find_username(username)
       wanted = username.downcase
@@ -77,13 +69,9 @@ module Telethon
       nil
     end
 
-    def entities_changed?
-      @entities_changed
-    end
+    def entities_changed? = @entities_changed
 
-    def save
-      nil
-    end
+    def save = nil
 
     def save_entities
       @entities_changed = false
@@ -117,17 +105,11 @@ module Telethon
       load
     end
 
-    def session_path
-      File.join(@directory, "session.json")
-    end
+    def session_path = File.join(@directory, "session.json")
 
-    def entities_path
-      File.join(@directory, "entities.json")
-    end
+    def entities_path = File.join(@directory, "entities.json")
 
-    def exists?
-      File.exist?(session_path)
-    end
+    def exists? = File.exist?(session_path)
 
     def save
       PrivateFiles.directory(@directory)
@@ -205,9 +187,7 @@ module Telethon
       count
     end
 
-    def blank(value)
-      value.nil? || value.to_s.empty? ? nil : value.to_s
-    end
+    def blank(value) = value.nil? || value.to_s.empty? ? nil : value.to_s
 
     def query(file, sql)
       out, err, status = Open3.capture3("sqlite3", "-readonly", "-json", file, sql)
@@ -247,7 +227,7 @@ module Telethon
       sql << SCHEMA_SQL
       takeout = session.takeout_id ? session.takeout_id.to_i.to_s : "NULL"
       sql << "INSERT INTO sessions VALUES (#{session.dc_id.to_i}, #{sql_text(session.address)}, " \
-             "#{session.port.to_i}, X'#{session.auth_key.unpack1('H*')}', #{takeout}, NULL);\n"
+             "#{session.port.to_i}, X'#{session.auth_key.unpack1("H*")}', #{takeout}, NULL);\n"
       count = 0
       session.entities.each do |id_str, entry|
         access_hash, username, name = entry
@@ -277,7 +257,7 @@ module Telethon
     def sql_text(value)
       return "NULL" if value.nil?
 
-      "CAST(X'#{value.to_s.b.unpack1('H*')}' AS TEXT)"
+      "CAST(X'#{value.to_s.b.unpack1("H*")}' AS TEXT)"
     end
   end
 end

@@ -12,29 +12,17 @@ module Telethon
       @chat = chat
     end
 
-    def chat?
-      @chat
-    end
+    def chat? = @chat
 
-    def admin?
-      creator? || %w[channelParticipantAdmin chatParticipantAdmin].include?(@participant.name)
-    end
+    def admin? = creator? || %w[channelParticipantAdmin chatParticipantAdmin].include?(@participant.name)
 
-    def creator?
-      %w[channelParticipantCreator chatParticipantCreator].include?(@participant.name)
-    end
+    def creator? = %w[channelParticipantCreator chatParticipantCreator].include?(@participant.name)
 
-    def has_default_permissions?
-      %w[channelParticipant chatParticipant channelParticipantSelf].include?(@participant.name)
-    end
+    def has_default_permissions? = %w[channelParticipant chatParticipant channelParticipantSelf].include?(@participant.name)
 
-    def banned?
-      @participant.is?("channelParticipantBanned")
-    end
+    def banned? = @participant.is?("channelParticipantBanned")
 
-    def has_left?
-      @participant.is?("channelParticipantLeft")
-    end
+    def has_left? = @participant.is?("channelParticipantLeft")
 
     def add_admins?
       return false unless admin?
@@ -43,49 +31,27 @@ module Telethon
       @participant["admin_rights"]["add_admins"] ? true : false
     end
 
-    def ban_users?
-      admin_right("ban_users")
-    end
+    def ban_users? = admin_right("ban_users")
 
-    def pin_messages?
-      admin_right("pin_messages")
-    end
+    def pin_messages? = admin_right("pin_messages")
 
-    def invite_users?
-      admin_right("invite_users")
-    end
+    def invite_users? = admin_right("invite_users")
 
-    def delete_messages?
-      admin_right("delete_messages")
-    end
+    def delete_messages? = admin_right("delete_messages")
 
-    def edit_messages?
-      admin_right("edit_messages")
-    end
+    def edit_messages? = admin_right("edit_messages")
 
-    def post_messages?
-      admin_right("post_messages")
-    end
+    def post_messages? = admin_right("post_messages")
 
-    def change_info?
-      admin_right("change_info")
-    end
+    def change_info? = admin_right("change_info")
 
-    def anonymous?
-      admin_right("anonymous")
-    end
+    def anonymous? = admin_right("anonymous")
 
-    def manage_call?
-      admin_right("manage_call")
-    end
+    def manage_call? = admin_right("manage_call")
 
-    def to_s
-      "#<Telethon::ParticipantPermissions #{@participant.name}>"
-    end
+    def to_s = "#<Telethon::ParticipantPermissions #{@participant.name}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
 
     private
 

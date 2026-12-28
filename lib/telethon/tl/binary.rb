@@ -14,9 +14,7 @@ module Telethon
         @pos = 0
       end
 
-      def remaining
-        @data.bytesize - @pos
-      end
+      def remaining = @data.bytesize - @pos
 
       def bytes(count)
         raise ReadError, "read #{count} bytes past the end at #{@pos}" if count > remaining
@@ -26,21 +24,13 @@ module Telethon
         value
       end
 
-      def int
-        bytes(4).unpack1("l<")
-      end
+      def int = bytes(4).unpack1("l<")
 
-      def uint
-        bytes(4).unpack1("L<")
-      end
+      def uint = bytes(4).unpack1("L<")
 
-      def long
-        bytes(8).unpack1("q<")
-      end
+      def long = bytes(8).unpack1("q<")
 
-      def double
-        bytes(8).unpack1("E")
-      end
+      def double = bytes(8).unpack1("E")
 
       # TL bytes/string: a length prefix, the data, padding to a multiple of four.
       def tl_bytes
@@ -65,20 +55,14 @@ module Telethon
         text.valid_encoding? ? text : text.b
       end
 
-      def rest
-        bytes(remaining)
-      end
+      def rest = bytes(remaining)
     end
 
     # Builds TL primitives into a binary string.
     class Writer
-      def initialize
-        @out = +"".b
-      end
+      def initialize = @out = +"".b
 
-      def to_s
-        @out
-      end
+      def to_s = @out
 
       def raw(data)
         @out << data.b

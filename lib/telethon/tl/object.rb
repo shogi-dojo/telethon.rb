@@ -18,33 +18,23 @@ module Telethon
         @participant = nil
       end
 
-      def [](key)
-        @fields[key]
-      end
+      def [](key) = @fields[key]
 
       def []=(key, value)
         @fields[key] = value
       end
 
-      def key?(key)
-        @fields.key?(key)
-      end
+      def key?(key) = @fields.key?(key)
 
-      def is?(name)
-        @name == name
-      end
+      def is?(name) = @name == name
 
-      def ==(other)
-        other.is_a?(Object) && other.name == name && other.fields == fields
-      end
+      def ==(other) = other.is_a?(Object) && other.name == name && other.fields == fields
 
-      def to_s
-        inspect
-      end
+      def to_s = inspect
 
       def inspect
         parts = @fields.map { |k, v| "#{k}=#{v.inspect}" }
-        "#<#{@name} #{parts.join(' ')}>"
+        "#<#{@name} #{parts.join(" ")}>"
       end
     end
   end

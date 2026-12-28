@@ -24,26 +24,26 @@ module Telethon
         elsif incoming == false && outgoing == false
           raise ArgumentError, "Don't create an event handler if you don't want neither incoming nor outgoing!"
         end
-        super(chats: chats, blacklist_chats: blacklist_chats, func: func)
+        super(chats:, blacklist_chats:, func:)
         @incoming = incoming
         @outgoing = outgoing
         @from_users = from_users
         @forwards = forwards
         # Kept apart by kind: a Spinel build cannot call through a variable that may hold either.
-        @pattern_regexp = pattern.is_a?(String) ? Regexp.new(pattern) : (pattern.is_a?(Regexp) ? pattern : nil)
+        @pattern_regexp = if pattern.is_a?(String)
+                            Regexp.new(pattern)
+                          else
+                            (pattern.is_a?(Regexp) ? pattern : nil)
+                          end
         @pattern_proc = pattern.is_a?(Proc) ? pattern : nil
         @from_ids = nil
         @no_check = chats.nil? && incoming.nil? && outgoing.nil? && pattern.nil? && from_users.nil? &&
                     forwards.nil? && func.nil?
       end
 
-      def pattern
-        @pattern_regexp || @pattern_proc
-      end
+      def pattern = @pattern_regexp || @pattern_proc
 
-      def kind
-        "NewMessage"
-      end
+      def kind = "NewMessage"
 
       def build(update, self_id)
         case update.name
@@ -54,10 +54,10 @@ module Telethon
           NewMessage::Event.new(message)
         when "updateShortMessage"
           NewMessage::Event.new(NewMessage.short_message(update, self_id, "peerUser", update["user_id"],
-                                                         update["out"] ? self_id : update["user_id"]))
+            update["out"] ? self_id : update["user_id"]))
         when "updateShortChatMessage"
           NewMessage::Event.new(NewMessage.short_message(update, self_id, "peerChat", update["chat_id"],
-                                                         update["out"] ? self_id : update["from_id"]))
+            update["out"] ? self_id : update["from_id"]))
         end
       end
 
@@ -65,12 +65,12 @@ module Telethon
       def self.short_message(update, _self_id, peer, peer_id, from_id)
         field = peer == "peerUser" ? "user_id" : "chat_id"
         TL.make("message", "out" => update["out"], "mentioned" => update["mentioned"],
-                           "media_unread" => update["media_unread"], "silent" => update["silent"], "id" => update["id"],
-                           "peer_id" => TL.make(peer, field => peer_id),
-                           "from_id" => TL.make("peerUser", "user_id" => from_id), "message" => update["message"],
-                           "date" => update["date"], "fwd_from" => update["fwd_from"], "via_bot_id" => update["via_bot_id"],
-                           "reply_to" => update["reply_to"], "entities" => update["entities"],
-                           "ttl_period" => update["ttl_period"])
+          "media_unread" => update["media_unread"], "silent" => update["silent"], "id" => update["id"],
+          "peer_id" => TL.make(peer, field => peer_id),
+          "from_id" => TL.make("peerUser", "user_id" => from_id), "message" => update["message"],
+          "date" => update["date"], "fwd_from" => update["fwd_from"], "via_bot_id" => update["via_bot_id"],
+          "reply_to" => update["reply_to"], "entities" => update["entities"],
+          "ttl_period" => update["ttl_period"])
       end
 
       def filter(event)
@@ -106,17 +106,13 @@ module Telethon
         match && match.begin(0).zero? ? match : nil
       end
 
-      public
-
       # The event: the message, and what the pattern matched. The message's own methods are here too.
       class Event < Common
         attr_accessor :pattern_match
 
         # A def, not attr_reader: Spinel miscompiles an attr_reader named message read through a value
         # of unknown class (DEVELOPING.md).
-        def message
-          @message
-        end
+        attr_reader :message
 
         def initialize(raw)
           super(raw["peer_id"], raw["id"], raw["post"] ? true : false)
@@ -124,9 +120,7 @@ module Telethon
           @pattern_match = nil
         end
 
-        def kind
-          "NewMessage"
-        end
+        def kind = "NewMessage"
 
         def attach(client, update, entities)
           super
@@ -149,16 +143,14 @@ module Telethon
         def get_reply_message = @message.get_reply_message
         def reply(text) = @message.reply(text)
         def edit(text) = @message.edit(text)
-        def delete(revoke: true) = @message.delete(revoke: revoke)
-        def forward_to(target, drop_author: false) = @message.forward_to(target, drop_author: drop_author)
+        def delete(revoke: true) = @message.delete(revoke:)
+        def forward_to(target, drop_author: false) = @message.forward_to(target, drop_author:)
       end
     end
 
     # Telethon's events.MessageEdited: a message's new text or media.
     class MessageEdited < NewMessage
-      def kind
-        "MessageEdited"
-      end
+      def kind = "MessageEdited"
 
       def build(update, _self_id)
         return nil unless %w[updateEditMessage updateEditChannelMessage].include?(update.name)
@@ -167,9 +159,7 @@ module Telethon
       end
 
       class Event < NewMessage::Event
-        def kind
-          "MessageEdited"
-        end
+        def kind = "MessageEdited"
       end
     end
   end

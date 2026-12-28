@@ -144,17 +144,11 @@ module Telethon
       super(text)
     end
 
-    def message_text
-      @raw_message
-    end
+    def message_text = @raw_message
 
-    def migrate?
-      @code == 303 && @name.end_with?("_MIGRATE")
-    end
+    def migrate? = @code == 303 && @name.end_with?("_MIGRATE")
 
-    def flood_wait?
-      @name == "FLOOD_WAIT" || @name == "FLOOD_PREMIUM_WAIT"
-    end
+    def flood_wait? = @name == "FLOOD_WAIT" || @name == "FLOOD_PREMIUM_WAIT"
   end
 
   # ---- Base RPC error classes by code (Telethon's errors/rpcbaseerrors.py) ----
@@ -191,111 +185,75 @@ module Telethon
   # ---- Parameterized (captured) RPC errors ----
 
   class FloodWaitError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class FloodPremiumWaitError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class FloodTestPhoneWaitError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class SlowModeWaitError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class TakeoutInitDelayError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class TwoFaConfirmWaitError < FloodError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class PasswordTooFreshError < BadRequestError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class SessionTooFreshError < BadRequestError
-    def seconds
-      @value
-    end
+    def seconds = @value
   end
 
   class PhoneMigrateError < InvalidDCError
-    def new_dc
-      @value
-    end
+    def new_dc = @value
   end
 
   class NetworkMigrateError < InvalidDCError
-    def new_dc
-      @value
-    end
+    def new_dc = @value
   end
 
   class UserMigrateError < InvalidDCError
-    def new_dc
-      @value
-    end
+    def new_dc = @value
   end
 
   class FileMigrateError < InvalidDCError
-    def new_dc
-      @value
-    end
+    def new_dc = @value
   end
 
   class StatsMigrateError < InvalidDCError
-    def dc
-      @value
-    end
+    def dc = @value
   end
 
   class EmailUnconfirmedError < BadRequestError
-    def code_length
-      @value
-    end
+    def code_length = @value
   end
 
   class FilePartMissingError < BadRequestError
-    def which
-      @value
-    end
+    def which = @value
   end
 
   class InterdcCallErrorError < ServerError
-    def dc
-      @value
-    end
+    def dc = @value
   end
 
   class InterdcCallRichErrorError < ServerError
-    def dc
-      @value
-    end
+    def dc = @value
   end
 
   class PreviousChatImportActiveWaitMinError < AuthKeyError
-    def minutes
-      @value
-    end
+    def minutes = @value
   end
 
   # ---- Common specific RPC errors ----

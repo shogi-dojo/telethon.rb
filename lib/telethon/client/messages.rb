@@ -18,16 +18,12 @@ module Telethon
     end
 
     # Telethon's message.file.name: a document's file name attribute, nil for anything else.
-    def self.file_name(message)
-      Message.new(message).file_name
-    end
+    def self.file_name(message) = Message.new(message).file_name
 
     # ---- parse modes (Telethon's client/messageparse.py) ----
 
     # "markdown" (the default, as in Telethon), "html", or nil for plain text.
-    def parse_mode
-      @parse_mode
-    end
+    attr_reader :parse_mode
 
     def parse_mode=(mode)
       @parse_mode = Client.parse_mode_name(mode)
@@ -132,9 +128,7 @@ module Telethon
     def iter_messages(entity, limit: nil, offset_date: nil, offset_id: 0, max_id: 0, min_id: 0,
                       add_offset: 0, search: nil, filter: nil, from_user: nil, wait_time: nil,
                       ids: nil, reverse: false, reply_to: nil, scheduled: false, &block)
-      unless ids.nil?
-        return iter_messages_by_ids(entity, ids, reverse: reverse, wait_time: wait_time, &block)
-      end
+      return iter_messages_by_ids(entity, ids, reverse:, wait_time:, &block) unless ids.nil?
 
       peer = entity ? get_input_entity(entity) : nil
       raise ArgumentError, "Cannot reverse global search" if peer.nil? && reverse
@@ -184,16 +178,16 @@ module Telethon
 
       request = if peer.nil?
                   TL.make("messages.searchGlobal", "q" => search || "", "filter" => msg_filter,
-                                                   "min_date" => 0, "max_date" => offset_date,
-                                                   "offset_rate" => 0, "offset_peer" => TL.make("inputPeerEmpty"),
-                                                   "offset_id" => offset_id, "limit" => 1)
+                    "min_date" => 0, "max_date" => offset_date,
+                    "offset_rate" => 0, "offset_peer" => TL.make("inputPeerEmpty"),
+                    "offset_id" => offset_id, "limit" => 1)
                 elsif scheduled
                   TL.make("messages.getScheduledHistory", "peer" => peer, "hash" => 0)
                 elsif !reply_to.nil?
                   msg_id = reply_to.is_a?(Message) ? reply_to.id : reply_to
                   TL.make("messages.getReplies", "peer" => peer, "msg_id" => msg_id, "offset_id" => offset_id,
-                                                 "offset_date" => offset_date, "add_offset" => add_offset,
-                                                 "limit" => 1, "max_id" => 0, "min_id" => 0, "hash" => 0)
+                    "offset_date" => offset_date, "add_offset" => add_offset,
+                    "limit" => 1, "max_id" => 0, "min_id" => 0, "hash" => 0)
                 elsif !search.nil? || has_filter || !from_peer.nil?
                   if !peer.is?("inputPeerEmpty") && Client.entity_type(peer) == :user
                     from_peer = nil
@@ -201,18 +195,18 @@ module Telethon
                     from_id = nil
                   end
                   req = TL.make("messages.search", "peer" => peer, "q" => search || "", "filter" => msg_filter,
-                                                   "min_date" => 0, "max_date" => offset_date,
-                                                   "offset_id" => offset_id, "add_offset" => add_offset,
-                                                   "limit" => 0, "max_id" => 0, "min_id" => 0, "hash" => 0,
-                                                   "from_id" => from_peer)
+                    "min_date" => 0, "max_date" => offset_date,
+                    "offset_id" => offset_id, "add_offset" => add_offset,
+                    "limit" => 0, "max_id" => 0, "min_id" => 0, "hash" => 0,
+                    "from_id" => from_peer)
                   if has_filter && !offset_date.zero? && search.nil? && offset_id.zero?
-                    iter_messages(peer, limit: 1, offset_date: offset_date) { |m| req["offset_id"] = m.id + 1 }
+                    iter_messages(peer, limit: 1, offset_date:) { |m| req["offset_id"] = m.id + 1 }
                   end
                   req
                 else
                   TL.make("messages.getHistory", "peer" => peer, "limit" => 1, "offset_date" => offset_date,
-                                                 "offset_id" => offset_id, "min_id" => 0, "max_id" => 0,
-                                                 "add_offset" => add_offset, "hash" => 0)
+                    "offset_id" => offset_id, "min_id" => 0, "max_id" => 0,
+                    "add_offset" => add_offset, "hash" => 0)
                 end
 
       if !limit.nil? && limit <= 0
@@ -221,7 +215,11 @@ module Telethon
       end
 
       left = limit
-      wait = wait_time.nil? ? ((left.nil? || left > 3000) ? 1 : 0) : wait_time
+      wait = if wait_time.nil?
+               left.nil? || left > 3000 ? 1 : 0
+             else
+               wait_time
+             end
       request["add_offset"] = request["add_offset"] - MAX_CHUNK if reverse && request.key?("add_offset")
 
       last_id = reverse ? 0 : nil
@@ -237,9 +235,7 @@ module Telethon
         if request.key?("limit")
           chunk = left.nil? || left > MAX_CHUNK ? MAX_CHUNK : left
           request["limit"] = chunk
-          if reverse && chunk != MAX_CHUNK && request.key?("add_offset")
-            request["add_offset"] = add_offset - chunk
-          end
+          request["add_offset"] = add_offset - chunk if reverse && chunk != MAX_CHUNK && request.key?("add_offset")
         end
 
         page = call(TL.make(request.name, request.fields.dup))
@@ -301,7 +297,11 @@ module Telethon
       total = id_list.size
       peer = entity ? get_input_entity(entity) : nil
       ty = peer ? Client.entity_type(peer) : nil
-      wait = wait_time.nil? ? (total > 300 ? 10 : 0) : wait_time
+      wait = if wait_time.nil?
+               total > 300 ? 10 : 0
+             else
+               wait_time
+             end
       offset = 0
       chunk_index = 0
       while offset < id_list.size
@@ -332,8 +332,8 @@ module Telethon
         page["messages"].each do |raw|
           if raw.is?("messageEmpty") || (from_peer && raw["peer_id"] != from_peer)
             yield nil if block_given?
-          else
-            yield Message.new(raw, self, known, peer) if block_given?
+          elsif block_given?
+            yield Message.new(raw, self, known, peer)
           end
         end
       end
@@ -360,10 +360,10 @@ module Telethon
 
       if !ids.nil? && !ids.is_a?(Array)
         found = nil
-        iter_messages(entity, limit: limit, offset_date: offset_date, offset_id: offset_id,
-                              max_id: max_id, min_id: min_id, add_offset: add_offset, search: search,
-                              filter: filter, from_user: from_user, wait_time: wait_time, ids: ids,
-                              reverse: reverse, reply_to: reply_to, scheduled: scheduled) do |m|
+        iter_messages(entity, limit:, offset_date:, offset_id:,
+          max_id:, min_id:, add_offset:, search:,
+          filter:, from_user:, wait_time:, ids:,
+          reverse:, reply_to:, scheduled:) do |m|
           found = m
           break
         end
@@ -371,16 +371,16 @@ module Telethon
       end
 
       list = TotalList.new
-      list.total = iter_messages(entity, limit: limit, offset_date: offset_date, offset_id: offset_id,
-                                         max_id: max_id, min_id: min_id, add_offset: add_offset, search: search,
-                                         filter: filter, from_user: from_user, wait_time: wait_time, ids: ids,
-                                         reverse: reverse, reply_to: reply_to, scheduled: scheduled) { |m| list << m }
+      list.total = iter_messages(entity, limit:, offset_date:, offset_id:,
+        max_id:, min_id:, add_offset:, search:,
+        filter:, from_user:, wait_time:, ids:,
+        reverse:, reply_to:, scheduled:) { |m| list << m }
       list
     end
 
     def forum_topics(entity, limit: 100)
       call(TL.make("messages.getForumTopics", "peer" => input_peer_for(entity), "offset_date" => 0, "offset_id" => 0,
-                                              "offset_topic" => 0, "limit" => limit))["topics"]
+        "offset_topic" => 0, "limit" => limit))["topics"]
     end
 
     # ---- writing ----
@@ -406,20 +406,18 @@ module Telethon
                      invert_media: false, allow_paid_floodskip: false, quick_reply_shortcut: nil,
                      allow_paid_stars: nil, suggested_post: nil)
       if file
-        return send_file(entity, file, caption: text, force_document: force_document, clear_draft: clear_draft,
-                                       reply_to: reply_to, attributes: attributes, thumb: thumb,
-                                       parse_mode: parse_mode, formatting_entities: formatting_entities,
-                                       buttons: buttons, silent: silent, background: background,
-                                       supports_streaming: supports_streaming, schedule: schedule,
-                                       nosound_video: nosound_video, send_as: send_as,
-                                       message_effect_id: message_effect_id, comment_to: comment_to)
+        return send_file(entity, file, caption: text, force_document:, clear_draft:,
+          reply_to:, attributes:, thumb:,
+          parse_mode:, formatting_entities:,
+          buttons:, silent:, background:,
+          supports_streaming:, schedule:,
+          nosound_video:, send_as:,
+          message_effect_id:, comment_to:)
       end
 
       peer = input_peer_for(entity)
       reply_to = reply_to.id if reply_to.is_a?(Message)
-      if comment_to
-        peer, reply_to = get_comment_data(peer, comment_to)
-      end
+      peer, reply_to = get_comment_data(peer, comment_to) if comment_to
       message, entities = formatting_entities ? [text, formatting_entities] : parse_message_text(text, parse_mode)
       raise ArgumentError, "The message cannot be empty unless a file is provided" if message.nil? || message.empty?
 
@@ -440,9 +438,9 @@ module Telethon
       result = call(request)
       if result.is?("updateShortSentMessage")
         raw = TL.make("message", "id" => result["id"], "peer_id" => peer_of(peer), "message" => message,
-                                 "date" => result["date"], "out" => result["out"], "media" => result["media"],
-                                 "entities" => result["entities"], "ttl_period" => result["ttl_period"],
-                                 "reply_to" => request["reply_to"])
+          "date" => result["date"], "out" => result["out"], "media" => result["media"],
+          "entities" => result["entities"], "ttl_period" => result["ttl_period"],
+          "reply_to" => request["reply_to"])
         return Message.new(raw, self, {}, peer)
       end
       response_message(request, result, peer)
@@ -463,13 +461,13 @@ module Telethon
                           end
       media = if file
                 file_to_media(file, force_document, nil, nil, attributes, thumb, false, false,
-                              supports_streaming, nil, nil, nil)
+                  supports_streaming, nil, nil, nil)
               end
       schedule = schedule.to_i if schedule.is_a?(Time)
       request = TL.make("messages.editMessage", "peer" => peer, "id" => id, "message" => message,
-                                                "media" => media, "no_webpage" => !link_preview,
-                                                "entities" => entities, "reply_markup" => build_reply_markup(buttons),
-                                                "schedule_date" => schedule)
+        "media" => media, "no_webpage" => !link_preview,
+        "entities" => entities, "reply_markup" => build_reply_markup(buttons),
+        "schedule_date" => schedule)
       response_message(request, call(request), peer)
     end
 
@@ -516,9 +514,7 @@ module Telethon
     end
 
     # Pins a message (silently unless notify); answers the service message that announces it, if any.
-    def pin_message(entity, id, notify: false, pm_oneside: false)
-      pin(entity, id, false, notify, pm_oneside)
-    end
+    def pin_message(entity, id, notify: false, pm_oneside: false) = pin(entity, id, false, notify, pm_oneside)
 
     # Unpins a message, or every message with no id.
     def unpin_message(entity, id = nil, notify: false)
@@ -543,7 +539,7 @@ module Telethon
         return nil
       end
       request = TL.make("messages.updatePinnedMessage", "peer" => peer, "id" => id, "silent" => !notify,
-                                                        "unpin" => unpin, "pm_oneside" => pm_oneside)
+        "unpin" => unpin, "pm_oneside" => pm_oneside)
       result = call(request)
       return nil if unpin || updates_of(result).empty?
 
@@ -560,7 +556,7 @@ module Telethon
       return false unless input_user
 
       entities[i] = TL.make("inputMessageEntityMentionName", "offset" => entities[i]["offset"],
-                                                             "length" => entities[i]["length"], "user_id" => input_user)
+        "length" => entities[i]["length"], "user_id" => input_user)
       true
     rescue Error
       false
@@ -569,9 +565,7 @@ module Telethon
     public
 
     # utils.get_peer of an input peer: the peerUser, peerChat or peerChannel it names.
-    def get_peer(input)
-      peer_of(input)
-    end
+    def get_peer(input) = peer_of(input)
 
     private
 
@@ -675,13 +669,9 @@ module Telethon
     end
 
     # helpers.generate_random_long, which file ids and forwards take: little-endian.
-    def random_long
-      random_bytes(8).unpack1("q<")
-    end
+    def random_long = random_bytes(8).unpack1("q<")
 
     # What a TL request draws for its own random_id when it is not given one: big-endian.
-    def random_id
-      random_bytes(8).unpack1("q>")
-    end
+    def random_id = random_bytes(8).unpack1("q>")
   end
 end

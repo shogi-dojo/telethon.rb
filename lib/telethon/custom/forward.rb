@@ -32,32 +32,18 @@ module Telethon
       end
     end
 
-    def [](key)
-      @original_fwd[key]
-    end
+    def [](key) = @original_fwd[key]
 
-    def date
-      @original_fwd["date"]
-    end
+    def date = @original_fwd["date"]
 
-    def from_name
-      @original_fwd["from_name"]
-    end
+    def from_name = @original_fwd["from_name"]
 
-    def channel_post
-      @original_fwd["channel_post"]
-    end
+    def channel_post = @original_fwd["channel_post"]
 
-    def post_author
-      @original_fwd["post_author"]
-    end
+    def post_author = @original_fwd["post_author"]
 
-    def to_s
-      "#<Telethon::Forward sender=#{@sender_id.inspect} chat=#{chat_id.inspect}>"
-    end
+    def to_s = "#<Telethon::Forward sender=#{@sender_id.inspect} chat=#{chat_id.inspect}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
   end
 end
