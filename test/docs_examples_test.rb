@@ -83,7 +83,7 @@ A.test("docs/library.md section 1: sessions, StringSession, takeout") do
   mem_client = Telethon::Client.new(nil, api_id: 12_345, api_hash: "0123456789abcdef0123456789abcdef")
   A.assert mem_client.session.is_a?(Telethon::MemorySession)
 
-  client, sender, _me, = D.setup_client(
+  client, sender, _me, group, = D.setup_client( # rubocop:disable Lint/UselessAssignment -- the lambda uses group
     "account.initTakeoutSession" => D.make("account.takeout", "id" => 55),
     "invokeWithTakeout" => lambda { |req|
       inner = req["query"]

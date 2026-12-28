@@ -1,0 +1,197 @@
+# What reek found when spin-lint was added. Written by spin-lint --todo: fix and remove, don't add.
+detectors:
+  BooleanParameter:
+    exclude:
+    - Telethon::Button#self.auth
+    - Telethon::Button#self.request_poll
+    - Telethon::Button#self.switch_inline
+    - Telethon::CLI::RichText#replace
+    - Telethon::CLI::WritingCommands#deliver
+    - Telethon::Client#action
+    - Telethon::Client#conversation
+    - Telethon::Client#delete_dialog
+    - Telethon::Client#delete_messages
+    - Telethon::Client#download_profile_photo
+    - Telethon::Client#edit_message
+    - Telethon::Client#edit_permissions
+    - Telethon::Client#end_takeout
+    - Telethon::Client#forward_messages
+    - Telethon::Client#get_dialogs
+    - Telethon::Client#get_me
+    - Telethon::Client#get_messages
+    - Telethon::Client#get_participants
+    - Telethon::Client#initialize
+    - Telethon::Client#iter_dialogs
+    - Telethon::Client#iter_messages
+    - Telethon::Client#iter_messages_by_ids
+    - Telethon::Client#iter_participants
+    - Telethon::Client#pin_message
+    - Telethon::Client#self.get_attributes
+    - Telethon::Client#send_code
+    - Telethon::Client#send_file
+    - Telethon::Client#send_inline_bot_result
+    - Telethon::Client#send_message
+    - Telethon::Client#send_read_acknowledge
+    - Telethon::Client#start
+    - Telethon::Client#takeout
+    - Telethon::Client#unpin_message
+    - Telethon::Client#upload_file
+    - Telethon::Conversation#send_file
+    - Telethon::Conversation#send_message
+    - Telethon::Crypto::RSA#encrypt
+    - Telethon::Crypto::RSA#key_for
+    - Telethon::Dialog#delete
+    - Telethon::Dialog#send_message
+    - Telethon::Draft#send_draft
+    - Telethon::Events::Album::Event#delete
+    - Telethon::Events::Album::Event#forward_to
+    - Telethon::Events::Builder#initialize
+    - Telethon::Events::CallbackQuery#initialize
+    - Telethon::Events::CallbackQuery::Event#answer
+    - Telethon::Events::CallbackQuery::Event#delete
+    - Telethon::Events::CallbackQuery::Event#edit
+    - Telethon::Events::CallbackQuery::Event#reply
+    - Telethon::Events::CallbackQuery::Event#respond
+    - Telethon::Events::ChatAction::Event#delete
+    - Telethon::Events::InlineQuery#initialize
+    - Telethon::Events::InlineQuery::Event#answer
+    - Telethon::Events::MessageRead#initialize
+    - Telethon::Events::MessageRead::Event#initialize
+    - Telethon::Events::NewMessage#initialize
+    - Telethon::Events::NewMessage::Event#delete
+    - Telethon::Events::NewMessage::Event#forward_to
+    - Telethon::InlineBuilder#article
+    - Telethon::InlineBuilder#document
+    - Telethon::InlineBuilder#game
+    - Telethon::InlineBuilder#photo
+    - Telethon::InlineResult#click
+    - Telethon::Message#delete
+    - Telethon::Message#forward_to
+    - Telethon::Message#pin
+    - Telethon::Message#reply
+    - Telethon::Message#respond
+    - Telethon::Updates::MessageBox#set_state
+  LongParameterList:
+    exclude:
+    - Telethon::Button#initialize
+    - Telethon::Button#self.auth
+    - Telethon::Button#self.request_location
+    - Telethon::Button#self.request_peer
+    - Telethon::Button#self.request_phone
+    - Telethon::Button#self.request_poll
+    - Telethon::Button#self.simple_web_view
+    - Telethon::Button#self.switch_inline
+    - Telethon::Button#self.text
+    - Telethon::CLI::Commands#initialize
+    - Telethon::CLI::RichText#replace
+    - Telethon::CLI::RichText#trimmed_hunk
+    - Telethon::CLI::WritingCommands#deliver
+    - Telethon::CLI::WritingCommands#edit_keep_formatting
+    - Telethon::CLI::WritingCommands#edit_replace
+    - Telethon::Client#conversation
+    - Telethon::Client#download_chunks
+    - Telethon::Client#download_document
+    - Telethon::Client#download_file
+    - Telethon::Client#download_file_from
+    - Telethon::Client#edit_2fa
+    - Telethon::Client#edit_admin
+    - Telethon::Client#edit_message
+    - Telethon::Client#edit_permissions
+    - Telethon::Client#file_to_media
+    - Telethon::Client#forward_messages
+    - Telethon::Client#get_admin_log
+    - Telethon::Client#get_dialogs
+    - Telethon::Client#get_messages
+    - Telethon::Client#initialize
+    - Telethon::Client#iter_admin_log
+    - Telethon::Client#iter_dialogs
+    - Telethon::Client#iter_download
+    - Telethon::Client#iter_messages
+    - Telethon::Client#self.get_attributes
+    - Telethon::Client#send_album
+    - Telethon::Client#send_albums
+    - Telethon::Client#send_file
+    - Telethon::Client#send_inline_bot_result
+    - Telethon::Client#send_message
+    - Telethon::Client#start
+    - Telethon::Client#takeout
+    - Telethon::Client#upload_file
+    - Telethon::Client#upload_spooled
+    - Telethon::Client#upload_stream
+    - Telethon::Client#upload_streamed
+    - Telethon::Conversation#initialize
+    - Telethon::Conversation#send_message
+    - Telethon::Crypto::SRP#compute
+    - Telethon::Events::ChatAction::Event#initialize
+    - Telethon::Events::InlineQuery::Event#answer
+    - Telethon::Events::NewMessage#initialize
+    - Telethon::FileDownload#initialize
+    - Telethon::InlineBuilder#article
+    - Telethon::InlineBuilder#build_message
+    - Telethon::InlineBuilder#document
+    - Telethon::InlineBuilder#game
+    - Telethon::InlineBuilder#photo
+    - Telethon::InlineBuilder#resolve_input_document
+    - Telethon::InlineResult#click
+    - Telethon::Message#click
+    - Telethon::Network::Proxy::Config#initialize
+    - Telethon::Network::Transport#initialize
+  ManualDispatch:
+    exclude:
+    - Telethon::Button#self.inline
+    - Telethon::CLI::Commands#ask_hidden
+    - Telethon::CLI::Commands#tty?
+    - Telethon::CLI::WritingCommands#deliver
+    - Telethon::Client#default_password_prompt
+    - Telethon::Client#file_to_media
+    - Telethon::Client#self.file_name_of
+    - Telethon::Client#self.io_left
+    - Telethon::Client#upload_streamed
+    - Telethon::Network::Sender#http_transport?
+    - ruby_params
+  MissingSafeMethod:
+    exclude:
+    - BenchServer
+    - Telethon::CLI::Commands
+  NestedIterators:
+    exclude:
+    - CliDocsGenerator#render
+    - Telethon::QR#build
+    - Telethon::QR#penalty
+  SubclassedFromCoreClass:
+    exclude:
+    - Telethon::InlineResults
+    - Telethon::TotalList
+  TooManyInstanceVariables:
+    exclude:
+    - Telethon::Client
+    - Telethon::Conversation
+    - Telethon::Dialog
+    - Telethon::Draft
+    - Telethon::Events::ChatAction::Event
+    - Telethon::FileDownload
+    - Telethon::Forward
+    - Telethon::MemorySession
+    - Telethon::Message
+    - Telethon::Network::Transport
+    - Telethon::Session
+  TooManyMethods:
+    exclude:
+    - Telethon::Message
+  UncommunicativeMethodName:
+    exclude:
+    - Telethon::Crypto#pbkdf2_sha512
+    - Telethon::Crypto#sha1
+    - Telethon::Crypto#sha256
+    - Telethon::Crypto#sha512
+    - Telethon::Crypto::SRP#sha256
+    - Telethon::Network::Proxy#connect_socks5
+    - Telethon::Network::Proxy#pack_ipv4
+    - Telethon::Network::Proxy#pack_ipv6
+    - Telethon::Network::Proxy#unpack_ipv4
+    - Telethon::Network::Proxy#unpack_ipv6
+  UncommunicativeParameterName:
+    exclude:
+    - Telethon::Crypto::SRP#compute
+    - Telethon::Crypto::SRP#compute_digest
+    - Telethon::Crypto::SRP#password_hash
