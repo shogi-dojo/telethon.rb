@@ -14,9 +14,7 @@ module Telethon
       @msg_id = msg_id
     end
 
-    def text
-      @button["text"]
-    end
+    def text = @button["text"]
 
     def data
       type = @button["type"]
@@ -44,7 +42,7 @@ module Telethon
       when "inlineButtonTypeCallback"
         srp = password.nil? ? nil : @client.compute_password_check(password)
         req = TL.make("messages.getBotCallbackAnswer",
-                      "peer" => @chat, "msg_id" => @msg_id, "data" => type["data"], "password" => srp)
+          "peer" => @chat, "msg_id" => @msg_id, "data" => type["data"], "password" => srp)
         begin
           @client.call(req)
         rescue RPCError => e
@@ -54,9 +52,9 @@ module Telethon
         end
       when "inlineButtonTypeSwitchInline"
         @client.call(TL.make("messages.startBot",
-                             "bot" => @bot, "peer" => @chat,
-                             "random_id" => Crypto.random_bytes(8).unpack1("q>"),
-                             "start_param" => type["query"]))
+          "bot" => @bot, "peer" => @chat,
+          "random_id" => Crypto.random_bytes(8).unpack1("q>"),
+          "start_param" => type["query"]))
       when "inlineButtonTypeUrl"
         type["url"]
       when "inlineButtonTypeGame"
@@ -74,10 +72,10 @@ module Telethon
         media = if share_phone == true || share_phone.is_a?(String)
                   me = @client.get_me
                   TL.make("inputMediaContact",
-                          "phone_number" => share_phone == true ? (me["phone"] || "") : share_phone,
-                          "first_name" => me["first_name"] || "",
-                          "last_name" => me["last_name"] || "",
-                          "vcard" => "")
+                    "phone_number" => share_phone == true ? (me["phone"] || "") : share_phone,
+                    "first_name" => me["first_name"] || "",
+                    "last_name" => me["last_name"] || "",
+                    "vcard" => "")
                 else
                   share_phone
                 end
@@ -87,7 +85,7 @@ module Telethon
 
         media = if share_geo.is_a?(Array)
                   TL.make("inputMediaGeoPoint",
-                          "geo_point" => TL.make("inputGeoPoint", "lat" => share_geo[1], "long" => share_geo[0]))
+                    "geo_point" => TL.make("inputGeoPoint", "lat" => share_geo[1], "long" => share_geo[0]))
                 else
                   share_geo
                 end

@@ -22,18 +22,14 @@ module Telethon
       fields = { "icon" => icon }
       unless style.nil?
         key = style.is_a?(String) ? style.downcase : nil
-        unless key && STYLES.include?(key)
-          raise ArgumentError, "Invalid style #{style.inspect}; must be 'primary', 'danger', 'success', or nil"
-        end
+        raise ArgumentError, "Invalid style #{style.inspect}; must be 'primary', 'danger', 'success', or nil" unless key && STYLES.include?(key)
 
         fields["bg_#{key}"] = true
       end
       TL.make("keyboardButtonStyle", fields)
     end
 
-    def self.inline?(button)
-      button.is_a?(TL::Object) && button.is?("keyboardInlineButton")
-    end
+    def self.inline?(button) = button.is_a?(TL::Object) && button.is?("keyboardInlineButton")
 
     def self.inline(text, data = nil, style: nil, icon: nil)
       bytes = if data.nil? || (data.respond_to?(:empty?) && data.empty?)
@@ -44,25 +40,25 @@ module Telethon
       raise ArgumentError, "Too many bytes for the data" if bytes.bytesize > 64
 
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeCallback", "data" => bytes),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeCallback", "data" => bytes),
+        "style" => style_of(style, icon))
     end
 
     def self.switch_inline(text, query = "", same_peer: false, style: nil, icon: nil, peer_types: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeSwitchInline", "query" => query,
-                                                                "same_peer" => same_peer ? true : false,
-                                                                "peer_types" => peer_types),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeSwitchInline", "query" => query,
+          "same_peer" => same_peer ? true : false,
+          "peer_types" => peer_types),
+        "style" => style_of(style, icon))
     end
 
     def self.url(text, url = nil, style: nil, icon: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeUrl", "url" => url || text),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeUrl", "url" => url || text),
+        "style" => style_of(style, icon))
     end
 
     def self.auth(text, url = nil, style: nil, icon: nil, bot: nil, write_access: false, fwd_text: nil)
@@ -70,19 +66,19 @@ module Telethon
 
       input_bot = bot.nil? ? TL.make("inputUserSelf") : Client.input_user(bot)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inputInlineButtonTypeUrlAuth",
-                                "url" => url || text, "bot" => input_bot,
-                                "request_write_access" => write_access ? true : false,
-                                "fwd_text" => fwd_text),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inputInlineButtonTypeUrlAuth",
+          "url" => url || text, "bot" => input_bot,
+          "request_write_access" => write_access ? true : false,
+          "fwd_text" => fwd_text),
+        "style" => style_of(style, icon))
     end
 
     def self.copy(text, copy_text = nil, style: nil, icon: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeCopy", "copy_text" => copy_text || text),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeCopy", "copy_text" => copy_text || text),
+        "style" => style_of(style, icon))
     end
 
     def self.user_profile(text, user, style: nil, icon: nil)
@@ -94,98 +90,96 @@ module Telethon
                       raise ArgumentError, "user must be a user id, an input user or peer"
                     end
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => button_type,
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => button_type,
+        "style" => style_of(style, icon))
     end
 
     def self.web_view(text, url = nil, style: nil, icon: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeWebView", "url" => url || text),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeWebView", "url" => url || text),
+        "style" => style_of(style, icon))
     end
 
     def self.buy(text, style: nil, icon: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeBuy"),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeBuy"),
+        "style" => style_of(style, icon))
     end
 
     def self.game(text, style: nil, icon: nil)
       TL.make("keyboardInlineButton",
-              "text" => text,
-              "type" => TL.make("inlineButtonTypeGame"),
-              "style" => style_of(style, icon))
+        "text" => text,
+        "type" => TL.make("inlineButtonTypeGame"),
+        "style" => style_of(style, icon))
     end
 
     def self.text(text, resize: nil, single_use: nil, selective: nil, persistent: nil, placeholder: nil,
                   style: nil, icon: nil)
       new(TL.make("keyboardButton", "text" => text, "type" => TL.make("buttonTypeDefault"),
-                                    "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
     def self.request_location(text, style: nil, icon: nil, resize: nil, single_use: nil, selective: nil,
                               persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text, "type" => TL.make("buttonTypeRequestGeoLocation"),
-                                    "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
     def self.request_peer(text, peer_type, button_id, max_quantity = 1, style: nil, icon: nil,
                           name_requested: nil, username_requested: nil, photo_requested: nil,
                           resize: nil, single_use: nil, selective: nil, persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton",
-                  "text" => text,
-                  "type" => TL.make("inputButtonTypeRequestPeer",
-                                    "button_id" => button_id,
-                                    "peer_type" => peer_type,
-                                    "max_quantity" => max_quantity,
-                                    "name_requested" => name_requested,
-                                    "username_requested" => username_requested,
-                                    "photo_requested" => photo_requested),
-                  "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "text" => text,
+        "type" => TL.make("inputButtonTypeRequestPeer",
+          "button_id" => button_id,
+          "peer_type" => peer_type,
+          "max_quantity" => max_quantity,
+          "name_requested" => name_requested,
+          "username_requested" => username_requested,
+          "photo_requested" => photo_requested),
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
     def self.request_phone(text, style: nil, icon: nil, resize: nil, single_use: nil, selective: nil,
                            persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text, "type" => TL.make("buttonTypeRequestPhone"),
-                                    "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
     def self.request_poll(text, style: nil, icon: nil, force_quiz: false, resize: nil, single_use: nil,
                           selective: nil, persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text,
-                                    "type" => TL.make("buttonTypeRequestPoll", "quiz" => force_quiz ? true : false),
-                                    "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "type" => TL.make("buttonTypeRequestPoll", "quiz" => force_quiz ? true : false),
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
     def self.simple_web_view(text, url = nil, style: nil, icon: nil, resize: nil, single_use: nil,
                              selective: nil, persistent: nil, placeholder: nil)
       new(TL.make("keyboardButton", "text" => text,
-                                    "type" => TL.make("buttonTypeSimpleWebView", "url" => url || text),
-                                    "style" => style_of(style, icon)),
-          resize: resize, single_use: single_use, selective: selective,
-          persistent: persistent, placeholder: placeholder)
+        "type" => TL.make("buttonTypeSimpleWebView", "url" => url || text),
+        "style" => style_of(style, icon)),
+        resize:, single_use:, selective:,
+        persistent:, placeholder:)
     end
 
-    def self.clear(selective: nil)
-      TL.make("replyKeyboardHide", "selective" => selective)
-    end
+    def self.clear(selective: nil) = TL.make("replyKeyboardHide", "selective" => selective)
 
     def self.force_reply(single_use: nil, selective: nil, placeholder: nil)
       TL.make("replyKeyboardForceReply", "single_use" => single_use, "selective" => selective,
-                                         "placeholder" => placeholder)
+        "placeholder" => placeholder)
     end
   end
 
@@ -230,9 +224,7 @@ module Telethon
           is_inline ||= inline
           is_normal ||= !inline
 
-          if btn.is_a?(TL::Object) && (btn.is?("keyboardButton") || btn.is?("keyboardInlineButton"))
-            current << btn
-          end
+          current << btn if btn.is_a?(TL::Object) && (btn.is?("keyboardButton") || btn.is?("keyboardInlineButton"))
         end
 
         next if current.empty?
@@ -249,12 +241,10 @@ module Telethon
       return TL.make("replyInlineMarkup", "rows" => rows) if is_inline
 
       TL.make("replyKeyboardMarkup", "rows" => rows, "resize" => resize, "single_use" => single_use,
-                                     "selective" => selective, "persistent" => persistent,
-                                     "placeholder" => placeholder)
+        "selective" => selective, "persistent" => persistent,
+        "placeholder" => placeholder)
     end
 
-    def build_reply_markup(buttons)
-      Client.build_reply_markup(buttons)
-    end
+    def build_reply_markup(buttons) = Client.build_reply_markup(buttons)
   end
 end

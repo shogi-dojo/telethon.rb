@@ -24,9 +24,7 @@ module Telethon
 
     # Seconds on a clock that only moves forward; tests replace it.
     class Clock
-      def now
-        Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      end
+      def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     end
 
     # Telethon's PtsInfo.from_update: [pts, pts_count, entry] of an update, or nil for one that may be
@@ -105,13 +103,9 @@ module Telethon
         @getting_diff_for = {} # a set: entry => true, in insertion order
       end
 
-      def now
-        @clock.now
-      end
+      def now = @clock.now
 
-      def next_updates_deadline
-        now + NO_UPDATES_TIMEOUT
-      end
+      def next_updates_deadline = now + NO_UPDATES_TIMEOUT
 
       # A previously saved state: account pts/qts/date/seq and {channel_id => pts}.
       def load(pts, qts, date, seq, channels)
@@ -134,9 +128,7 @@ module Telethon
         [account, channels]
       end
 
-      def empty?
-        !@map.key?(ACCOUNT)
-      end
+      def empty? = !@map.key?(ACCOUNT)
 
       # The next instant receiving updates should time out at. Entries past their deadline are marked
       # as needing their difference; while any is, this answers now.
@@ -346,7 +338,7 @@ module Telethon
           raise Error, "getting the difference of entry #{entry}, which has no state" unless @map.key?(entry)
 
           return TL.make("updates.getDifference", "pts" => @map[ACCOUNT].pts, "date" => @date,
-                                                  "qts" => @map[SECRET] ? @map[SECRET].pts : NO_SEQ)
+            "qts" => @map[SECRET] ? @map[SECRET].pts : NO_SEQ)
         end
         nil
       end
@@ -431,9 +423,9 @@ module Telethon
         raise Error, "getting the difference of channel #{channel_id}, which has no state" unless state
 
         TL.make("updates.getChannelDifference",
-                "force" => false, "channel" => TL.make("inputChannel", "channel_id" => channel_id, "access_hash" => access_hash),
-                "filter" => TL.make("channelMessagesFilterEmpty"), "pts" => state.pts,
-                "limit" => bot ? BOT_CHANNEL_DIFF_LIMIT : USER_CHANNEL_DIFF_LIMIT)
+          "force" => false, "channel" => TL.make("inputChannel", "channel_id" => channel_id, "access_hash" => access_hash),
+          "filter" => TL.make("channelMessagesFilterEmpty"), "pts" => state.pts,
+          "limit" => bot ? BOT_CHANNEL_DIFF_LIMIT : USER_CHANNEL_DIFF_LIMIT)
       end
 
       # A channel whose access hash is unknown cannot get its difference: forget its pts, so the next

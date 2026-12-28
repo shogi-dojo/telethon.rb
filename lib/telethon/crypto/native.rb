@@ -30,9 +30,7 @@ module Telethon
         buffer
       end
 
-      def blank(size)
-        IO::Buffer.new(size.positive? ? size : 1)
-      end
+      def blank(size) = IO::Buffer.new(size.positive? ? size : 1)
 
       def read(buffer, size)
         return "".b if size.zero?

@@ -26,9 +26,7 @@ module Telethon
       end
 
       # Every request goes inside this one until the first succeeds (invokeWithLayer(initConnection)).
-      def wrap_first(&block)
-        @wrapper = block
-      end
+      def wrap_first(&block) = @wrapper = block
 
       # Calls a TL function and answers its result, or raises RPCError.
       def call(request)
@@ -87,9 +85,7 @@ module Telethon
 
       def read_answer(answer, function_name)
         data = answer
-        if data.byteslice(0, 4).unpack1("L<") == TL::GZIP_PACKED
-          data = Zlib.gunzip(TL::Reader.new(data.byteslice(4, data.bytesize - 4)).tl_bytes)
-        end
+        data = Zlib.gunzip(TL::Reader.new(data.byteslice(4, data.bytesize - 4)).tl_bytes) if data.byteslice(0, 4).unpack1("L<") == TL::GZIP_PACKED
         reader = TL::Reader.new(data)
         if data.byteslice(0, 4).unpack1("L<") == 0x2144ca19 # rpc_error
           reader.uint

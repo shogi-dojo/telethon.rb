@@ -13,9 +13,7 @@ module Telethon
         @host = host
       end
 
-      def write(data)
-        @socket.write(data)
-      end
+      def write(data) = @socket.write(data)
 
       def read_exactly(count)
         buf = +"".b
@@ -41,9 +39,7 @@ module Telethon
         end
       end
 
-      def ready?(timeout)
-        !@socket.wait_readable(timeout).nil?
-      end
+      def ready?(timeout) = !@socket.wait_readable(timeout).nil?
 
       def close
         @socket.close
@@ -85,21 +81,13 @@ module Telethon
         @stream.write(@header)
       end
 
-      def write(data)
-        @stream.write(@encrypt.update(data))
-      end
+      def write(data) = @stream.write(@encrypt.update(data))
 
-      def read_exactly(count)
-        @decrypt.update(@stream.read_exactly(count))
-      end
+      def read_exactly(count) = @decrypt.update(@stream.read_exactly(count))
 
-      def ready?(timeout)
-        @stream.ready?(timeout)
-      end
+      def ready?(timeout) = @stream.ready?(timeout)
 
-      def close
-        @stream.close
-      end
+      def close = @stream.close
     end
 
     # Composes a socket stream (optionally obfuscated) with a packet framing codec.
@@ -182,9 +170,7 @@ module Telethon
         self
       end
 
-      def connected?
-        !@io.nil?
-      end
+      def connected? = !@io.nil?
 
       def close
         @io&.close
@@ -199,17 +185,11 @@ module Telethon
 
       # Over HTTP, Telegram answers each POST once: the number of POSTs whose answer is unread. A
       # read with none outstanding would wait forever, so the sender first sends http_wait.
-      def outstanding
-        @outstanding || 0
-      end
+      def outstanding = @outstanding || 0
 
-      def http?
-        @connection == :http
-      end
+      def http? = @connection == :http
 
-      def ready?(timeout)
-        @io.ready?(timeout)
-      end
+      def ready?(timeout) = @io.ready?(timeout)
 
       def recv_packet
         packet = @codec.read_packet(@io)

@@ -9,7 +9,7 @@ module Telethon
     include SenderGetter
 
     attr_reader :raw, :client, :known_entities, :forward, :reply_to_chat, :reply_to_sender, :action_entities,
-                :via_bot, :linked_chat
+      :via_bot, :linked_chat
 
     def initialize(raw, client = nil, entities = {}, input_chat = nil)
       @raw = raw
@@ -78,33 +78,19 @@ module Telethon
       end
     end
 
-    def [](key)
-      @raw[key]
-    end
+    def [](key) = @raw[key]
 
-    def is?(name)
-      @raw.is?(name)
-    end
+    def is?(name) = @raw.is?(name)
 
-    def name
-      @raw.name
-    end
+    def name = @raw.name
 
-    def id
-      @raw["id"]
-    end
+    def id = @raw["id"]
 
-    def peer_id
-      @raw["peer_id"]
-    end
+    def peer_id = @raw["peer_id"]
 
-    def date
-      @raw["date"]
-    end
+    def date = @raw["date"]
 
-    def edit_date
-      @raw["edit_date"]
-    end
+    def edit_date = @raw["edit_date"]
 
     # The text in the client's parse mode (markdown unless changed), nil for a service message, or
     # for a message no client was given (as Telethon's).
@@ -127,9 +113,7 @@ module Telethon
     end
 
     # The text without formatting (Telethon's raw_text and message), nil for a service message.
-    def raw_text
-      @raw["message"]
-    end
+    def raw_text = @raw["message"]
 
     def raw_text=(value)
       @raw["message"] = value
@@ -138,61 +122,33 @@ module Telethon
     end
 
     # The formatting: TL messageEntity values.
-    def entities
-      @raw["entities"]
-    end
+    def entities = @raw["entities"]
 
-    def out?
-      @out
-    end
+    def out? = @out
 
-    def mentioned?
-      @raw["mentioned"] ? true : false
-    end
+    def mentioned? = @raw["mentioned"] ? true : false
 
-    def media_unread?
-      @raw["media_unread"] ? true : false
-    end
+    def media_unread? = @raw["media_unread"] ? true : false
 
-    def silent?
-      @raw["silent"] ? true : false
-    end
+    def silent? = @raw["silent"] ? true : false
 
-    def post?
-      @raw["post"] ? true : false
-    end
+    def post? = @raw["post"] ? true : false
 
-    def pinned?
-      @raw["pinned"] ? true : false
-    end
+    def pinned? = @raw["pinned"] ? true : false
 
-    def service?
-      @raw.is?("messageService")
-    end
+    def service? = @raw.is?("messageService")
 
-    def action
-      @raw["action"]
-    end
+    def action = @raw["action"]
 
-    def media
-      @raw["media"]
-    end
+    def media = @raw["media"]
 
-    def fwd_from
-      @raw["fwd_from"]
-    end
+    def fwd_from = @raw["fwd_from"]
 
-    def grouped_id
-      @raw["grouped_id"]
-    end
+    def grouped_id = @raw["grouped_id"]
 
-    def views
-      @raw["views"]
-    end
+    def views = @raw["views"]
 
-    def reply_markup
-      @raw["reply_markup"]
-    end
+    def reply_markup = @raw["reply_markup"]
 
     # Rows of MessageButton objects for replyInlineMarkup / replyKeyboardMarkup, or nil.
     def buttons
@@ -233,13 +189,13 @@ module Telethon
     # direct callback data:. Supports share_phone:, share_geo:, password: (2FA SRP), and open_url:.
     def click(i = nil, j = nil, text: nil, filter: nil, data: nil, share_phone: nil, share_geo: nil,
               password: nil, open_url: nil)
-      if !data.nil?
+      unless data.nil?
         chat = get_input_chat
         return nil unless chat
 
         srp = password.nil? ? nil : @client.compute_password_check(password)
         req = TL.make("messages.getBotCallbackAnswer",
-                      "peer" => chat, "msg_id" => id, "data" => data.to_s.b, "password" => srp)
+          "peer" => chat, "msg_id" => id, "data" => data.to_s.b, "password" => srp)
         begin
           return @client.call(req)
         rescue RPCError => e
@@ -268,6 +224,7 @@ module Telethon
                elsif !j.nil?
                  row = grid[i || 0]
                  raise IndexError, "button row #{i} out of range" unless row
+
                  btn = row[j]
                  raise IndexError, "button column #{j} out of range" unless btn
 
@@ -282,30 +239,22 @@ module Telethon
 
       return nil unless chosen
 
-      chosen.click(share_phone: share_phone, share_geo: share_geo, password: password, open_url: open_url)
+      chosen.click(share_phone:, share_geo:, password:, open_url:)
     end
 
-    def via_bot_id
-      @raw["via_bot_id"]
-    end
+    def via_bot_id = @raw["via_bot_id"]
 
-    def reply_to
-      @raw["reply_to"]
-    end
+    def reply_to = @raw["reply_to"]
 
     # Replies to a message (or a story).
-    def reply?
-      !@raw["reply_to"].nil?
-    end
+    def reply? = !@raw["reply_to"].nil?
 
     def reply_to_msg_id
       reply = @raw["reply_to"]
       reply && reply.is?("messageReplyHeader") ? reply["reply_to_msg_id"] : nil
     end
 
-    def via_input_bot
-      @via_bot && Custom.input_peer_of(@client, @via_bot)
-    end
+    def via_input_bot = @via_bot && Custom.input_peer_of(@client, @via_bot)
 
     # The peer the message was sent to: this account in a private chat it received, else the chat.
     def to_id
@@ -352,33 +301,19 @@ module Telethon
       m && m.is?("messageMediaWebPage") && m["webpage"] && m["webpage"].is?("webPage") ? m["webpage"] : nil
     end
 
-    def audio
-      document_by_attribute("documentAttributeAudio", "voice", false)
-    end
+    def audio = document_by_attribute("documentAttributeAudio", "voice", false)
 
-    def voice
-      document_by_attribute("documentAttributeAudio", "voice", true)
-    end
+    def voice = document_by_attribute("documentAttributeAudio", "voice", true)
 
-    def video
-      document_by_attribute("documentAttributeVideo", nil, nil)
-    end
+    def video = document_by_attribute("documentAttributeVideo", nil, nil)
 
-    def video_note
-      document_by_attribute("documentAttributeVideo", "round_message", true)
-    end
+    def video_note = document_by_attribute("documentAttributeVideo", "round_message", true)
 
-    def gif
-      document_by_attribute("documentAttributeAnimated", nil, nil)
-    end
+    def gif = document_by_attribute("documentAttributeAnimated", nil, nil)
 
-    def sticker
-      document_by_attribute("documentAttributeSticker", nil, nil)
-    end
+    def sticker = document_by_attribute("documentAttributeSticker", nil, nil)
 
-    def contact
-      media_of(%w[messageMediaContact])
-    end
+    def contact = media_of(%w[messageMediaContact])
 
     def game
       m = media_of(%w[messageMediaGame])
@@ -390,21 +325,13 @@ module Telethon
       m && m["geo"]
     end
 
-    def invoice
-      media_of(%w[messageMediaInvoice])
-    end
+    def invoice = media_of(%w[messageMediaInvoice])
 
-    def poll
-      media_of(%w[messageMediaPoll])
-    end
+    def poll = media_of(%w[messageMediaPoll])
 
-    def venue
-      media_of(%w[messageMediaVenue])
-    end
+    def venue = media_of(%w[messageMediaVenue])
 
-    def dice
-      media_of(%w[messageMediaDice])
-    end
+    def dice = media_of(%w[messageMediaDice])
 
     # The file name of a document (Telethon's message.file.name), nil for other media.
     def file_name
@@ -437,56 +364,40 @@ module Telethon
 
     # Sends text to the same chat; answers the new Message.
     def respond(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
-      @client.send_message(target, text, parse_mode: parse_mode, link_preview: link_preview, silent: silent,
-                                         buttons: buttons)
+      @client.send_message(target, text, parse_mode:, link_preview:, silent:,
+        buttons:)
     end
 
     # Sends text as a reply to this message; answers the new Message.
     def reply(text, parse_mode: :default, link_preview: true, silent: false, buttons: nil)
-      @client.send_message(target, text, reply_to: id, parse_mode: parse_mode, link_preview: link_preview,
-                                         silent: silent, buttons: buttons)
+      @client.send_message(target, text, reply_to: id, parse_mode:, link_preview:,
+        silent:, buttons:)
     end
 
     # Forwards to another chat; answers the new Message.
-    def forward_to(destination, drop_author: false)
-      @client.forward_messages(destination, [id], target, drop_author: drop_author)[0]
-    end
+    def forward_to(destination, drop_author: false) = @client.forward_messages(destination, [id], target, drop_author:)[0]
 
     # Edits the text. As Telethon's Message#edit, keeps the link preview the message has unless told.
     def edit(text, parse_mode: :default, link_preview: nil, buttons: nil)
       link_preview = !web_preview.nil? if link_preview.nil?
-      @client.edit_message(target, id, text, parse_mode: parse_mode, link_preview: link_preview, buttons: buttons)
+      @client.edit_message(target, id, text, parse_mode:, link_preview:, buttons:)
     end
 
-    def delete(revoke: true)
-      @client.delete_messages(target, [id], revoke: revoke)
-    end
+    def delete(revoke: true) = @client.delete_messages(target, [id], revoke:)
 
     # Saves the message's media: Client#download_media for this message.
-    def download_media(file = nil, thumb: nil, progress_callback: nil)
-      @client.download_media(self, file, thumb: thumb, progress_callback: progress_callback)
-    end
+    def download_media(file = nil, thumb: nil, progress_callback: nil) = @client.download_media(self, file, thumb:, progress_callback:)
 
     # Marks the chat read up to this message.
-    def mark_read
-      @client.send_read_acknowledge(target, max_id: id)
-    end
+    def mark_read = @client.send_read_acknowledge(target, max_id: id)
 
-    def pin(notify: false, pm_oneside: false)
-      @client.pin_message(target, id, notify: notify, pm_oneside: pm_oneside)
-    end
+    def pin(notify: false, pm_oneside: false) = @client.pin_message(target, id, notify:, pm_oneside:)
 
-    def unpin
-      @client.unpin_message(target, id)
-    end
+    def unpin = @client.unpin_message(target, id)
 
-    def to_s
-      "#<Telethon::Message #{chat_id}/#{id} #{(raw_text || (action && action.name)).inspect}>"
-    end
+    def to_s = "#<Telethon::Message #{chat_id}/#{id} #{(raw_text || (action && action.name)).inspect}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
 
     private
 
@@ -512,9 +423,7 @@ module Telethon
     end
 
     # The chat to act in: its marked id, which the client turns into an input peer.
-    def target
-      chat_id
-    end
+    def target = chat_id
 
     def media_of(names)
       m = media
@@ -531,7 +440,7 @@ module Telethon
         next unless attr.is?(kind)
         return doc if field.nil?
 
-        return (attr[field] ? true : false) == want ? doc : nil
+        return (doc if (attr[field] ? true : false) == want)
       end
       nil
     end

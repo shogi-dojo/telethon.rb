@@ -8,9 +8,7 @@ module Telethon
     class Album < Builder
       DELAY = 0.5
 
-      def kind
-        "Album"
-      end
+      def kind = "Album"
 
       def build(update, _self_id)
         return nil unless %w[updateNewMessage updateNewChannelMessage].include?(update.name)
@@ -38,9 +36,7 @@ module Telethon
           @messages = raws.map { |raw| Message.new(raw) }
         end
 
-        def kind
-          "Album"
-        end
+        def kind = "Album"
 
         def attach(client, update, entities)
           super
@@ -49,29 +45,17 @@ module Telethon
         end
 
         # Adds the parts of another event of the same album.
-        def extend_with(other)
-          other.messages.each { |m| @messages << m }
-        end
+        def extend_with(other) = other.messages.each { |m| @messages << m }
 
-        def grouped_id
-          @messages[0].grouped_id
-        end
+        def grouped_id = @messages[0].grouped_id
 
-        def size
-          @messages.size
-        end
+        def size = @messages.size
 
-        def [](index)
-          @messages[index]
-        end
+        def [](index) = @messages[index]
 
-        def each
-          @messages.each { |m| yield m }
-        end
+        def each = @messages.each { |m| yield m }
 
-        def sender
-          @entities[@sender_id]
-        end
+        def sender = @entities[@sender_id]
 
         # The caption: the first part's text that is not empty.
         def text
@@ -79,9 +63,7 @@ module Telethon
           found ? found.text : ""
         end
 
-        def raw_text
-          text
-        end
+        def raw_text = text
 
         def reply? = @messages[0].reply?
         def fwd_from = @messages[0].fwd_from
@@ -89,9 +71,7 @@ module Telethon
         def respond(text) = @messages[0].respond(text)
         def reply(text) = @messages[0].reply(text)
 
-        def forward_to(target, drop_author: false)
-          @client.forward_messages(target, @messages.map { |m| m.id }, chat_id, drop_author: drop_author)
-        end
+        def forward_to(target, drop_author: false) = @client.forward_messages(target, @messages.map { |m| m.id }, chat_id, drop_author:)
 
         # Edits the part that has the caption, else the first.
         def edit(text)
@@ -99,9 +79,7 @@ module Telethon
           found.edit(text)
         end
 
-        def delete(revoke: true)
-          @client.delete_messages(chat_id, @messages.map { |m| m.id }, revoke: revoke)
-        end
+        def delete(revoke: true) = @client.delete_messages(chat_id, @messages.map { |m| m.id }, revoke:)
       end
     end
   end

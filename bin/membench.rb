@@ -19,9 +19,7 @@ class BenchState < Telethon::Network::State
     id
   end
 
-  def seen
-    @seen
-  end
+  attr_reader :seen
 end
 
 # Plays Telegram for uploads (boolTrue) and downloads (upload.file parts of PART bytes).
@@ -36,9 +34,7 @@ class BenchServer
     @true_bytes = Telethon::TL.encode(Telethon::TL.make("boolTrue"))
   end
 
-  def download!
-    @download = true
-  end
+  def download! = @download = true
 
   # Every packet is a request: the server sends content-unrelated (even) seq_nos, so no acks come.
   def send_packet(_packet)
@@ -54,9 +50,7 @@ class BenchServer
     @inbox.shift
   end
 
-  def ready?(_timeout)
-    !@inbox.empty?
-  end
+  def ready?(_timeout) = !@inbox.empty?
 
   def close; end
 
@@ -67,24 +61,20 @@ class BenchServer
     @left -= size
     bytes = size == PART ? @block : @block.byteslice(0, size)
     Telethon::TL.encode(Telethon::TL.make("upload.file", "type" => Telethon::TL.make("storage.filePartial"),
-                                                         "mtime" => 0, "bytes" => bytes))
+      "mtime" => 0, "bytes" => bytes))
   end
 end
 
 # A download target that keeps only its position.
 class NullSink
-  def initialize
-    @pos = 0
-  end
+  def initialize = @pos = 0
 
   def write(bytes)
     @pos += bytes.bytesize
     bytes.bytesize
   end
 
-  def pos
-    @pos
-  end
+  attr_reader :pos
 end
 
 mode = ARGV[0] || "path"
@@ -105,7 +95,7 @@ started = Time.now.to_f
 if mode == "download"
   server.download!
   location = Telethon::TL.make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2,
-                                                            "file_reference" => "r".b, "thumb_size" => "")
+    "file_reference" => "r".b, "thumb_size" => "")
   sink = NullSink.new
   client.download_file(location, sink, part_size_kb: 512, file_size: total)
   done = sink.pos

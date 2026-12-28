@@ -70,7 +70,7 @@ def ruby_params(klass, method_name)
   m = if method_name.include?(".")
         cls_name, meth = method_name.split(".", 2)
         lookup_const(cls_name)&.method(meth)
-      elsif klass.public_instance_methods(true).include?(method_name.to_sym)
+      elsif klass.public_method_defined?(method_name.to_sym)
         klass.instance_method(method_name.to_sym)
       elsif klass.respond_to?(method_name.to_sym)
         klass.method(method_name.to_sym)
@@ -81,13 +81,13 @@ def ruby_params(klass, method_name)
 end
 
 def has_member?(klass, name)
-  return true if klass.public_instance_methods(true).include?(name.to_sym) ||
+  return true if klass.public_method_defined?(name.to_sym) ||
                  klass.methods(false).include?(name.to_sym) ||
-                 klass.public_instance_methods(true).include?(:"#{name}?")
+                 klass.public_method_defined?(:"#{name}?")
 
   if name.start_with?("is_")
-    q = :"#{name.delete_prefix('is_')}?"
-    return true if klass.public_instance_methods(true).include?(q)
+    q = :"#{name.delete_prefix("is_")}?"
+    return true if klass.public_method_defined?(q)
   end
   false
 end
@@ -110,7 +110,7 @@ TelethonAPI::CLIENT.each do |name, params|
              cls_name, meth = target.split(".", 2)
              lookup_const(cls_name)&.respond_to?(meth.to_sym)
            else
-             Telethon::Client.public_instance_methods(true).include?(target.to_sym)
+             Telethon::Client.public_method_defined?(target.to_sym)
            end
   if exists
     if mapped
@@ -182,36 +182,36 @@ pct = total_applicable.zero? ? 100.0 : (100.0 * total_covered / total_applicable
 puts "Telethon API Parity (vs #{TelethonAPI::COMMIT[0, 10]}, layer #{TelethonAPI::LAYER})"
 puts "=" * 68
 puts format("%-18s %4d / %-4d (%5.1f%%)  [present: %d, renamed: %d, missing: %d, N/A: %d]",
-            "Client methods", covered_client, applicable_client,
-            100.0 * covered_client / applicable_client,
-            client_present.size, client_renamed.size, client_missing.size, client_na.size)
+  "Client methods", covered_client, applicable_client,
+  100.0 * covered_client / applicable_client,
+  client_present.size, client_renamed.size, client_missing.size, client_na.size)
 puts format("%-18s %4d / %-4d (%5.1f%%)  [present: %d, missing: %d]",
-            "Events", covered_events, applicable_events,
-            100.0 * covered_events / applicable_events,
-            events_present.size, events_missing.size)
+  "Events", covered_events, applicable_events,
+  100.0 * covered_events / applicable_events,
+  events_present.size, events_missing.size)
 puts format("%-18s %4d / %-4d (%5.1f%%)  [present: %d, renamed: %d, missing: %d, N/A: %d]",
-            "Custom classes", covered_custom, custom_total,
-            100.0 * covered_custom / custom_total,
-            custom_present, custom_renamed, custom_total - covered_custom, custom_na.size)
+  "Custom classes", covered_custom, custom_total,
+  100.0 * covered_custom / custom_total,
+  custom_present, custom_renamed, custom_total - covered_custom, custom_na.size)
 puts "-" * 68
 puts format("%-18s %4d / %-4d (%5.1f%%)", "Overall", total_covered, total_applicable, pct)
 
-puts "\nClient missing (#{client_missing.size}): #{client_missing.empty? ? 'none' : client_missing.join(', ')}"
-puts "Client renamed (#{client_renamed.size}): #{client_renamed.map { |a, b| "#{a}->#{b}" }.join(', ')}"
-puts "Client N/A (#{client_na.size}): #{client_na.map { |a, r| "#{a} (#{r})" }.join(', ')}"
-puts "Events missing (#{events_missing.size}): #{events_missing.empty? ? 'none' : events_missing.join(', ')}"
+puts "\nClient missing (#{client_missing.size}): #{client_missing.empty? ? "none" : client_missing.join(", ")}"
+puts "Client renamed (#{client_renamed.size}): #{client_renamed.map { |a, b| "#{a}->#{b}" }.join(", ")}"
+puts "Client N/A (#{client_na.size}): #{client_na.map { |a, r| "#{a} (#{r})" }.join(", ")}"
+puts "Events missing (#{events_missing.size}): #{events_missing.empty? ? "none" : events_missing.join(", ")}"
 
 missing_classes = custom_missing.select { |c, _| lookup_const(CUSTOM_RENAMED_CLASS[c] || c).nil? }.map(&:first)
-puts "Custom classes missing (#{missing_classes.size}): #{missing_classes.empty? ? 'none' : missing_classes.join(', ')}"
-puts "Custom N/A (#{custom_na.size}): #{custom_na.map { |c, r| "#{c} (#{r})" }.join(', ')}"
+puts "Custom classes missing (#{missing_classes.size}): #{missing_classes.empty? ? "none" : missing_classes.join(", ")}"
+puts "Custom N/A (#{custom_na.size}): #{custom_na.map { |c, r| "#{c} (#{r})" }.join(", ")}"
 
 member_gaps = custom_missing.reject { |c, _| missing_classes.include?(c) }
 unless member_gaps.empty?
   puts "\nCustom member gaps:"
-  member_gaps.each { |c, ms| puts "  #{c}: #{ms.join(', ')}" }
+  member_gaps.each { |c, ms| puts "  #{c}: #{ms.join(", ")}" }
 end
 
 unless client_kw_gaps.empty?
   puts "\nClient parameter differences (present methods):"
-  client_kw_gaps.each { |m, ks| puts "  #{m}: #{ks.join(', ')}" }
+  client_kw_gaps.each { |m, ks| puts "  #{m}: #{ks.join(", ")}" }
 end

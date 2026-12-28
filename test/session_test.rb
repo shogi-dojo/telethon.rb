@@ -14,7 +14,7 @@ TELETHON_SCHEMA = <<~SQL
   CREATE TABLE entities (id integer primary key, hash integer not null, username text, phone integer,
                          name text, date integer);
   INSERT INTO version VALUES (8);
-  INSERT INTO sessions VALUES (4, '149.154.167.91', 443, X'#{'ab' * 256}', NULL, NULL);
+  INSERT INTO sessions VALUES (4, '149.154.167.91', 443, X'#{"ab" * 256}', NULL, NULL);
   INSERT INTO entities VALUES (5708114400, -42, 'Japan_Dojo_Sensei', NULL, 'Sensei', 0);
   INSERT INTO entities VALUES (-1001874396477, 9223372036854775807, NULL, NULL, 'Japan Dojo
   (two lines)', 0);

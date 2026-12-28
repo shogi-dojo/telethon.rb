@@ -11,7 +11,7 @@ TL = Telethon::TL unless defined?(TL)
 def make(name, fields = {}) = TL.make(name, fields)
 
 FORUM = make("channel", "id" => 123, "access_hash" => 7, "title" => "Group", "forum" => true,
-                        "photo" => make("chatPhotoEmpty"), "date" => 0)
+  "photo" => make("chatPhotoEmpty"), "date" => 0)
 TESTER = make("user", "id" => 7, "access_hash" => 1, "first_name" => "Test", "username" => "test")
 
 # stdin with a say over whether it is a terminal.
@@ -21,13 +21,9 @@ class FakeInput
     @tty = tty
   end
 
-  def tty?
-    @tty
-  end
+  def tty? = @tty
 
-  def gets
-    @lines.shift
-  end
+  def gets = @lines.shift
 end
 
 class ScriptedSender
@@ -61,12 +57,12 @@ def tg(argv, answers = {}, tty = false, input = "")
   session.remember(-1_000_000_000_123, 7, nil, "Group")
   session.save_entities
   all = { "updates.getState" => make("updates.state", "pts" => 0, "qts" => 0, "date" => 0, "seq" => 0,
-                                                      "unread_count" => 0),
+    "unread_count" => 0),
           "channels.getChannels" => make("messages.chats", "chats" => [FORUM]) }.merge(answers)
   sender = ScriptedSender.new(all)
   factory = lambda do |config|
     client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
-                                  auto_reconnect: false)
+      auto_reconnect: false)
     client.use_sender(sender)
     client
   end
@@ -75,30 +71,30 @@ def tg(argv, answers = {}, tty = false, input = "")
   err = StringIO.new
   saved = ENV.fetch("TG_HOME", nil)
   ENV["TG_HOME"] = home
-  status = Telethon::CLI.run(argv, client_factory: factory, input: stdin, out: out, err: err)
+  status = Telethon::CLI.run(argv, client_factory: factory, input: stdin, out:, err:)
   ENV["TG_HOME"] = saved
   [status, out.string, err.string, sender, home]
 end
 
 def history(*messages)
   make("messages.channelMessages", "pts" => 0, "count" => 2, "messages" => messages, "topics" => [],
-                                   "chats" => [FORUM], "users" => [TESTER])
+    "chats" => [FORUM], "users" => [TESTER])
 end
 
 def text_message(id, text = "hello", media: nil)
   make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => 123),
-                  "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600, "message" => text,
-                  "media" => media)
+    "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600, "message" => text,
+    "media" => media)
 end
 
 SERVICE = make("messageService", "id" => 48, "peer_id" => make("peerChannel", "channel_id" => 123), "date" => 0,
-                                 "action" => make("messageActionPinMessage"))
+  "action" => make("messageActionPinMessage"))
 
 A.test("export: the cursor counts skipped service messages; owner-only file; General topic links") do
   home = Dir.mktmpdir
   out_file = File.join(home, "export.json")
   status, _out, err, sender = tg(["export", "-1000000000123", "--limit", "2", "--before", "50", "--out", out_file],
-                                 "messages.getHistory" => history(text_message(49), SERVICE))
+    "messages.getHistory" => history(text_message(49), SERVICE))
   A.assert_equal 0, status
   result = JSON.parse(File.read(out_file))
   A.assert_equal 48, result["next_before"]
@@ -127,7 +123,7 @@ end
 
 A.test("message_topic: a topic's top id, General, none outside forums, or the one asked for") do
   message = make("message", "reply_to" => make("messageReplyHeader", "forum_topic" => true, "reply_to_top_id" => 2599,
-                                                                     "reply_to_msg_id" => 10))
+    "reply_to_msg_id" => 10))
   A.assert_equal 2599, Telethon::CLI.message_topic(FORUM, message, nil)
   plain = make("message", "reply_to" => nil)
   A.assert_equal 1, Telethon::CLI.message_topic(FORUM, plain, nil)
@@ -136,16 +132,16 @@ A.test("message_topic: a topic's top id, General, none outside forums, or the on
 end
 
 DOC = make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0, "mime_type" => "text/plain",
-                       "size" => 5, "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "a.txt")])
+  "size" => 5, "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "a.txt")])
 
 A.test("download saves attachments owner-only and skips text") do
   target = File.join(Dir.mktmpdir, "files")
   answers = { "channels.getMessages" => history(text_message(10, "x", media: make("messageMediaDocument", "document" => DOC)),
-                                                text_message(11)),
+    text_message(11)),
               "upload.getFile" => make("upload.file", "type" => make("storage.fileUnknown"), "mtime" => 0, "bytes" => "hello".b) }
   status, out, err = tg(["download", "-1000000000123", "10", "11", "12", "--out", target], answers)
   A.assert_equal 0, status
-  A.assert_equal "10\t#{File.join(target, 'a.txt')}\n", out
+  A.assert_equal "10\t#{File.join(target, "a.txt")}\n", out
   A.assert_equal "11\tno media\n12\tno such message\n", err
   A.assert_equal "hello", File.read(File.join(target, "a.txt"))
   A.assert_equal "700", (File.stat(target).mode & 0o777).to_s(8)
@@ -181,7 +177,7 @@ A.test("send refuses a missing file; forward sends from Saved without the header
     sent = make("message", "id" => 900, "peer_id" => make("peerChannel", "channel_id" => 123), "date" => 0, "message" => "")
     make("updates", "updates" => [make("updateMessageID", "id" => 900, "random_id" => request["random_id"][0]),
                                   make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
-                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
   end
   answers = { "users.getUsers" => [me], "messages.forwardMessages" => forward,
               "messages.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1) }
@@ -207,16 +203,16 @@ end
 
 A.test("2fa set and remove update 2FA settings and support --json") do
   algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
-              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+    "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
   srp_b = Telethon::Num.pad(
-    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), Telethon::Crypto.sha512("b") * 4, Telethon::Crypto::SRP::GOOD_PRIME),
     256
   )
   pwd_off = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
-                                     "secure_random" => "".b, "has_password" => false)
+    "secure_random" => "".b, "has_password" => false)
   pwd_on = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
-                                    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
-                                    "srp_B" => srp_b, "srp_id" => 9)
+    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+    "srp_B" => srp_b, "srp_id" => 9)
 
   # Refuses without a tty.
   A.assert_equal 1, tg(%w[2fa set], {}, false)[0]
@@ -224,8 +220,8 @@ A.test("2fa set and remove update 2FA settings and support --json") do
   A.assert_equal 2, tg(%w[2fa bogus], {}, true)[0]
 
   status, out, err, sender = tg(%w[2fa set --hint myhint],
-                                { "account.getPassword" => pwd_off, "account.updatePasswordSettings" => true },
-                                true, "pass123\npass123\n")
+    { "account.getPassword" => pwd_off, "account.updatePasswordSettings" => true },
+    true, "pass123\npass123\n")
   A.assert_equal 0, status
   A.assert out.end_with?("2FA password updated.\n"), out
   A.assert_equal "", err
@@ -234,8 +230,8 @@ A.test("2fa set and remove update 2FA settings and support --json") do
   A.assert_equal 256, upd["new_settings"]["new_password_hash"].bytesize
 
   status2, out2, = tg(%w[2fa remove --json],
-                      { "account.getPassword" => pwd_on, "account.updatePasswordSettings" => true },
-                      true, "pass123\n")
+    { "account.getPassword" => pwd_on, "account.updatePasswordSettings" => true },
+    true, "pass123\n")
   A.assert_equal 0, status2
   A.assert_equal({ "ok" => true, "action" => "remove" }, JSON.parse(out2.lines.last))
 end
@@ -247,7 +243,7 @@ A.test("exit codes distinguish not-logged-in (3), Telegram refused + FLOOD_WAIT 
   ENV["TG_HOME"] = empty_home
   out = StringIO.new
   err = StringIO.new
-  status_unauth = Telethon::CLI.run(["whoami"], out: out, err: err)
+  status_unauth = Telethon::CLI.run(["whoami"], out:, err:)
   ENV["TG_HOME"] = saved
   A.assert_equal 3, status_unauth
   A.assert err.string.include?("tg login"), err.string
@@ -280,11 +276,11 @@ end
 
 A.test("a malformed proxy URL is refused without echoing its password") do
   message = begin
-              Telethon::Network::Proxy.parse("socks5://user:hunter2@host")
-              "parsed"
-            rescue ArgumentError => e
-              e.message
-            end
+    Telethon::Network::Proxy.parse("socks5://user:hunter2@host")
+    "parsed"
+  rescue ArgumentError => e
+    e.message
+  end
   A.assert message.include?("Invalid proxy URL"), message
   A.assert !message.include?("hunter2"), message
 end
@@ -314,7 +310,7 @@ A.test("search searches in a chat with --filter/--from or globally, and supports
     "messages.search" => history(text_message(5, "hello dojo")),
     "messages.searchGlobal" => history(text_message(9, "global hit")),
     "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 7),
-                                                                "chats" => [], "users" => [TESTER])
+      "chats" => [], "users" => [TESTER])
   }
   status, out, err, sender = tg(%w[search -1000000000123 dojo --filter photos --from @test --limit 5], answers)
   A.assert_equal 0, status
@@ -346,7 +342,7 @@ A.test("login --bot-token reads token from stdin or TG_BOT_TOKEN (never argv)") 
   )
   factory = lambda do |config|
     client = Telethon::Client.new(Telethon::Session.new(home), api_id: config["api_id"], api_hash: config["api_hash"],
-                                  auto_reconnect: false)
+      auto_reconnect: false)
     client.use_sender(sender)
     client
   end
@@ -357,7 +353,7 @@ A.test("login --bot-token reads token from stdin or TG_BOT_TOKEN (never argv)") 
   ENV["TG_HOME"] = home
   ENV.delete("TG_BOT_TOKEN")
   status = Telethon::CLI.run(["login", "--bot-token"], client_factory: factory,
-                             input: FakeInput.new("88:FROM_STDIN\n", false), out: out, err: err)
+    input: FakeInput.new("88:FROM_STDIN\n", false), out:, err:)
   ENV["TG_HOME"] = saved_home
   ENV["TG_BOT_TOKEN"] = saved_tok if saved_tok
   A.assert_equal 0, status
@@ -371,20 +367,20 @@ end
 A.test("inline lists inline bot results and --pick sends the chosen result") do
   bot = make("user", "id" => 99, "bot" => true, "access_hash" => 7, "first_name" => "InlineBot", "username" => "inbot")
   res_obj = make("messages.botResults", "query_id" => 555, "cache_time" => 30, "users" => [], "results" => [
-    make("botInlineResult", "id" => "a1", "type" => "article", "title" => "First", "description" => "Desc 1",
-                            "send_message" => make("botInlineMessageText", "message" => "m1")),
-    make("botInlineResult", "id" => "a2", "type" => "article", "title" => "Second", "description" => "Desc 2",
-                            "send_message" => make("botInlineMessageText", "message" => "m2"))
-  ])
+                   make("botInlineResult", "id" => "a1", "type" => "article", "title" => "First", "description" => "Desc 1",
+                     "send_message" => make("botInlineMessageText", "message" => "m1")),
+                   make("botInlineResult", "id" => "a2", "type" => "article", "title" => "Second", "description" => "Desc 2",
+                     "send_message" => make("botInlineMessageText", "message" => "m2"))
+                 ])
   send_inline = lambda do |req|
     sent = text_message(701, "m2")
     make("updates", "updates" => [make("updateMessageID", "id" => 701, "random_id" => req["random_id"]),
                                   make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
-                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
   end
   answers = {
     "contacts.resolveUsername" => make("contacts.resolvedPeer", "peer" => make("peerUser", "user_id" => 99),
-                                                                "chats" => [], "users" => [bot]),
+      "chats" => [], "users" => [bot]),
     "messages.getInlineBotResults" => res_obj,
     "messages.sendInlineBotResult" => send_inline
   }
@@ -405,11 +401,11 @@ end
 
 A.test("click triggers inline callback or URL button by index or text, with --json") do
   markup = Telethon::Client.build_reply_markup([
-    [Telethon::Button.inline("Approve", "ok".b), Telethon::Button.url("Open", "https://example.com")]
-  ])
+                                                 [Telethon::Button.inline("Approve", "ok".b), Telethon::Button.url("Open", "https://example.com")]
+                                               ])
   btn_msg = make("message", "id" => 42, "peer_id" => make("peerChannel", "channel_id" => 123),
-                            "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600,
-                            "message" => "Choose", "reply_markup" => markup)
+    "from_id" => make("peerUser", "user_id" => 7), "date" => 1_795_953_600,
+    "message" => "Choose", "reply_markup" => markup)
   answers = {
     "channels.getMessages" => history(btn_msg),
     "messages.getBotCallbackAnswer" => make("messages.botCallbackAnswer", "message" => "Approved!", "cache_time" => 0)
@@ -444,7 +440,7 @@ A.test("export-session and import-session --string round-trip without exposing s
       ENV["TG_HOME"] = empty_dir
       out = StringIO.new
       err = StringIO.new
-      A.assert_equal 3, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      A.assert_equal 3, Telethon::CLI.run(%w[export-session], out:, err:)
       A.assert_equal "", out.string
 
       # Create logged-in session and export
@@ -456,7 +452,7 @@ A.test("export-session and import-session --string round-trip without exposing s
       ENV["TG_HOME"] = src
       out = StringIO.new
       err = StringIO.new
-      A.assert_equal 0, Telethon::CLI.run(%w[export-session], out: out, err: err)
+      A.assert_equal 0, Telethon::CLI.run(%w[export-session], out:, err:)
       exported = out.string.strip
       A.assert exported.start_with?("1")
       A.assert err.string.include?("WARNING:")
@@ -466,13 +462,13 @@ A.test("export-session and import-session --string round-trip without exposing s
       ENV["TG_HOME"] = dst
       out = StringIO.new
       err = StringIO.new
-      A.assert_equal 2, Telethon::CLI.run(["import-session", "--string", exported], out: out, err: err)
+      A.assert_equal 2, Telethon::CLI.run(["import-session", "--string", exported], out:, err:)
 
       # Import via stdin
       ENV.delete("TG_SESSION_STRING")
       out = StringIO.new
       err = StringIO.new
-      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+      A.assert_equal 0, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out:, err:)
       A.assert !out.string.include?(exported)
       reloaded = Telethon::Session.new(dst)
       A.assert_equal 4, reloaded.dc_id
@@ -482,7 +478,7 @@ A.test("export-session and import-session --string round-trip without exposing s
       # Refuses to overwrite existing session
       out = StringIO.new
       err = StringIO.new
-      A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out: out, err: err)
+      A.assert_equal 1, Telethon::CLI.run(%w[import-session --string], input: StringIO.new("#{exported}\n"), out:, err:)
 
       # --json on export-session and import-session
       ENV["TG_HOME"] = src
@@ -514,9 +510,9 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
   A.assert_equal [1, "user", "me_user", "Me"], [who["id"], who["kind"], who["username"], who["name"]]
 
   s, o, = tg(%w[topics -1000000000123 --json],
-             "messages.getForumTopics" => make("messages.forumTopics", "count" => 1,
-                                               "topics" => [make("forumTopic", "id" => 1, "title" => "General")],
-                                               "messages" => [], "chats" => [], "users" => [], "pts" => 0))
+    "messages.getForumTopics" => make("messages.forumTopics", "count" => 1,
+      "topics" => [make("forumTopic", "id" => 1, "title" => "General")],
+      "messages" => [], "chats" => [], "users" => [], "pts" => 0))
   A.assert_equal 0, s
   A.assert_equal([{ "id" => 1, "title" => "General" }], JSON.parse(o))
 
@@ -528,8 +524,8 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
   A.assert_equal([{ "id" => 10, "path" => File.join(target, "a.txt") }], JSON.parse(o))
 
   s, o, = tg(%w[delete -1000000000123 10 --yes --json],
-             "channels.getMessages" => history(text_message(10, "bye")),
-             "channels.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1))
+    "channels.getMessages" => history(text_message(10, "bye")),
+    "channels.deleteMessages" => make("messages.affectedMessages", "pts" => 1, "pts_count" => 1))
   A.assert_equal 0, s
   A.assert_equal({ "ok" => true, "deleted" => [10], "count" => 1 }, JSON.parse(o))
 
@@ -537,7 +533,7 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
     msg = text_message(55, req["message"])
     make("updates", "updates" => [make("updateMessageID", "id" => 55, "random_id" => req["random_id"]),
                                   make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
-                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+      "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
   end
   s, o, = tg(%w[send -1000000000123 hello --json], "messages.sendMessage" => send_ans)
   A.assert_equal 0, s
@@ -549,7 +545,7 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
   edit_ans = lambda do |req|
     msg = text_message(req["id"], req["message"])
     make("updates", "updates" => [make("updateEditChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
-                    "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
+      "users" => [TESTER], "chats" => [FORUM], "date" => 0, "seq" => 0)
   end
   s, o, = tg(%w[edit -1000000000123 55 updated --json], "messages.editMessage" => edit_ans)
   A.assert_equal 0, s
@@ -562,10 +558,10 @@ A.test("--json works on whoami, topics, download, delete, send, edit, forward") 
     msg = text_message(901, "")
     make("updates", "updates" => [make("updateMessageID", "id" => 901, "random_id" => req["random_id"][0]),
                                   make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
-                    "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
   end
   s, o, = tg(%w[forward -1000000000123 5 --json],
-             "users.getUsers" => [me], "messages.forwardMessages" => fwd_ans)
+    "users.getUsers" => [me], "messages.forwardMessages" => fwd_ans)
   A.assert_equal 0, s
   A.assert_equal({ "ok" => true, "ids" => [901], "deleted_source" => [] }, JSON.parse(o))
 end
@@ -579,7 +575,7 @@ A.test("TG_CONNECTION picks a transport, and an unknown one is refused before co
     ENV["TG_CONNECTION"] = name
     out = StringIO.new
     err = StringIO.new
-    [Telethon::CLI.run(["whoami"], input: FakeInput.new("", false), out: out, err: err), err.string]
+    [Telethon::CLI.run(["whoami"], input: FakeInput.new("", false), out:, err:), err.string]
   end
   ENV["TG_HOME"] = saved[0]
   ENV["TG_CONNECTION"] = saved[1]
@@ -601,11 +597,14 @@ A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default accou
   ENV["TG_HOME"] = home
   ENV["TG_ACCOUNT"] = nil
   seen = []
-  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  factory = lambda { |config|
+    seen << config["api_id"]
+    raise Telethon::CLI::NotLoggedIn, "stop"
+  }
   run = lambda do |argv|
     out = StringIO.new
     err = StringIO.new
-    [Telethon::CLI.run(argv, client_factory: factory, input: FakeInput.new("", false), out: out, err: err),
+    [Telethon::CLI.run(argv, client_factory: factory, input: FakeInput.new("", false), out:, err:),
      out.string, err.string]
   end
   A.assert_equal 3, run.call(["--account", "work", "whoami"])[0]
@@ -616,7 +615,7 @@ A.test("--account and TG_ACCOUNT pick accounts/NAME, borrowing the default accou
   A.assert_equal 0, listed[0]
   A.assert_equal [{ "name" => "default", "username" => "main", "id" => 5, "logged_in" => true, "current" => false },
                   { "name" => "work", "username" => "other", "id" => nil, "logged_in" => false, "current" => true }],
-                 JSON.parse(listed[1])
+    JSON.parse(listed[1])
 
   ENV["TG_ACCOUNT"] = "work"
   plain = run.call(["accounts"])
@@ -650,13 +649,16 @@ A.test("an account mid-login is not logged in, and runs on the default account's
   ENV["TG_HOME"] = home
   ENV["TG_ACCOUNT"] = nil
   seen = []
-  factory = ->(config) { seen << config["api_id"]; raise Telethon::CLI::NotLoggedIn, "stop" }
+  factory = lambda { |config|
+    seen << config["api_id"]
+    raise Telethon::CLI::NotLoggedIn, "stop"
+  }
   out = StringIO.new
   A.assert_equal 0, Telethon::CLI.run(["accounts", "--json"], client_factory: factory,
-                                      input: FakeInput.new("", false), out: out, err: StringIO.new)
+    input: FakeInput.new("", false), out:, err: StringIO.new)
   A.assert_equal [true, false], JSON.parse(out.string).map { |a| a["logged_in"] }
   A.assert_equal 3, Telethon::CLI.run(["--account", "half", "whoami"], client_factory: factory,
-                                      input: FakeInput.new("", false), out: StringIO.new, err: StringIO.new)
+    input: FakeInput.new("", false), out: StringIO.new, err: StringIO.new)
   A.assert_equal [7], seen
 ensure
   ENV["TG_HOME"] = saved[0]
@@ -677,7 +679,7 @@ A.test("--account matches a saved account by @username or user id, and accounts 
   run = lambda do |argv|
     out = StringIO.new
     err = StringIO.new
-    [Telethon::CLI.run(argv, input: FakeInput.new("", false), out: out, err: err), out.string, err.string]
+    [Telethon::CLI.run(argv, input: FakeInput.new("", false), out:, err:), out.string, err.string]
   end
   current = ->(argv) { JSON.parse(run.call(argv + ["accounts", "--json"])[1]).find { |a| a["current"] }["name"] }
   A.assert_equal "second", current.call(["--account", "@dojo"])

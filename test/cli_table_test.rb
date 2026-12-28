@@ -17,9 +17,7 @@ A.test("CLI command table is well-formed and has unique names") do
     A.assert entry[:usage].start_with?(entry[:name]), "usage #{entry[:usage]} should start with #{entry[:name]}"
     A.assert !entry[:summary].empty?, "empty summary for #{entry[:name]}"
     A.assert_equal entry[:spec].keys.sort, entry[:options].keys.sort
-    if entry[:json]
-      A.assert entry[:json_shape] && !entry[:json_shape].empty?, "missing json_shape for #{entry[:name]}"
-    end
+    A.assert entry[:json_shape] && !entry[:json_shape].empty?, "missing json_shape for #{entry[:name]}" if entry[:json]
   end
 end
 
@@ -40,7 +38,7 @@ end
 A.test("tg --help lists every command grouped and tg help COMMAND describes it") do
   out = StringIO.new
   err = StringIO.new
-  A.assert_equal 0, Telethon::CLI.run(["--help"], out: out, err: err)
+  A.assert_equal 0, Telethon::CLI.run(["--help"], out:, err:)
   A.assert_equal "", err.string
   help = out.string
   A.assert help.include?("Account:")
@@ -72,7 +70,7 @@ A.test("tg completion bash|zsh|fish includes every command in the table and reje
   %w[bash zsh fish].each do |shell|
     out = StringIO.new
     err = StringIO.new
-    A.assert_equal 0, Telethon::CLI.run(["completion", shell], out: out, err: err)
+    A.assert_equal 0, Telethon::CLI.run(["completion", shell], out:, err:)
     A.assert_equal "", err.string
     Telethon::CLI::Table.names.each do |name|
       A.assert out.string.include?(name), "missing #{name} in #{shell} completion"

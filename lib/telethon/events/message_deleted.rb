@@ -5,9 +5,7 @@ module Telethon
     # Telethon's events.MessageDeleted. Telegram does not say which chat a deletion outside channels
     # was in, so chat_id is nil for those and a chats filter never matches them.
     class MessageDeleted < Builder
-      def kind
-        "MessageDeleted"
-      end
+      def kind = "MessageDeleted"
 
       def build(update, _self_id)
         case update.name
@@ -27,9 +25,7 @@ module Telethon
           @deleted_ids = deleted_ids
         end
 
-        def kind
-          "MessageDeleted"
-        end
+        def kind = "MessageDeleted"
       end
     end
 
@@ -39,13 +35,11 @@ module Telethon
       attr_reader :inbox
 
       def initialize(chats: nil, blacklist_chats: false, func: nil, inbox: false)
-        super(chats: chats, blacklist_chats: blacklist_chats, func: func)
+        super(chats:, blacklist_chats:, func:)
         @inbox = inbox
       end
 
-      def kind
-        "MessageRead"
-      end
+      def kind = "MessageRead"
 
       def build(update, _self_id)
         case update.name
@@ -64,9 +58,7 @@ module Telethon
         end
       end
 
-      def self.channel(update)
-        TL.make("peerChannel", "channel_id" => update["channel_id"])
-      end
+      def self.channel(update) = TL.make("peerChannel", "channel_id" => update["channel_id"])
 
       def filter(event)
         return false if @inbox == event.outbox?
@@ -86,21 +78,13 @@ module Telethon
           super(peer, @max_id)
         end
 
-        def kind
-          "MessageRead"
-        end
+        def kind = "MessageRead"
 
-        def outbox?
-          @outbox
-        end
+        def outbox? = @outbox
 
-        def inbox?
-          !@outbox
-        end
+        def inbox? = !@outbox
 
-        def contents?
-          @contents
-        end
+        def contents? = @contents
 
         # Whether a message id (or each of several) is read by now.
         def read?(message)
@@ -110,9 +94,7 @@ module Telethon
         end
 
         # The messages whose contents were read, fetched once.
-        def get_messages
-          @messages ||= chat_id ? @client.get_messages(chat_id, @message_ids).compact : []
-        end
+        def get_messages = @messages ||= chat_id ? @client.get_messages(chat_id, @message_ids).compact : []
       end
     end
   end

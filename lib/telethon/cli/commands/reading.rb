@@ -14,7 +14,7 @@ module Telethon
         archived = opts["--archived"] ? true : nil
         with_client do |client|
           dialogs = []
-          client.iter_dialogs(limit: limit, folder: folder, archived: archived) { |d| dialogs << d }
+          client.iter_dialogs(limit:, folder:, archived:) { |d| dialogs << d }
           if opts["--json"]
             @out.puts JSON.pretty_generate(dialogs.map { |d| dialog_summary(d) })
           else
@@ -33,10 +33,10 @@ module Telethon
           if opts["--json"]
             @out.puts JSON.pretty_generate(summary)
           else
-            @out.puts "id: #{summary['id']}"
-            @out.puts "kind: #{summary['kind']}"
-            @out.puts "name: #{summary['name']}" if summary["name"] && !summary["name"].empty?
-            @out.puts "username: @#{summary['username']}" if summary["username"]
+            @out.puts "id: #{summary["id"]}"
+            @out.puts "kind: #{summary["kind"]}"
+            @out.puts "name: #{summary["name"]}" if summary["name"] && !summary["name"].empty?
+            @out.puts "username: @#{summary["username"]}" if summary["username"]
             @out.puts "bot: true" if summary["bot"]
             @out.puts "forum: true" if summary["forum"]
           end
@@ -50,17 +50,17 @@ module Telethon
         with_client do |client|
           chats = rest.empty? ? nil : rest.map { |ref| client.get_entity(ref) }
           out = @out
-          client.on(Events::NewMessage.new(chats: chats)) do |event|
+          client.on(Events::NewMessage.new(chats:)) do |event|
             emit_listen_message("new", event.message, json, out, format)
           end
-          client.on(Events::MessageEdited.new(chats: chats)) do |event|
+          client.on(Events::MessageEdited.new(chats:)) do |event|
             emit_listen_message("edit", event.message, json, out, format)
           end
-          client.on(Events::MessageDeleted.new(chats: chats)) do |event|
+          client.on(Events::MessageDeleted.new(chats:)) do |event|
             if json
               out.puts JSON.generate("event" => "delete", "chat_id" => event.chat_id, "deleted_ids" => event.deleted_ids)
             else
-              out.puts "delete\t#{event.chat_id}\t#{event.deleted_ids.join(',')}"
+              out.puts "delete\t#{event.chat_id}\t#{event.deleted_ids.join(",")}"
             end
             out.flush
           end
@@ -73,7 +73,7 @@ module Telethon
           payload = { "event" => kind }.merge(message_summary(msg))
           out.puts JSON.generate(payload)
         else
-          out.puts "#{kind}\t#{msg.chat_id}\t#{format_message_line(msg, format: format)}"
+          out.puts "#{kind}\t#{msg.chat_id}\t#{format_message_line(msg, format:)}"
         end
         out.flush
       end
@@ -86,7 +86,7 @@ module Telethon
           if opts["--json"]
             @out.puts JSON.pretty_generate(list.map { |t| { "id" => t["id"], "title" => t["title"] } })
           else
-            list.each { |topic| @out.puts "#{topic['id']}\t#{topic['title']}" }
+            list.each { |topic| @out.puts "#{topic["id"]}\t#{topic["title"]}" }
           end
         end
       end
@@ -109,13 +109,13 @@ module Telethon
           if raw_ids
             client.get_messages(chat, ids).each { |m| messages << m if m && !m.service? }
           else
-            client.iter_messages(chat, limit: limit, reply_to: topic) { |m| messages << m unless m.service? }
+            client.iter_messages(chat, limit:, reply_to: topic) { |m| messages << m unless m.service? }
             messages.reverse!
           end
           if opts["--json"]
             @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
           else
-            messages.each { |m| @out.puts format_message_line(m, format: format) }
+            messages.each { |m| @out.puts format_message_line(m, format:) }
           end
         end
       end
@@ -134,12 +134,12 @@ module Telethon
           chat = chat_ref ? client.get_entity(chat_ref) : nil
           from_user = opts["--from"] ? client.get_entity(opts["--from"]) : nil
           messages = []
-          client.iter_messages(chat, limit: limit, search: query, filter: opts["--filter"],
-                                     from_user: from_user) { |m| messages << m unless m.service? }
+          client.iter_messages(chat, limit:, search: query, filter: opts["--filter"],
+            from_user:) { |m| messages << m unless m.service? }
           if opts["--json"]
             @out.puts JSON.pretty_generate(messages.map { |m| message_summary(m) })
           else
-            messages.each { |m| @out.puts format_message_line(m, format: format) }
+            messages.each { |m| @out.puts format_message_line(m, format:) }
           end
         end
       end
@@ -200,7 +200,7 @@ module Telethon
           ids.each_with_index do |id, i|
             message = found[i]
             unless message && message.media
-              @err.puts "#{id}\t#{message ? 'no media' : 'no such message'}"
+              @err.puts "#{id}\t#{message ? "no media" : "no such message"}"
               next
             end
             path = client.download_media(message.raw, target)

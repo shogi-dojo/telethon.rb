@@ -81,13 +81,9 @@ module Telethon
 
       private
 
-      def fail!(message)
-        raise Failure, message
-      end
+      def fail!(message) = raise Failure, message
 
-      def config_path
-        File.join(@home, "config.json")
-      end
+      def config_path = File.join(@home, "config.json")
 
       def load_config
         if @account && !File.directory?(@home)
@@ -126,7 +122,7 @@ module Telethon
         return @client_factory.call(config) if @client_factory
 
         Client.new(Session.new(@home), api_id: config["api_id"].to_i, api_hash: config["api_hash"].to_s,
-                                       connection: env_connection, proxy: env_proxy)
+          connection: env_connection, proxy: env_proxy)
       end
 
       # TG_CONNECTION picks the transport (Telethon's connection=): tcp_full, tcp_abridged,
@@ -137,9 +133,8 @@ module Telethon
 
         Network::Transport.normalize_connection(name)
       rescue ArgumentError
-        fail!("TG_CONNECTION: unknown transport #{name.inspect} (use #{CONNECTIONS.join(', ')})")
+        fail!("TG_CONNECTION: unknown transport #{name.inspect} (use #{CONNECTIONS.join(", ")})")
       end
-
 
       def env_proxy
         proxy = ENV.fetch("TG_PROXY", "")
@@ -170,9 +165,7 @@ module Telethon
         client&.disconnect
       end
 
-      def parse(args, usage, positional, spec = {})
-        Args.parse(args, usage, positional, spec)
-      end
+      def parse(args, usage, positional, spec = {}) = Args.parse(args, usage, positional, spec)
 
       def parse_for(name, args)
         entry = Table.find(name)
@@ -186,9 +179,7 @@ module Telethon
         raise UsageError, "#{message}\nusage: tg #{entry[:usage]}"
       end
 
-      def tty?
-        @input.respond_to?(:tty?) && @input.tty?
-      end
+      def tty? = @input.respond_to?(:tty?) && @input.tty?
 
       def ask(prompt)
         @out.print prompt
@@ -207,13 +198,9 @@ module Telethon
         line.strip
       end
 
-      def name_of(entity)
-        Client.display_name(entity)
-      end
+      def name_of(entity) = Client.display_name(entity)
 
-      def message_ids(values)
-        values.map { |v| Args.positive_int(v, "message id") }
-      end
+      def message_ids(values) = values.map { |v| Args.positive_int(v, "message id") }
 
       def private_target(directory)
         FileUtils.mkdir_p(directory, mode: 0o700) unless Dir.exist?(directory)
@@ -275,13 +262,15 @@ module Telethon
       def format_message_line(m, format: "plain")
         sender = name_of(m.sender) || m.sender_id.to_s
         text = RichText.format(m.raw_text.to_s, m.entities, format)
-        body = text.empty? ? (m.file_name ? "<#{m.file_name}>" : "<media>") : text.tr("\n", " ")
+        body = if text.empty?
+                 m.file_name ? "<#{m.file_name}>" : "<media>"
+               else
+                 text.tr("\n", " ")
+               end
         "#{m.id}\t#{CLI.iso_date(m.date)}\t#{sender}\t#{body}"
       end
 
-      def tl_to_json(value)
-        Call.to_json_value(value)
-      end
+      def tl_to_json(value) = Call.to_json_value(value)
 
       def call_command(args)
         rest, = parse_for("call", args)

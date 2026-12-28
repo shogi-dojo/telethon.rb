@@ -98,9 +98,7 @@ module Telethon
       [kind, names]
     end
 
-    def self.present?(text)
-      !text.nil? && !text.empty?
-    end
+    def self.present?(text) = !text.nil? && !text.empty?
 
     # Telethon's _get_thumb: the photo size thumb names among thumbs, sorted smallest first (videos
     # after pictures). nil takes the largest, an Integer indexes, a String is a size's type.
@@ -153,16 +151,16 @@ module Telethon
       end
       if file && file.is?("document")
         location = TL.make("inputDocumentFileLocation", "id" => file["id"], "access_hash" => file["access_hash"],
-                                                        "file_reference" => file["file_reference"], "thumb_size" => "")
+          "file_reference" => file["file_reference"], "thumb_size" => "")
         return [location, file["dc_id"], file["size"]]
       end
       if file && file.is?("photo")
         last = file["sizes"][-1]
         location = TL.make("inputPhotoFileLocation", "id" => file["id"], "access_hash" => file["access_hash"],
-                                                     "file_reference" => file["file_reference"], "thumb_size" => last["type"])
+          "file_reference" => file["file_reference"], "thumb_size" => last["type"])
         return [location, file["dc_id"], photo_size_byte_count(last)]
       end
-      raise ArgumentError, "Cannot cast #{file ? file.name : 'nil'} to any kind of InputFileLocation."
+      raise ArgumentError, "Cannot cast #{file ? file.name : "nil"} to any kind of InputFileLocation."
     end
 
     # Python's os.path.basename, os.path.split and os.path.join, which name downloads in Telethon.
@@ -320,7 +318,7 @@ module Telethon
       raise ArgumentError, "Cannot cast #{entity.name} to any kind of InputPeer." unless peer
 
       location = TL.make("inputPeerPhotoFileLocation", "peer" => peer,
-                                                       "photo_id" => photo["photo_id"], "big" => download_big)
+        "photo_id" => photo["photo_id"], "big" => download_big)
       file = Client.proper_filename(file, "profile_photo", ".jpg", nil, names)
       begin
         result = download_file_from(location, file, nil, nil, nil, dc_id, nil, nil, nil)
@@ -337,9 +335,7 @@ module Telethon
     end
 
     # Whether the constructor has the field (Python's hasattr on a TL object).
-    def self.tl_field?(object, field)
-      TL.schema.named(object.name).params.any? { |p| p.name == field }
-    end
+    def self.tl_field?(object, field) = TL.schema.named(object.name).params.any? { |p| p.name == field }
 
     private
 
@@ -359,7 +355,7 @@ module Telethon
 
       file_size = size.is?("photoSizeProgressive") ? size["sizes"].max : size["size"]
       location = TL.make("inputPhotoFileLocation", "id" => photo["id"], "access_hash" => photo["access_hash"],
-                                                   "file_reference" => photo["file_reference"], "thumb_size" => size["type"])
+        "file_reference" => photo["file_reference"], "thumb_size" => size["type"])
       result = download_file_from(location, file, nil, file_size, progress_callback, nil, nil, nil, nil)
       file == :bytes ? result : file
     end
@@ -379,10 +375,10 @@ module Telethon
         return save_cached_size(size, file) if size.is?("photoCachedSize") || size.is?("photoStrippedSize")
       end
       location = TL.make("inputDocumentFileLocation", "id" => document["id"], "access_hash" => document["access_hash"],
-                                                      "file_reference" => document["file_reference"],
-                                                      "thumb_size" => size ? size["type"] : "")
+        "file_reference" => document["file_reference"],
+        "thumb_size" => size ? size["type"] : "")
       result = download_file_from(location, file, nil, size ? size["size"] : document["size"], progress_callback, nil,
-                                  nil, nil, msg_data)
+        nil, nil, msg_data)
       file == :bytes ? result : file
     end
 
@@ -455,7 +451,7 @@ module Telethon
 
     # Telethon's _iter_download: picks the direct download (whole requests, aligned) or the generic one,
     # then yields the chunks.
-    def download_chunks(file, offset, stride, limit, chunk_size, request_size, file_size, dc_id, msg_data, &block)
+    def download_chunks(file, offset, stride, limit, chunk_size, request_size, file_size, dc_id, msg_data, &)
       location, info_dc, info_size = Client.file_info(file)
       dc_id = info_dc if info_dc
       file_size = info_size if file_size.nil?
@@ -475,10 +471,10 @@ module Telethon
       direct = chunk_size == request_size && (offset % MIN_CHUNK_SIZE).zero? && (stride % MIN_CHUNK_SIZE).zero? &&
                (limit.nil? || (offset % limit).zero?)
       download = FileDownload.new(self, location, dc_id, offset, request_size, stride, chunk_size, msg_data,
-                                  @download_sleep || ->(seconds) { sleep(seconds) })
+        @download_sleep || ->(seconds) { sleep(seconds) })
       moved = 0
       download.each(limit, direct) do |chunk|
-        block.call(chunk)
+        yield(chunk)
         moved = Client.collect_every(moved + chunk.bytesize)
       end
     end
@@ -609,7 +605,7 @@ module Telethon
       raise unless document["id"] == @location["id"]
 
       @location = TL.make("inputDocumentFileLocation", "id" => @location["id"], "access_hash" => @location["access_hash"],
-                                                       "file_reference" => document["file_reference"], "thumb_size" => "")
+        "file_reference" => document["file_reference"], "thumb_size" => "")
       fetch
     end
 
@@ -623,7 +619,7 @@ module Telethon
       result = @client.call_cdn(@cdn["dc_id"], request)
       if result.is?("upload.cdnFileReuploadNeeded")
         add_hashes(master(TL.make("upload.reuploadCdnFile", "file_token" => token,
-                                                             "request_token" => result["request_token"])))
+          "request_token" => result["request_token"])))
         result = @client.call_cdn(@cdn["dc_id"], request)
         raise Error, "the CDN still does not have the file after its reupload" unless result.is?("upload.cdnFile")
       end
@@ -633,13 +629,9 @@ module Telethon
       data
     end
 
-    def master(request)
-      @master_dc ? @client.call_on(@master_dc, request) : @client.call(request)
-    end
+    def master(request) = @master_dc ? @client.call_on(@master_dc, request) : @client.call(request)
 
-    def add_hashes(hashes)
-      hashes.each { |h| @hashes[h["offset"]] = h }
-    end
+    def add_hashes(hashes) = hashes.each { |h| @hashes[h["offset"]] = h }
 
     # Every hashed part of data must match its sha256; Telegram hashes files in parts (of 128 KB), so
     # a CDN download goes in whole parts.
@@ -647,9 +639,7 @@ module Telethon
       pos = 0
       while pos < data.bytesize
         at = offset + pos
-        unless @hashes[at]
-          add_hashes(master(TL.make("upload.getCdnFileHashes", "file_token" => @cdn["file_token"], "offset" => at)))
-        end
+        add_hashes(master(TL.make("upload.getCdnFileHashes", "file_token" => @cdn["file_token"], "offset" => at))) unless @hashes[at]
         hash = @hashes[at]
         raise Error, "Telegram gave no hash for the CDN file at offset #{at} (CDN downloads go in whole parts)" unless hash
 

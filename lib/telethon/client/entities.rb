@@ -80,7 +80,7 @@ module Telethon
       elsif peer <= -CHANNEL_BASE
         begin
           chats = call(TL.make("channels.getChannels",
-                               "id" => [TL.make("inputChannel", "channel_id" => -peer - CHANNEL_BASE, "access_hash" => 0)]))
+            "id" => [TL.make("inputChannel", "channel_id" => -peer - CHANNEL_BASE, "access_hash" => 0)]))
           return input_peer_for(chats["chats"][0])
         rescue RPCError => e
           raise unless e.name == "CHANNEL_INVALID"
@@ -89,13 +89,9 @@ module Telethon
       raise Error, "Could not find the input entity for #{peer}"
     end
 
-    def input_channel(peer)
-      TL.make("inputChannel", "channel_id" => peer["channel_id"], "access_hash" => peer["access_hash"])
-    end
+    def input_channel(peer) = TL.make("inputChannel", "channel_id" => peer["channel_id"], "access_hash" => peer["access_hash"])
 
-    def channel?(peer)
-      peer.is?("inputPeerChannel")
-    end
+    def channel?(peer) = peer.is?("inputPeerChannel")
 
     # Remembers the users and chats of an answer, as Telethon does with every result.
     def remember_entities(result)
@@ -157,7 +153,7 @@ module Telethon
       seen = 0
       loop do
         page = call(TL.make("messages.getDialogs", "offset_date" => offset_date, "offset_id" => offset_id,
-                                                   "offset_peer" => offset_peer, "limit" => 100, "hash" => 0))
+          "offset_peer" => offset_peer, "limit" => 100, "hash" => 0))
         dialogs = page["dialogs"] || []
         seen += dialogs.size
         break if dialogs.empty? || page.is?("messages.dialogs") || seen >= page["count"].to_i
@@ -190,7 +186,7 @@ module Telethon
       when "inputPeerSelf" then get_me
       when "inputPeerUser"
         call(TL.make("users.getUsers", "id" => [TL.make("inputUser", "user_id" => peer["user_id"],
-                                                                     "access_hash" => peer["access_hash"])]))[0]
+          "access_hash" => peer["access_hash"])]))[0]
       when "inputPeerChat"
         call(TL.make("messages.getChats", "id" => [peer["chat_id"]]))["chats"][0]
       else

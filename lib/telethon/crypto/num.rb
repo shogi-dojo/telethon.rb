@@ -60,7 +60,7 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Crypto::Buffers.blank(modulus.bytesize)
         TelethonNative.tn_bn_mod(out, Crypto::Buffers.of(value), value.bytesize, Crypto::Buffers.of(modulus),
-                                 modulus.bytesize)
+          modulus.bytesize)
         Crypto::Buffers.read(out, modulus.bytesize)
       else
         from_int(int(value) % int(modulus), modulus.bytesize)
@@ -72,7 +72,7 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Crypto::Buffers.blank(size)
         TelethonNative.tn_bn_mul(out, Crypto::Buffers.of(left), left.bytesize, Crypto::Buffers.of(right),
-                                 right.bytesize)
+          right.bytesize)
         Crypto::Buffers.read(out, size)
       else
         from_int(int(left) * int(right), size)
@@ -84,7 +84,7 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Crypto::Buffers.blank(size)
         TelethonNative.tn_bn_add(out, Crypto::Buffers.of(left), left.bytesize, Crypto::Buffers.of(right),
-                                 right.bytesize)
+          right.bytesize)
         Crypto::Buffers.read(out, size)
       else
         from_int(int(left) + int(right), size)
@@ -111,8 +111,8 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Crypto::Buffers.blank(modulus.bytesize)
         status = TelethonNative.tn_bn_modpow(out, Crypto::Buffers.of(base), base.bytesize,
-                                             Crypto::Buffers.of(exponent), exponent.bytesize,
-                                             Crypto::Buffers.of(modulus), modulus.bytesize)
+          Crypto::Buffers.of(exponent), exponent.bytesize,
+          Crypto::Buffers.of(modulus), modulus.bytesize)
         raise ArgumentError, "modpow needs an odd modulus" if status.negative?
 
         Crypto::Buffers.read(out, modulus.bytesize)
@@ -121,22 +121,14 @@ module Telethon
       end
     end
 
-    def mulmod(left, right, modulus)
-      mod(mul(left, right), modulus)
-    end
+    def mulmod(left, right, modulus) = mod(mul(left, right), modulus)
 
-    def addmod(left, right, modulus)
-      mod(add(left, right), modulus)
-    end
+    def addmod(left, right, modulus) = mod(add(left, right), modulus)
 
     # (left - right) mod modulus, for any left and right.
-    def submod(left, right, modulus)
-      mod(sub(add(mod(left, modulus), modulus), mod(right, modulus)), modulus)
-    end
+    def submod(left, right, modulus) = mod(sub(add(mod(left, modulus), modulus), mod(right, modulus)), modulus)
 
-    def int(bytes)
-      bytes.empty? ? 0 : bytes.unpack1("H*").to_i(16)
-    end
+    def int(bytes) = bytes.empty? ? 0 : bytes.unpack1("H*").to_i(16)
 
     # The two prime factors of the 64-bit pq of the auth-key exchange, smaller first.
     def factor(pq)

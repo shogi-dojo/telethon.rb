@@ -10,9 +10,7 @@ RT = Telethon::CLI::RichText unless defined?(RT)
 module RichTextTestHelper
   module_function
 
-  def ent(name, offset, length, extra = {})
-    TL.make(name, { "offset" => offset, "length" => length }.merge(extra))
-  end
+  def ent(name, offset, length, extra = {}) = TL.make(name, { "offset" => offset, "length" => length }.merge(extra))
 
   def summary(entities)
     entities.map do |e|
@@ -33,9 +31,9 @@ A.test("RichText.format renders plain, html, and markdown and handles empty text
   ]
   A.assert_equal "Hello world link", RT.format(text, entities, "plain")
   A.assert_equal "<u>Hello</u> <strong>world</strong> <a href=\"https://example.com\">link</a>",
-                 RT.format(text, entities, "html")
+    RT.format(text, entities, "html")
   A.assert_equal "Hello **world** [link](https://example.com)",
-                 RT.format(text, entities, "markdown")
+    RT.format(text, entities, "markdown")
   A.assert_equal "", RT.format("", entities, "html")
   A.assert_equal "", RT.format(nil, entities, "markdown")
 end
@@ -54,19 +52,19 @@ A.test("RichText.serialize_entities and parse_entities_json round-trip TL entiti
   A.assert_equal serialized, RT.parse_entities_json(JSON.generate(serialized))
 
   bad_json = begin
-               RT.parse_entities_json("{nope")
-               nil
-             rescue Telethon::CLI::UsageError => e
-               e.message
-             end
+    RT.parse_entities_json("{nope")
+    nil
+  rescue Telethon::CLI::UsageError => e
+    e.message
+  end
   A.assert bad_json && bad_json.include?("invalid --entities JSON"), bad_json
 
   not_array = begin
-                RT.parse_entities_json("{}")
-                nil
-              rescue Telethon::CLI::UsageError => e
-                e.message
-              end
+    RT.parse_entities_json("{}")
+    nil
+  rescue Telethon::CLI::UsageError => e
+    e.message
+  end
   A.assert not_array && not_array.include?("JSON array"), not_array
 end
 
@@ -105,11 +103,11 @@ A.test("RichText.replace shifts surrounding entities, keeps style on exact match
 
   # Missing needle raises ArgumentError.
   err = begin
-          RT.replace("hello", [], "missing", "x")
-          nil
-        rescue ArgumentError => e
-          e.message
-        end
+    RT.replace("hello", [], "missing", "x")
+    nil
+  rescue ArgumentError => e
+    e.message
+  end
   A.assert err && err.include?("text not found"), err
 end
 
@@ -171,7 +169,7 @@ A.test("RichText.preserve_entities shifts formatting across inserted/deleted lin
 
   # Swapping emojis that share a UTF-16 high surrogate (😀 U+1F600 -> 😁 U+1F601) never splits the surrogate pair.
   e_merged = RT.preserve_entities("😀 hi", [RTH.ent("messageEntityBold", 0, 2), RTH.ent("messageEntityUnderline", 3, 2)],
-                                  "😁 hi", [])
+    "😁 hi", [])
   A.assert_equal [
     ["messageEntityBold", 0, 2],
     ["messageEntityUnderline", 3, 2]

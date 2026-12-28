@@ -11,9 +11,7 @@ module Telethon
 
       def build_request(method_name, json_text, client)
         ctor = TL.schema.named(method_name)
-        unless ctor && ctor.function
-          raise UsageError, "unknown TL method #{method_name.inspect} in layer #{TL::LAYER}"
-        end
+        raise UsageError, "unknown TL method #{method_name.inspect} in layer #{TL::LAYER}" unless ctor && ctor.function
 
         raw = parse_json_object(json_text)
         build_object(ctor, raw, client)
@@ -22,10 +20,10 @@ module Telethon
       def parse_json_object(json_text)
         text = json_text.nil? || json_text.empty? ? "{}" : json_text
         parsed = begin
-                   JSON.parse(text)
-                 rescue JSON::ParserError => e
-                   raise UsageError, "invalid JSON arguments: #{e.message}"
-                 end
+          JSON.parse(text)
+        rescue JSON::ParserError => e
+          raise UsageError, "invalid JSON arguments: #{e.message}"
+        end
         raise UsageError, "JSON arguments must be an object ({...})" unless parsed.is_a?(Hash)
 
         parsed
@@ -62,11 +60,10 @@ module Telethon
         when "string" then ""
         when "bytes" then "".b
         else
-          if param.type.start_with?("Vector<") || param.type.start_with?("vector<")
-            []
-          else
-            raise UsageError, "missing required field #{where} (#{param.type})"
-          end
+          raise UsageError, "missing required field #{where} (#{param.type})" unless param.type.start_with?("Vector<", "vector<")
+
+          []
+
         end
       end
 
@@ -91,6 +88,7 @@ module Telethon
           elsif type == "int256" && bytes.bytesize != 32
             raise UsageError, "#{where} must decode to 32 bytes"
           end
+
           bytes
         when "InputPeer"
           return client.get_input_entity(value) if value.is_a?(String) || value.is_a?(Integer)
@@ -99,9 +97,8 @@ module Telethon
         when "InputChannel"
           if value.is_a?(String) || value.is_a?(Integer)
             peer = client.get_input_entity(value)
-            unless Client.entity_type(peer) == :channel
-              raise UsageError, "#{where}: #{value.inspect} is not a channel"
-            end
+            raise UsageError, "#{where}: #{value.inspect} is not a channel" unless Client.entity_type(peer) == :channel
+
             return TL.make("inputChannel", "channel_id" => peer["channel_id"], "access_hash" => peer["access_hash"])
           end
           coerce_object(value, type, where, client)
@@ -116,7 +113,7 @@ module Telethon
           end
           coerce_object(value, type, where, client)
         else
-          if type.start_with?("Vector<") || type.start_with?("vector<")
+          if type.start_with?("Vector<", "vector<")
             raise UsageError, "#{where} must be a JSON array" unless value.is_a?(Array)
 
             inner = type[7, type.size - 8]
@@ -155,7 +152,7 @@ module Telethon
 
         std = cleaned.tr("-_", "+/")
         pad = (4 - (std.bytesize % 4)) % 4
-        std = "#{std}#{'=' * pad}" if pad.positive?
+        std = "#{std}#{"=" * pad}" if pad.positive?
         std.unpack1("m0")
       end
 

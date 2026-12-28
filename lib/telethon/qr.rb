@@ -47,13 +47,9 @@ module Telethon
       end
     end
 
-    def dark?(row, col)
-      @modules[row][col] == 1
-    end
+    def dark?(row, col) = @modules[row][col] == 1
 
-    def rows
-      @modules
-    end
+    def rows = @modules
 
     # Two module rows per text line, as qrcode's print_ascii(invert=True) draws them for a dark terminal.
     def to_terminal(border: 1)
@@ -81,13 +77,9 @@ module Telethon
       @modules[row][col]
     end
 
-    def data_codewords(version)
-      BLOCKS[version][1].sum { |count, size| count * size }
-    end
+    def data_codewords(version) = BLOCKS[version][1].sum { |count, size| count * size }
 
-    def capacity(version)
-      data_codewords(version) - (version < 10 ? 2 : 3)
-    end
+    def capacity(version) = data_codewords(version) - (version < 10 ? 2 : 3)
 
     # The data and error-correction codewords, interleaved, as a bit array.
     def codewords(data)
@@ -206,7 +198,7 @@ module Telethon
 
           (-2..2).each do |dr|
             (-2..2).each do |dc|
-              set.call(r + dr, c + dc, [dr.abs, dc.abs].max != 1 ? 1 : 0)
+              set.call(r + dr, c + dc, [dr.abs, dc.abs].max == 1 ? 0 : 1)
             end
           end
         end

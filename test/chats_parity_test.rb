@@ -20,7 +20,7 @@ def ch_py(value)
   when nil then "None"
   when true then "True"
   when false then "False"
-  when String then "'#{value.gsub('\\', '\\\\\\\\').gsub("'", "\\\\'").gsub("\n", '\\n')}'"
+  when String then "'#{value.gsub("\\", "\\\\\\\\").gsub("'", "\\\\'").gsub("\n", '\\n')}'"
   else value.to_s
   end
 end
@@ -43,7 +43,7 @@ class ChatsSender
   end
 
   def call(request)
-    @log << "#{@tag} #{TL.encode(request).unpack1('H*')}"
+    @log << "#{@tag} #{TL.encode(request).unpack1("H*")}"
     raise Telethon::Error, "no answer left for #{request.name}" if @answers.empty?
 
     answer = @answers.shift
@@ -57,9 +57,7 @@ class ChatsSender
     ch_unhex(answer)
   end
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
@@ -109,7 +107,7 @@ def ch_run(name, client)
   when "admin log" then client.get_admin_log(p["group"])
   when "admin log filtered"
     client.get_admin_log(p["group"], limit: 2, search: "x", admins: p["alice"], join: true, ban: true, restrict: true,
-                                     max_id: 100, min_id: 1)
+      max_id: 100, min_id: 1)
   when "admin log paged" then client.get_admin_log(p["group"], limit: 101)
   when "photos user" then client.get_profile_photos(p["alice"])
   when "photos user slice" then client.get_profile_photos(p["alice"], offset: 1, max_id: 9)
@@ -229,20 +227,20 @@ def ch_describe(value)
     e = value
     flags = ADMIN_LOG_FLAGS.select { |n| ch_flag(e, n) }
     ["event id=#{e.id} date=#{ch_py(e.date)} user=#{ch_py(e.user_id)} input_user=#{ch_hex(e.input_user)} " \
-     "flags=#{flags.join(',')}",
-     "old=#{ch_describe(e.old).join(' ')}", "new=#{ch_describe(e.new).join(' ')}"]
+     "flags=#{flags.join(",")}",
+     "old=#{ch_describe(e.old).join(" ")}", "new=#{ch_describe(e.new).join(" ")}"]
   when Telethon::Message
     ["message id=#{value.id} chat=#{ch_py(value.chat_id)} sender=#{ch_py(value.sender_id)} " \
      "text=#{ch_py(value.text)} out=#{ch_py(value.out?)}"]
   when Telethon::ParticipantPermissions
-    ["permissions #{PERMISSION_NAMES.map { |n| "#{n}=#{ch_py(ch_permission(value, n))}" }.join(' ')}"]
+    ["permissions #{PERMISSION_NAMES.map { |n| "#{n}=#{ch_py(ch_permission(value, n))}" }.join(" ")}"]
   when Telethon::TotalList
     value.flat_map { |v| ch_describe(v) } + ["total=#{ch_py(value.total)}"]
   when Array then value.flat_map { |v| ch_describe(v) }
   when TL::Object
     if value.is?("user")
       participant = value.participant
-      ["user id=#{value['id']} participant=#{participant.nil? ? 'None' : ch_hex(participant)}"]
+      ["user id=#{value["id"]} participant=#{participant.nil? ? "None" : ch_hex(participant)}"]
     else
       ["#{ch_class(value.name)} #{ch_hex(value)}"]
     end
@@ -252,9 +250,7 @@ end
 
 # Where the port answers apart from Telethon (DEVELOPING.md): kick_participant answers nil when the
 # answer has no new message, where Telethon answers an empty dict.
-def ch_as_port_gives(lines)
-  lines.map { |line| line == "dict 0" ? "None" : line }
-end
+def ch_as_port_gives(lines) = lines.map { |line| line == "dict 0" ? "None" : line }
 
 CHF::CALLS.each do |name, answers, requests, want|
   A.test("chat call like Telethon's: #{name}") do

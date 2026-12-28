@@ -7,13 +7,9 @@ module Telethon
     module_function
 
     # AES-256-IGE, which MTProto encrypts every message with. iv is 32 bytes.
-    def ige_encrypt(data, key, iv)
-      ige(data, key, iv, true)
-    end
+    def ige_encrypt(data, key, iv) = ige(data, key, iv, true)
 
-    def ige_decrypt(data, key, iv)
-      ige(data, key, iv, false)
-    end
+    def ige_decrypt(data, key, iv) = ige(data, key, iv, false)
 
     def ige(data, key, iv, encrypt)
       raise ArgumentError, "IGE data must be a multiple of 16 bytes" unless (data.bytesize % 16).zero?
@@ -21,7 +17,7 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Buffers.blank(data.bytesize)
         TelethonNative.tn_aes_ige(out, Buffers.of(data), data.bytesize, Buffers.of(key), Buffers.of(iv),
-                                  encrypt ? 1 : 0)
+          encrypt ? 1 : 0)
         Buffers.read(out, data.bytesize)
       else
         ige_openssl(data, key, iv, encrypt)

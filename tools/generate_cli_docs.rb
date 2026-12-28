@@ -89,14 +89,14 @@ module CliDocsGenerator
           lines << "```"
           lines << ""
         end
-        if entry[:example]
-          lines << "**Example**"
-          lines << ""
-          lines << "```sh"
-          lines << entry[:example]
-          lines << "```"
-          lines << ""
-        end
+        next unless entry[:example]
+
+        lines << "**Example**"
+        lines << ""
+        lines << "```sh"
+        lines << entry[:example]
+        lines << "```"
+        lines << ""
       end
     end
 

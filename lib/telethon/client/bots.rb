@@ -8,8 +8,8 @@ module Telethon
       bot_user = Client.input_user(get_input_entity(bot))
       peer = entity ? get_input_entity(entity) : TL.make("inputPeerEmpty")
       result = call(TL.make("messages.getInlineBotResults",
-                            "bot" => bot_user, "peer" => peer, "query" => query,
-                            "offset" => offset || "", "geo_point" => geo_point))
+        "bot" => bot_user, "peer" => peer, "query" => query,
+        "offset" => offset || "", "geo_point" => geo_point))
       InlineResults.new(self, result, entity: entity ? peer : nil)
     end
 

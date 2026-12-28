@@ -5,17 +5,18 @@ module Telethon
     # Telethon's events.InlineQuery: fires when a user queries a bot inline (updateBotInlineQuery).
     class InlineQuery < Builder
       def initialize(users: nil, blacklist_users: false, func: nil, pattern: nil)
-        super(chats: users, blacklist_chats: blacklist_users, func: func)
-        if !pattern.nil? && !pattern.is_a?(String) && !pattern.is_a?(Regexp) && !pattern.is_a?(Proc)
-          raise ArgumentError, "Invalid pattern type given"
-        end
-        @pattern_regexp = pattern.is_a?(String) ? Regexp.new(pattern) : (pattern.is_a?(Regexp) ? pattern : nil)
+        super(chats: users, blacklist_chats: blacklist_users, func:)
+        raise ArgumentError, "Invalid pattern type given" if !pattern.nil? && !pattern.is_a?(String) && !pattern.is_a?(Regexp) && !pattern.is_a?(Proc)
+
+        @pattern_regexp = if pattern.is_a?(String)
+                            Regexp.new(pattern)
+                          else
+                            (pattern.is_a?(Regexp) ? pattern : nil)
+                          end
         @pattern_proc = pattern.is_a?(Proc) ? pattern : nil
       end
 
-      def kind
-        "InlineQuery"
-      end
+      def kind = "InlineQuery"
 
       def build(update, _self_id)
         return nil unless update.is?("updateBotInlineQuery")
@@ -42,8 +43,6 @@ module Telethon
         m && m.begin(0).zero? ? m : nil
       end
 
-      public
-
       class Event < Common
         attr_reader :query
         attr_accessor :pattern_match
@@ -56,41 +55,23 @@ module Telethon
           @answered = false
         end
 
-        def kind
-          "InlineQuery"
-        end
+        def kind = "InlineQuery"
 
-        def id
-          @query["query_id"]
-        end
+        def id = @query["query_id"]
 
-        def text
-          @query["query"]
-        end
+        def text = @query["query"]
 
-        def offset
-          @query["offset"]
-        end
+        def offset = @query["offset"]
 
-        def geo
-          @query["geo"]
-        end
+        def geo = @query["geo"]
 
-        def sender_id
-          @query["user_id"]
-        end
+        def sender_id = @query["user_id"]
 
-        def sender
-          @entities[sender_id]
-        end
+        def sender = @entities[sender_id]
 
-        def get_sender
-          @sender ||= sender || @client.get_entity(sender_id)
-        end
+        def get_sender = @sender ||= sender || @client.get_entity(sender_id)
 
-        def builder
-          InlineBuilder.new(@client)
-        end
+        def builder = InlineBuilder.new(@client)
 
         def answer(results = nil, cache_time: 0, gallery: false, next_offset: nil,
                    private: false, switch_pm: nil, switch_pm_param: "")
@@ -99,10 +80,10 @@ module Telethon
           @answered = true
           pm = switch_pm ? TL.make("inlineBotSwitchPM", "text" => switch_pm, "start_param" => switch_pm_param) : nil
           @client.call(TL.make("messages.setInlineBotResults",
-                               "query_id" => id, "results" => results || [],
-                               "cache_time" => cache_time, "gallery" => gallery ? true : false,
-                               "next_offset" => next_offset, "private" => private ? true : false,
-                               "switch_pm" => pm))
+            "query_id" => id, "results" => results || [],
+            "cache_time" => cache_time, "gallery" => gallery ? true : false,
+            "next_offset" => next_offset, "private" => private ? true : false,
+            "switch_pm" => pm))
         end
       end
     end

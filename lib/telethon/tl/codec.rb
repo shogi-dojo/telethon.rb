@@ -18,9 +18,7 @@ module Telethon
 
     module_function
 
-    def schema
-      @schema ||= Schema.new(SCHEMA_TEXT, LAYER)
-    end
+    def schema = @schema ||= Schema.new(SCHEMA_TEXT, LAYER)
 
     # A new object of a constructor or function, checking the name against the schema.
     def make(name, fields = {})
@@ -36,9 +34,7 @@ module Telethon
       writer.to_s
     end
 
-    def decode(data)
-      read_boxed(Reader.new(data))
-    end
+    def decode(data) = read_boxed(Reader.new(data))
 
     def write_object(writer, object, boxed)
       ctor = schema.named(object.name)
@@ -87,7 +83,7 @@ module Telethon
       when "string", "bytes" then writer.tl_bytes(value)
       when "Bool" then writer.uint(value ? BOOL_TRUE : BOOL_FALSE)
       else
-        if type.start_with?("Vector<") || type.start_with?("vector<")
+        if type.start_with?("Vector<", "vector<")
           writer.uint(VECTOR_ID) if type.start_with?("V")
           inner = type[7, type.size - 8]
           writer.int(value.size)
@@ -100,9 +96,7 @@ module Telethon
       end
     end
 
-    def raw_bytes?(value)
-      value.is_a?(String)
-    end
+    def raw_bytes?(value) = value.is_a?(String)
 
     # A bare type is written without its constructor id: lowercase names other than the primitives.
     def bare?(type)
@@ -163,7 +157,7 @@ module Telethon
       when "Bool" then reader.uint == BOOL_TRUE
       when "true" then true
       else
-        if type.start_with?("Vector<") || type.start_with?("vector<")
+        if type.start_with?("Vector<", "vector<")
           if type.start_with?("V")
             id = reader.uint
             raise ReadError, format("expected a vector, got 0x%08x", id) unless id == VECTOR_ID

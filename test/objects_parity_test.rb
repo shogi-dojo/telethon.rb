@@ -19,8 +19,8 @@ def pyv(value)
   when nil then "None"
   when true then "True"
   when false then "False"
-  when String then "'#{value.gsub('\\', '\\\\\\\\').gsub("'", "\\\\'").gsub("\n", '\\n')}'"
-  when Array then "[#{value.map { |v| pyv(v) }.join(', ')}]"
+  when String then "'#{value.gsub("\\", "\\\\\\\\").gsub("'", "\\\\'").gsub("\n", '\\n')}'"
+  when Array then "[#{value.map { |v| pyv(v) }.join(", ")}]"
   else value.to_s
   end
 end
@@ -48,9 +48,7 @@ end
 
 # Telethon closes a <pre> with "{}\n    </code>\n</pre>", a format string it never formats; the port
 # leaves the "{}" out (DEVELOPING.md).
-def html_as_port_gives(want)
-  want.gsub("{}\n    </code>\n</pre>", "\n    </code>\n</pre>")
-end
+def html_as_port_gives(want) = want.gsub("{}\n    </code>\n</pre>", "\n    </code>\n</pre>")
 
 O::UNPARSE.each do |name, text, hexes, markdown, html|
   A.test("unparse like Telethon's: #{name}") do
@@ -77,9 +75,7 @@ def ob_known
   map
 end
 
-def pid(entity)
-  entity.nil? ? nil : Telethon::Client.peer_id(entity)
-end
+def pid(entity) = entity.nil? ? nil : Telethon::Client.peer_id(entity)
 
 KINDS = %w[photo document web_preview audio voice video video_note gif sticker contact game geo invoice poll venue
            dice].freeze
@@ -132,11 +128,11 @@ def describe_message(m)
     "sender=#{pyv(pid(m.sender))} chat=#{pyv(pid(m.chat))} via=#{pyv(pid(m.via_bot))} " \
       "reply_chat=#{pyv(pid(m.reply_to_chat))} reply_sender=#{pyv(pid(m.reply_to_sender))} " \
       "linked=#{pyv(pid(m.linked_chat))} actions=#{pyv(actions)}",
-    "kinds=#{kinds_of(m).join(',')}",
+    "kinds=#{kinds_of(m).join(",")}",
     "file #{files}",
     "forward #{fwds}",
-    "to_id=#{ob_hex(m.to_id)} input_sender=#{m.input_sender ? ob_hex(m.input_sender) : 'None'} " \
-      "input_chat=#{m.input_chat ? ob_hex(m.input_chat) : 'None'}",
+    "to_id=#{ob_hex(m.to_id)} input_sender=#{m.input_sender ? ob_hex(m.input_sender) : "None"} " \
+      "input_chat=#{m.input_chat ? ob_hex(m.input_chat) : "None"}",
     "entities_text=#{pyv(texts)}"
   ]
 end
@@ -146,9 +142,7 @@ end
 # alike.
 SELF_AS_USER = ob_hex(TL.make("inputPeerUser", "user_id" => O::SELF_ID, "access_hash" => 8))
 
-def message_as_port_gives(line)
-  line.gsub(SELF_AS_USER, ob_hex(TL.make("inputPeerSelf")))
-end
+def message_as_port_gives(line) = line.gsub(SELF_AS_USER, ob_hex(TL.make("inputPeerSelf")))
 
 O::MESSAGES.each do |name, hexed, want|
   A.test("message like Telethon's: #{name}") do
@@ -183,9 +177,7 @@ end
 class ObjectsSender
   attr_reader :requests
 
-  def initialize
-    @requests = []
-  end
+  def initialize = @requests = []
 
   def make(name, fields = {}) = TL.make(name, fields)
 
@@ -194,22 +186,18 @@ class ObjectsSender
     answer_for(request)
   end
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 
-  def date
-    1_795_953_600
-  end
+  def date = 1_795_953_600
 
   def answer_for(request)
     case request.name
     when "messages.sendMessage", "messages.forwardMessages", "messages.sendMedia"
       if request.name == "messages.sendMessage" && request["peer"].is?("inputPeerUser")
         return make("updateShortSentMessage", "id" => 2000, "pts" => 1, "pts_count" => 1, "date" => date, "out" => true,
-                                              "entities" => request["entities"])
+          "entities" => request["entities"])
       end
       rnds = request["random_id"].is_a?(Array) ? request["random_id"] : [request["random_id"]]
       to = request.name == "messages.forwardMessages" ? request["to_peer"] : request["peer"]
@@ -221,28 +209,28 @@ class ObjectsSender
         text = request["message"]
         text = "fwd #{i}" if text.nil? || text.empty?
         updates << make("updateNewChannelMessage",
-                        "message" => make("message", "id" => id, "peer_id" => peer, "date" => date, "message" => text,
-                                                     "out" => true, "entities" => request["entities"],
-                                                     "from_id" => make("peerUser", "user_id" => O::SELF_ID)),
-                        "pts" => 10 + i, "pts_count" => 1)
+          "message" => make("message", "id" => id, "peer_id" => peer, "date" => date, "message" => text,
+            "out" => true, "entities" => request["entities"],
+            "from_id" => make("peerUser", "user_id" => O::SELF_ID)),
+          "pts" => 10 + i, "pts_count" => 1)
       end
       make("updates", "updates" => updates, "users" => [ob_unhex(O::USERS[3])], "chats" => [ob_unhex(O::CHATS[1])],
-                      "date" => date, "seq" => 0)
+        "date" => date, "seq" => 0)
     when "messages.editMessage"
       edited = make("message", "id" => request["id"], "peer_id" => make("peerChannel", "channel_id" => request["peer"]["channel_id"]),
-                               "date" => date, "message" => request["message"], "out" => true,
-                               "entities" => request["entities"], "edit_date" => date)
+        "date" => date, "message" => request["message"], "out" => true,
+        "entities" => request["entities"], "edit_date" => date)
       make("updates", "updates" => [make("updateEditChannelMessage", "message" => edited, "pts" => 20, "pts_count" => 1)],
-                      "users" => [], "chats" => [ob_unhex(O::CHATS[1])], "date" => date, "seq" => 0)
+        "users" => [], "chats" => [ob_unhex(O::CHATS[1])], "date" => date, "seq" => 0)
     when "messages.updatePinnedMessage"
       return make("updates", "updates" => [], "users" => [], "chats" => [], "date" => date, "seq" => 0) if request["unpin"]
 
       service = make("messageService", "id" => 3000, "peer_id" => make("peerChannel", "channel_id" => request["peer"]["channel_id"]),
-                                       "date" => date, "out" => true, "from_id" => make("peerUser", "user_id" => O::SELF_ID),
-                                       "action" => make("messageActionPinMessage"),
-                                       "reply_to" => make("messageReplyHeader", "reply_to_msg_id" => request["id"]))
+        "date" => date, "out" => true, "from_id" => make("peerUser", "user_id" => O::SELF_ID),
+        "action" => make("messageActionPinMessage"),
+        "reply_to" => make("messageReplyHeader", "reply_to_msg_id" => request["id"]))
       make("updates", "updates" => [make("updateNewChannelMessage", "message" => service, "pts" => 30, "pts_count" => 1)],
-                      "users" => [], "chats" => [ob_unhex(O::CHATS[1])], "date" => date, "seq" => 0)
+        "users" => [], "chats" => [ob_unhex(O::CHATS[1])], "date" => date, "seq" => 0)
     when "messages.unpinAllMessages", "messages.readMentions"
       make("messages.affectedHistory", "pts" => 40, "pts_count" => 1, "offset" => 0)
     when "channels.readHistory" then true
@@ -269,7 +257,7 @@ def run_call(name, client)
   when "send mention" then client.send_message(GROUP_PEER, "hey [Alice](tg://user?id=11) and [nobody](tg://user?id=77)")
   when "send html"
     client.send_message(GROUP_PEER, "<b>hi</b> <code>x</code>", parse_mode: "html", link_preview: false, silent: true,
-                                                                reply_to: 5)
+      reply_to: 5)
   when "send plain" then client.send_message(GROUP_PEER, "**raw**", parse_mode: nil)
   when "send entities"
     client.send_message(GROUP_PEER, "given", formatting_entities: [TL.make("messageEntityItalic", "offset" => 0, "length" => 5)])
@@ -301,7 +289,7 @@ def in_telethon_form(request, drawn)
       next e unless e.is?("inputMessageEntityMentionName") && user.is?("inputUser")
 
       TL.make(e.name, "offset" => e["offset"], "length" => e["length"],
-                      "user_id" => TL.make("inputPeerUser", "user_id" => user["user_id"], "access_hash" => user["access_hash"]))
+        "user_id" => TL.make("inputPeerUser", "user_id" => user["user_id"], "access_hash" => user["access_hash"]))
     end
   end
   TL.make(request.name, fields)

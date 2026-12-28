@@ -15,9 +15,7 @@ module Telethon
 
     # The tg://login URL of a QR login token: base64url without padding. Not with the base64 library,
     # which is no default gem since Ruby 3.4.
-    def self.login_url(token)
-      "tg://login?token=#{[token].pack("m0").tr("+/", "-_").delete("=")}"
-    end
+    def self.login_url(token) = "tg://login?token=#{[token].pack("m0").tr("+/", "-_").delete("=")}"
 
     def self.code_delivery(sent_code)
       type = sent_code["type"]
@@ -62,7 +60,7 @@ module Telethon
       end
 
       if bot_token
-        sign_in(bot_token: bot_token)
+        sign_in(bot_token:)
         return self
       end
 
@@ -91,13 +89,11 @@ module Telethon
         if password_proc
           pw_attempts = 0
           loop do
-            begin
-              check_password(password_proc.call.to_s)
-              break
-            rescue PasswordHashInvalidError => e
-              pw_attempts += 1
-              raise e if pw_attempts >= max_attempts
-            end
+            check_password(password_proc.call.to_s)
+            break
+          rescue PasswordHashInvalidError => e
+            pw_attempts += 1
+            raise e if pw_attempts >= max_attempts
           end
         elsif password_str && !password_str.empty?
           check_password(password_str)
@@ -113,27 +109,25 @@ module Telethon
     def send_code(phone, force_sms: false)
       _ = force_sms
       call(TL.make("auth.sendCode", "phone_number" => phone, "api_id" => @api_id, "api_hash" => @api_hash,
-                                    "settings" => TL.make("codeSettings")))
+        "settings" => TL.make("codeSettings")))
     end
 
-    def resend_code(phone, phone_code_hash)
-      call(TL.make("auth.resendCode", "phone_number" => phone, "phone_code_hash" => phone_code_hash))
-    end
+    def resend_code(phone, phone_code_hash) = call(TL.make("auth.resendCode", "phone_number" => phone, "phone_code_hash" => phone_code_hash))
 
     # Signs in as a user (phone, code, phone_code_hash; or password: for 2FA) or as a bot (bot_token:).
     # Keeps positional sign_in(phone, code, phone_code_hash) working.
     def sign_in(phone = nil, code = nil, phone_code_hash = nil, password: nil, bot_token: nil)
       if bot_token
         return logged_in(call(TL.make("auth.importBotAuthorization", "flags" => 0, "api_id" => @api_id,
-                                                                     "api_hash" => @api_hash,
-                                                                     "bot_auth_token" => bot_token)))
+          "api_hash" => @api_hash,
+          "bot_auth_token" => bot_token)))
       end
       return check_password(password) if password
 
       raise ArgumentError, "provide phone, code and phone_code_hash, or bot_token:, or password:" if phone.nil? || code.nil? || phone_code_hash.nil?
 
       logged_in(call(TL.make("auth.signIn", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
-                                            "phone_code" => code.to_s)))
+        "phone_code" => code.to_s)))
     end
 
     def check_password(password)
@@ -150,7 +144,7 @@ module Telethon
 
       rand_a = @random_source ? random_bytes(Crypto::SRP::SIZE) : nil
       a, m1 = Crypto::SRP.compute(salt1: algo["salt1"], salt2: algo["salt2"], g: algo["g"], p: algo["p"],
-                                  srp_b: info["srp_B"], password: password, random_a: rand_a)
+        srp_b: info["srp_B"], password:, random_a: rand_a)
       TL.make("inputCheckPasswordSRP", "srp_id" => info["srp_id"], "A" => a, "M1" => m1)
     end
 
@@ -191,7 +185,7 @@ module Telethon
                    algo = pwd["current_algo"]
                    rand_a = @random_source ? random_bytes(Crypto::SRP::SIZE) : nil
                    a, m1 = Crypto::SRP.compute(salt1: algo["salt1"], salt2: algo["salt2"], g: algo["g"], p: algo["p"],
-                                               srp_b: pwd["srp_B"], password: current_password, random_a: rand_a)
+                     srp_b: pwd["srp_B"], password: current_password, random_a: rand_a)
                    TL.make("inputCheckPasswordSRP", "srp_id" => pwd["srp_id"], "A" => a, "M1" => m1)
                  else
                    TL.make("inputCheckPasswordEmpty")
@@ -199,14 +193,14 @@ module Telethon
 
       new_hash = if new_password && !new_password.empty?
                    Crypto::SRP.compute_digest(salt1: new_algo["salt1"], salt2: new_algo["salt2"],
-                                              g: new_algo["g"], p: new_algo["p"], password: new_password)
+                     g: new_algo["g"], p: new_algo["p"], password: new_password)
                  else
                    "".b
                  end
 
       settings = TL.make("account.passwordInputSettings",
-                         "new_algo" => new_algo, "new_password_hash" => new_hash,
-                         "hint" => hint, "email" => email)
+        "new_algo" => new_algo, "new_password_hash" => new_hash,
+        "hint" => hint, "email" => email)
       begin
         call(TL.make("account.updatePasswordSettings", "password" => password, "new_settings" => settings))
       rescue EmailUnconfirmedError => e
@@ -240,15 +234,11 @@ module Telethon
       @session.bot ? true : false
     end
 
-    def bot?
-      is_bot
-    end
+    def bot? = is_bot
 
     # An auth.authorization, as signIn, checkPassword and a QR login answer: remembers the user.
     def logged_in(authorization)
-      if authorization.is?("auth.authorizationSignUpRequired")
-        raise Error, "this phone number has no Telegram account"
-      end
+      raise Error, "this phone number has no Telegram account" if authorization.is?("auth.authorizationSignUpRequired")
 
       user = authorization["user"]
       @session.user_id = user["id"]
@@ -272,17 +262,11 @@ module Telethon
         self
       end
 
-      def token
-        @response && @response["token"]
-      end
+      def token = @response && @response["token"]
 
-      def url
-        Client.login_url(@response["token"])
-      end
+      def url = Client.login_url(@response["token"])
 
-      def expires
-        @response["expires"]
-      end
+      def expires = @response["expires"]
 
       # Waits up to timeout seconds for the token to be accepted. Answers the user, or nil on timeout.
       # Raises RPCError SESSION_PASSWORD_NEEDED for an account with 2FA.
@@ -301,7 +285,7 @@ module Telethon
 
       def export_request
         TL.make("auth.exportLoginToken", "api_id" => @client.api_id, "api_hash" => @client.api_hash,
-                                         "except_ids" => @except_ids)
+          "except_ids" => @except_ids)
       end
 
       def finish(answer)
@@ -331,7 +315,7 @@ module Telethon
     # only the test data centers' numbers are expected to need here.
     def sign_up(phone, phone_code_hash, first_name, last_name = "")
       logged_in(call(TL.make("auth.signUp", "phone_number" => phone, "phone_code_hash" => phone_code_hash,
-                                            "first_name" => first_name, "last_name" => last_name)))
+        "first_name" => first_name, "last_name" => last_name)))
     end
 
     private

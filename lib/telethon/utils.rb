@@ -85,7 +85,7 @@ module Telethon
           attrs << TL.make("documentAttributeAudio", "duration" => 0, "voice" => file_type == 3)
         when 4, 13
           attrs << TL.make("documentAttributeVideo", "duration" => 0, "w" => 0, "h" => 0,
-                                                     "round_message" => file_type == 13)
+            "round_message" => file_type == 13)
         when 8
           attrs << TL.make("documentAttributeSticker", "alt" => "", "stickerset" => TL.make("inputStickerSetEmpty"))
         when 10
@@ -93,8 +93,8 @@ module Telethon
         end
 
         TL.make("document", "id" => media_id, "access_hash" => access_hash, "date" => 0,
-                            "mime_type" => "", "size" => 0, "dc_id" => dc_id,
-                            "attributes" => attrs, "file_reference" => "".b)
+          "mime_type" => "", "size" => 0, "dc_id" => dc_id,
+          "attributes" => attrs, "file_reference" => "".b)
       elsif (version == 2 && payload.bytesize == 44) || (version == 4 && (payload.bytesize == 49 || payload.bytesize == 77))
         if payload.bytesize == 77
           _file_type, dc_id = payload.byteslice(0, 8).unpack("l<l<")
@@ -104,10 +104,10 @@ module Telethon
         end
         return nil unless dc_id >= 1 && dc_id <= 5
 
-        size_type = (media_id != 0 || access_hash != 0) ? "s" : "x"
+        size_type = media_id != 0 || access_hash != 0 ? "s" : "x"
         TL.make("photo", "id" => media_id, "access_hash" => access_hash, "file_reference" => "".b,
-                         "date" => 0, "dc_id" => dc_id,
-                         "sizes" => [TL.make("photoSize", "type" => size_type, "w" => 0, "h" => 0, "size" => 0)])
+          "date" => 0, "dc_id" => dc_id,
+          "sizes" => [TL.make("photoSize", "type" => size_type, "w" => 0, "h" => 0, "size" => 0)])
       end
     end
 

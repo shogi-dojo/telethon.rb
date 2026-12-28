@@ -17,20 +17,18 @@ module Telethon
       "voice" => ["audio/ogg"]
     }.freeze
 
-    def initialize(client)
-      @client = client
-    end
+    def initialize(client) = @client = client
 
     def article(title, description = nil, url: nil, thumb: nil, content: nil,
                 id: nil, text: nil, parse_mode: :default, link_preview: true,
                 geo: nil, period: 60, contact: nil, game: false, buttons: nil)
-      msg = build_message(text: text, parse_mode: parse_mode, link_preview: link_preview,
-                          media: false, geo: geo, period: period, contact: contact,
-                          game: game, buttons: buttons)
+      msg = build_message(text:, parse_mode:, link_preview:,
+        media: false, geo:, period:, contact:,
+        game:, buttons:)
       result = TL.make("inputBotInlineResult",
-                       "id" => id || "", "type" => "article", "title" => title,
-                       "description" => description, "url" => url, "thumb" => thumb,
-                       "content" => content, "send_message" => msg)
+        "id" => id || "", "type" => "article", "title" => title,
+        "description" => description, "url" => url, "thumb" => thumb,
+        "content" => content, "send_message" => msg)
       result["id"] = Digest::SHA256.hexdigest(TL.encode(result)) if id.nil?
       result
     end
@@ -38,11 +36,11 @@ module Telethon
     def photo(file, id: nil, include_media: true, text: nil, parse_mode: :default, link_preview: true,
               geo: nil, period: 60, contact: nil, game: false, buttons: nil)
       fh = resolve_input_photo(file)
-      msg = build_message(text: text || "", parse_mode: parse_mode, link_preview: link_preview,
-                          media: include_media, geo: geo, period: period, contact: contact,
-                          game: game, buttons: buttons)
+      msg = build_message(text: text || "", parse_mode:, link_preview:,
+        media: include_media, geo:, period:, contact:,
+        game:, buttons:)
       result = TL.make("inputBotInlineResultPhoto",
-                       "id" => id || "", "type" => "photo", "photo" => fh, "send_message" => msg)
+        "id" => id || "", "type" => "photo", "photo" => fh, "send_message" => msg)
       result["id"] = Digest::SHA256.hexdigest(TL.encode(result)) if id.nil?
       result
     end
@@ -66,26 +64,26 @@ module Telethon
         type ||= "file"
       end
 
-      fh = resolve_input_document(file, mime_type: mime_type, attributes: attributes,
-                                        force_document: force_document, voice_note: voice_note,
-                                        video_note: video_note)
-      msg = build_message(text: text || "", parse_mode: parse_mode, link_preview: link_preview,
-                          media: include_media, geo: geo, period: period, contact: contact,
-                          game: game, buttons: buttons)
+      fh = resolve_input_document(file, mime_type:, attributes:,
+        force_document:, voice_note:,
+        video_note:)
+      msg = build_message(text: text || "", parse_mode:, link_preview:,
+        media: include_media, geo:, period:, contact:,
+        game:, buttons:)
       result = TL.make("inputBotInlineResultDocument",
-                       "id" => id || "", "type" => type, "title" => title,
-                       "description" => description, "document" => fh, "send_message" => msg)
+        "id" => id || "", "type" => type, "title" => title,
+        "description" => description, "document" => fh, "send_message" => msg)
       result["id"] = Digest::SHA256.hexdigest(TL.encode(result)) if id.nil?
       result
     end
 
     def game(short_name, id: nil, text: nil, parse_mode: :default, link_preview: true,
              geo: nil, period: 60, contact: nil, game: false, buttons: nil)
-      msg = build_message(text: text, parse_mode: parse_mode, link_preview: link_preview,
-                          media: false, geo: geo, period: period, contact: contact,
-                          game: game, buttons: buttons)
+      msg = build_message(text:, parse_mode:, link_preview:,
+        media: false, geo:, period:, contact:,
+        game:, buttons:)
       result = TL.make("inputBotInlineResultGame",
-                       "id" => id || "", "short_name" => short_name, "send_message" => msg)
+        "id" => id || "", "short_name" => short_name, "send_message" => msg)
       result["id"] = Digest::SHA256.hexdigest(TL.encode(result)) if id.nil?
       result
     end
@@ -111,11 +109,11 @@ module Telethon
         return Client.input_document(file["document"]) if file.is?("messageMediaDocument")
       end
       uploaded = @client.upload_file(file)
-      attrs, mime = Client.get_attributes(file, attributes: attributes, mime_type: mime_type,
-                                                force_document: force_document, voice_note: voice_note,
-                                                video_note: video_note)
+      attrs, mime = Client.get_attributes(file, attributes:, mime_type:,
+        force_document:, voice_note:,
+        video_note:)
       media = TL.make("inputMediaUploadedDocument", "file" => uploaded, "mime_type" => mime, "attributes" => attrs,
-                                                    "force_file" => force_document)
+        "force_file" => force_document)
       res = @client.call(TL.make("messages.uploadMedia", "peer" => TL.make("inputPeerSelf"), "media" => media))
       Client.input_document(res["document"])
     end
@@ -133,11 +131,11 @@ module Telethon
         msg_text, entities = @client.parse_message_text(text, parse_mode)
         if media
           TL.make("inputBotInlineMessageMediaAuto",
-                  "message" => msg_text, "entities" => entities, "reply_markup" => markup)
+            "message" => msg_text, "entities" => entities, "reply_markup" => markup)
         else
           TL.make("inputBotInlineMessageText",
-                  "message" => msg_text, "no_webpage" => !link_preview,
-                  "entities" => entities, "reply_markup" => markup)
+            "message" => msg_text, "no_webpage" => !link_preview,
+            "entities" => entities, "reply_markup" => markup)
         end
       elsif geo && geo.is_a?(TL::Object) && (geo.is?("inputGeoPoint") || geo.is?("geoPoint"))
         gp = geo.is?("inputGeoPoint") ? geo : Client.input_geo(geo)
@@ -145,14 +143,14 @@ module Telethon
       elsif geo && geo.is_a?(TL::Object) && (geo.is?("inputMediaVenue") || geo.is?("messageMediaVenue"))
         gp = geo.is?("inputMediaVenue") ? geo["geo_point"] : Client.input_geo(geo["geo"])
         TL.make("inputBotInlineMessageMediaVenue",
-                "geo_point" => gp, "title" => geo["title"], "address" => geo["address"],
-                "provider" => geo["provider"], "venue_id" => geo["venue_id"],
-                "venue_type" => geo["venue_type"], "reply_markup" => markup)
+          "geo_point" => gp, "title" => geo["title"], "address" => geo["address"],
+          "provider" => geo["provider"], "venue_id" => geo["venue_id"],
+          "venue_type" => geo["venue_type"], "reply_markup" => markup)
       elsif contact && contact.is_a?(TL::Object) && (contact.is?("inputMediaContact") || contact.is?("messageMediaContact"))
         TL.make("inputBotInlineMessageMediaContact",
-                "phone_number" => contact["phone_number"], "first_name" => contact["first_name"],
-                "last_name" => contact["last_name"], "vcard" => contact["vcard"],
-                "reply_markup" => markup)
+          "phone_number" => contact["phone_number"], "first_name" => contact["first_name"],
+          "last_name" => contact["last_name"], "vcard" => contact["vcard"],
+          "reply_markup" => markup)
       elsif game
         TL.make("inputBotInlineMessageGame", "reply_markup" => markup)
       else

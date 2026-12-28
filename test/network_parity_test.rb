@@ -47,7 +47,7 @@ A.test("ObfuscatedStream headers and encrypted frames match Telethon for abridge
   A.assert_equal NF.fetch("mt_abr_pkt"), nhex(enc_ma.update(NET::AbridgedCodec.new.encode_packet(SHORT_PKT)))
 
   hdr_md, enc_md, = NET::MTProxyStream.build_header("\xdd".b + mt_secret, 4,
-                                                    NET::RandomizedIntermediateCodec::OBFUSCATE_TAG, nf("mt_dd_random"))
+    NET::RandomizedIntermediateCodec::OBFUSCATE_TAG, nf("mt_dd_random"))
   A.assert_equal NF.fetch("mt_dd_header"), nhex(hdr_md)
   A.assert_equal NF.fetch("mt_dd_pkt"), nhex(enc_md.update(NET::IntermediateCodec.new.encode_packet(SHORT_PKT)))
 end

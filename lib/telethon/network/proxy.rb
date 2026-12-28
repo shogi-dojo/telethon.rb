@@ -52,7 +52,7 @@ module Telethon
         if scheme == "mtproxy" || scheme == "mtproto"
           raise ArgumentError, "MTProxy URL must include a secret (mtproxy://SECRET@host:port)" unless userinfo
 
-          Config.new(type: :mtproxy, host: host, port: port, secret: userinfo)
+          Config.new(type: :mtproxy, host:, port:, secret: userinfo)
         else
           user = nil
           pass = nil
@@ -61,7 +61,7 @@ module Telethon
             pass ||= ""
           end
           type = scheme.start_with?("socks5") ? :socks5 : :http
-          Config.new(type: type, host: host, port: port, username: user, password: pass)
+          Config.new(type:, host:, port:, username: user, password: pass)
         end
       end
 
@@ -75,14 +75,12 @@ module Telethon
                else
                  get.call(:secret) ? :mtproxy : raise(ArgumentError, "Unknown proxy type #{raw_type.inspect}")
                end
-        Config.new(type: type, host: get.call(:host) || get.call(:addr), port: get.call(:port),
-                   username: get.call(:username), password: get.call(:password), secret: get.call(:secret))
+        Config.new(type:, host: get.call(:host) || get.call(:addr), port: get.call(:port),
+          username: get.call(:username), password: get.call(:password), secret: get.call(:secret))
       end
 
       def parse_array(arr)
-        if arr.size == 3 && arr[0].is_a?(String) && arr[2].is_a?(String)
-          return Config.new(type: :mtproxy, host: arr[0], port: arr[1], secret: arr[2])
-        end
+        return Config.new(type: :mtproxy, host: arr[0], port: arr[1], secret: arr[2]) if arr.size == 3 && arr[0].is_a?(String) && arr[2].is_a?(String)
 
         raw_type = arr[0].to_s.downcase
         type = case raw_type
@@ -97,7 +95,7 @@ module Telethon
           # Telethon tuple: (type, host, port, rdns=True, username=None, password=None)
           user = arr[4]
           pass = arr[5]
-          Config.new(type: type, host: arr[1], port: arr[2], username: user, password: pass)
+          Config.new(type:, host: arr[1], port: arr[2], username: user, password: pass)
         end
       end
 
@@ -144,9 +142,7 @@ module Telethon
       end
 
       # Unpacks 4 bytes into dotted IPv4 text.
-      def unpack_ipv4(bytes)
-        bytes.unpack("C4").join(".")
-      end
+      def unpack_ipv4(bytes) = bytes.unpack("C4").join(".")
 
       # Unpacks 16 bytes into RFC 5952 compressed IPv6 text (matching Python ipaddress.compressed).
       def unpack_ipv6(bytes)
@@ -230,7 +226,7 @@ module Telethon
       # Runs an HTTP CONNECT tunnel handshake on an already-connected socket to proxy.
       def connect_http(socket, target_host, target_port, username: nil, password: nil)
         stream = SocketStream.new(socket, "http-proxy")
-        req = +"CONNECT #{target_host}:#{target_port} HTTP/1.1\r\nHost: #{target_host}:#{target_port}\r\n"
+        req = "CONNECT #{target_host}:#{target_port} HTTP/1.1\r\nHost: #{target_host}:#{target_port}\r\n"
         if username && !username.empty?
           cred = ["#{username}:#{password}"].pack("m0")
           req << "Proxy-Authorization: Basic #{cred}\r\n"
@@ -239,9 +235,7 @@ module Telethon
         stream.write(req.b)
 
         status_line = stream.read_line
-        unless status_line.match?(%r{\AHTTP/\d+\.\d+\s+200\b})
-          raise TransportError, "HTTP proxy CONNECT failed: #{status_line.strip}"
-        end
+        raise TransportError, "HTTP proxy CONNECT failed: #{status_line.strip}" unless status_line.match?(%r{\AHTTP/\d+\.\d+\s+200\b})
 
         loop do
           line = stream.read_line
@@ -255,9 +249,7 @@ module Telethon
       def normalize_mtproxy_secret(secret)
         str = secret.to_s.strip
         lower = str.downcase
-        if lower.start_with?("ee") && lower.length > 32
-          raise ArgumentError, "FakeTLS (ee) MTProxy secrets are not supported (not in Telethon)"
-        end
+        raise ArgumentError, "FakeTLS (ee) MTProxy secrets are not supported (not in Telethon)" if lower.start_with?("ee") && lower.length > 32
 
         is_dd = false
         bytes = if lower.match?(/\A[0-9a-f]+\z/) && lower.length.even?
@@ -325,21 +317,13 @@ module Telethon
         @stream.write(@header)
       end
 
-      def write(data)
-        @stream.write(@encrypt.update(data))
-      end
+      def write(data) = @stream.write(@encrypt.update(data))
 
-      def read_exactly(count)
-        @decrypt.update(@stream.read_exactly(count))
-      end
+      def read_exactly(count) = @decrypt.update(@stream.read_exactly(count))
 
-      def ready?(timeout)
-        @stream.ready?(timeout)
-      end
+      def ready?(timeout) = @stream.ready?(timeout)
 
-      def close
-        @stream.close
-      end
+      def close = @stream.close
     end
   end
 end

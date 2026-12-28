@@ -100,9 +100,7 @@ module Telethon
       { "name" => name, "dir" => dir, "username" => config["account"], "id" => user_id, "logged_in" => logged_in }
     end
 
-    def read_json(path)
-      File.exist?(path) ? JSON.parse(File.read(path, encoding: "UTF-8")) : {}
-    end
+    def read_json(path) = File.exist?(path) ? JSON.parse(File.read(path, encoding: "UTF-8")) : {}
 
     # Takes --account NAME (or --account=NAME) out of argv, before any `--`; else $TG_ACCOUNT.
     def extract_account(args)
@@ -161,7 +159,7 @@ module Telethon
       begin
         account = resolve_account(home, account)
         Commands.new(account_home(home, account), client_factory, input, out, err,
-                     base_home: home, account: account).dispatch(command, args)
+          base_home: home, account:).dispatch(command, args)
       ensure
         out.flush # what a command printed comes before its failure on stderr, even when piped
       end
@@ -211,9 +209,6 @@ module Telethon
       topic ? "https://t.me/c/#{internal}/#{topic}/#{message_id}" : "https://t.me/c/#{internal}/#{message_id}"
     end
 
-    def iso_date(unix)
-      Time.at(unix).utc.strftime("%Y-%m-%dT%H:%M:%S+00:00")
-    end
-
+    def iso_date(unix) = Time.at(unix).utc.strftime("%Y-%m-%dT%H:%M:%S+00:00")
   end
 end

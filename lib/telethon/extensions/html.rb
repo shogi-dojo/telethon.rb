@@ -7,13 +7,9 @@ module Telethon
   # the part of it these tags need.
   module HTML
     # Python's html.escape: &, <, >, " and '.
-    def self.escape(text)
-      text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub('"', "&quot;").gsub("'", "&#x27;")
-    end
+    def self.escape(text) = text.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub('"', "&quot;").gsub("'", "&#x27;")
 
-    def self.escape_units(units)
-      Text.units(escape(Text.string(units)))
-    end
+    def self.escape_units(units) = Text.units(escape(Text.string(units)))
 
     # Answers [text, entities] for the HTML message.
     def self.parse(html)
@@ -177,17 +173,11 @@ module Telethon
 
       private
 
-      def letter?(unit)
-        unit && ((unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A))
-      end
+      def letter?(unit) = unit && ((unit >= 0x41 && unit <= 0x5A) || (unit >= 0x61 && unit <= 0x7A))
 
-      def space?(unit)
-        WHITESPACE.include?(unit)
-      end
+      def space?(unit) = WHITESPACE.include?(unit)
 
-      def lower(units)
-        Text.string(units).downcase
-      end
+      def lower(units) = Text.string(units).downcase
 
       def flush(from, to)
         return if to <= from
@@ -361,12 +351,12 @@ module Telethon
       when "messageEntityPre"
         # Telethon's closing half is "{}\n    </code>\n</pre>", a format string never formatted; the
         # port leaves the "{}" out (DEVELOPING.md).
-        ["<pre>\n    <code class='language-#{entity['language']}'>\n        ", "\n    </code>\n</pre>"]
+        ["<pre>\n    <code class='language-#{entity["language"]}'>\n        ", "\n    </code>\n</pre>"]
       when "messageEntityEmail" then ["<a href=\"mailto:#{inner}\">", "</a>"]
       when "messageEntityUrl" then ["<a href=\"#{inner}\">", "</a>"]
-      when "messageEntityTextUrl" then ["<a href=\"#{escape(entity['url'])}\">", "</a>"]
-      when "messageEntityMentionName" then ["<a href=\"tg://user?id=#{entity['user_id']}\">", "</a>"]
-      when "messageEntityCustomEmoji" then ["<tg-emoji emoji-id=\"#{entity['document_id']}\">", "</tg-emoji>"]
+      when "messageEntityTextUrl" then ["<a href=\"#{escape(entity["url"])}\">", "</a>"]
+      when "messageEntityMentionName" then ["<a href=\"tg://user?id=#{entity["user_id"]}\">", "</a>"]
+      when "messageEntityCustomEmoji" then ["<tg-emoji emoji-id=\"#{entity["document_id"]}\">", "</tg-emoji>"]
       end
     end
   end

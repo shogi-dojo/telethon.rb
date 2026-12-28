@@ -12,7 +12,7 @@ def make(name, fields = {}) = TL.make(name, fields)
 
 CHANNEL_ID = 1_874_396_477
 CHANNEL = make("channel", "id" => CHANNEL_ID, "access_hash" => 99, "title" => "Japan Dojo", "forum" => true,
-                          "photo" => make("chatPhotoEmpty"), "date" => 0)
+  "photo" => make("chatPhotoEmpty"), "date" => 0)
 ALICE = make("user", "id" => 11, "access_hash" => 5, "first_name" => "Alice", "last_name" => "K", "username" => "alice")
 
 # Answers requests from a block, records their names, and fakes the transport a client closes.
@@ -29,25 +29,23 @@ class FakeSender
     @answer.call(request)
   end
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
 
 def message(id, from: 11, text: "m#{id}", media: nil)
   make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => CHANNEL_ID),
-                  "from_id" => from && make("peerUser", "user_id" => from), "date" => 1_795_953_600, "message" => text,
-                  "media" => media)
+    "from_id" => from && make("peerUser", "user_id" => from), "date" => 1_795_953_600, "message" => text,
+    "media" => media)
 end
 
-def client_with(&answer)
+def client_with(&)
   dir = Dir.mktmpdir
   session = Telethon::Session.new(File.join(dir, "s"))
   session.user_id = 1
   client = CL.new(session, api_id: 1, api_hash: "h")
-  sender = FakeSender.new(&answer)
+  sender = FakeSender.new(&)
   client.use_sender(sender)
   [client, sender, dir]
 end
@@ -58,7 +56,7 @@ A.test("marked peer ids and sender ids, as Telethon computes them") do
   A.assert_equal(-42, CL.peer_id(make("peerChat", "chat_id" => 42)))
   A.assert_equal 11, CL.sender_id(message(1))
   post = make("message", "id" => 2, "peer_id" => make("peerChannel", "channel_id" => 5), "post" => true, "date" => 0,
-                         "message" => "")
+    "message" => "")
   A.assert_equal(-1_000_000_000_005, CL.sender_id(post))
   dm = make("message", "id" => 3, "peer_id" => make("peerUser", "user_id" => 7), "date" => 0, "message" => "")
   A.assert_equal 7, CL.sender_id(dm)
@@ -71,7 +69,7 @@ A.test("history pages by offset_id, yields senders, and stops at the limit") do
     top = offset.zero? ? 250 : offset - 1
     ids = (0...request["limit"]).map { |i| top - i }.select(&:positive?)
     make("messages.channelMessages", "pts" => 0, "count" => 250, "messages" => ids.map { |id| message(id) },
-                                     "topics" => [], "chats" => [CHANNEL], "users" => [ALICE])
+      "topics" => [], "chats" => [CHANNEL], "users" => [ALICE])
   end
   seen = []
   client.iter_messages(CHANNEL, limit: 230) { |m| seen << [m.id, m.sender && m.sender["first_name"]] }
@@ -88,7 +86,7 @@ A.test("a topic's history is messages.getReplies, and all of it stops at the old
   client, sender, = client_with do |request|
     ids = request["offset_id"].zero? ? [5, 4, 3] : []
     make("messages.channelMessages", "pts" => 0, "count" => 3, "messages" => ids.map { |id| message(id) },
-                                     "topics" => [], "chats" => [], "users" => [])
+      "topics" => [], "chats" => [], "users" => [])
   end
   seen = []
   client.iter_messages(CHANNEL, reply_to: 77) { |m| seen << m.id }
@@ -111,9 +109,7 @@ A.test("a numeric id the session has not seen loads the dialogs once") do
   A.assert_equal 99, sender.requests[1]["id"][0]["access_hash"]
 end
 
-def channel_msg(id)
-  make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => 1_874_396_477), "date" => 0, "message" => "")
-end
+def channel_msg(id) = make("message", "id" => id, "peer_id" => make("peerChannel", "channel_id" => 1_874_396_477), "date" => 0, "message" => "")
 
 A.test("sending finds the new message id by its random_id; channels delete through channels.*") do
   client, sender, = client_with do |request|
@@ -121,7 +117,7 @@ A.test("sending finds the new message id by its random_id; channels delete throu
     when "messages.sendMessage"
       make("updates", "updates" => [make("updateMessageID", "id" => 501, "random_id" => request["random_id"]),
                                     make("updateNewChannelMessage", "message" => channel_msg(501), "pts" => 1, "pts_count" => 1)],
-                      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+        "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     when "channels.deleteMessages" then make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
     when "messages.forwardMessages"
       ups = []
@@ -152,7 +148,7 @@ A.test("uploads in 128 KB parts with an md5, downloads in chunks, named as Telet
       true
     when "upload.getFile"
       make("upload.file", "type" => make("storage.filePartial"), "mtime" => 0,
-                          "bytes" => data.byteslice(request["offset"], request["limit"]) || "".b)
+        "bytes" => data.byteslice(request["offset"], request["limit"]) || "".b)
     end
   end
   path = File.join(dir, "notes.txt")
@@ -163,8 +159,8 @@ A.test("uploads in 128 KB parts with an md5, downloads in chunks, named as Telet
   A.assert_equal data, stored
 
   doc = make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0,
-                         "mime_type" => "text/plain", "size" => data.bytesize, "dc_id" => 2,
-                         "attributes" => [make("documentAttributeFilename", "file_name" => "../notes.txt")])
+    "mime_type" => "text/plain", "size" => data.bytesize, "dc_id" => 2,
+    "attributes" => [make("documentAttributeFilename", "file_name" => "../notes.txt")])
   out = File.join(dir, "out")
   Telethon::PrivateFiles.directory(out)
   with_name = message(9, media: make("messageMediaDocument", "document" => doc))
@@ -178,7 +174,7 @@ A.test("uploads in 128 KB parts with an md5, downloads in chunks, named as Telet
   A.assert_equal File.join(out, "document_2026-11-29_12-00-00.txt"), client.download_media(with_name, out)
   A.assert_equal "notes.txt", CL.file_name(message(9, media: make("messageMediaDocument", "document" => make(
     "document", "id" => 1, "access_hash" => 2, "file_reference" => "".b, "date" => 0, "mime_type" => "x", "size" => 1,
-                "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "notes.txt")]
+    "dc_id" => 2, "attributes" => [make("documentAttributeFilename", "file_name" => "notes.txt")]
   ))))
   A.assert_equal nil, CL.file_name(message(10)) # tg.py's media_name: no media, no name
   A.assert_equal nil, CL.file_name(message(11, media: make("messageMediaGeo", "geo" => make("geoPointEmpty"))))
@@ -190,7 +186,7 @@ A.test("a link preview downloads its page's photo, as Telethon does") do
     make("upload.file", "type" => make("storage.fileJpeg"), "mtime" => 0, "bytes" => "jpeg".b)
   end
   photo = make("photo", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => 0, "dc_id" => 2,
-                        "sizes" => [make("photoSize", "type" => "m", "w" => 1, "h" => 1, "size" => 4)])
+    "sizes" => [make("photoSize", "type" => "m", "w" => 1, "h" => 1, "size" => 4)])
   page = make("webPage", "id" => 1, "url" => "u", "display_url" => "u", "hash" => 0, "photo" => photo)
   dir = Dir.mktmpdir
   path = client.download_media(message(5, media: make("messageMediaWebPage", "webpage" => page)), dir)
@@ -245,16 +241,16 @@ end
 
 A.test("edit_2fa sets, removes, and confirms email via SRP") do
   algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
-              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+    "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
   srp_b = Telethon::Num.pad(
-    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), Telethon::Crypto.sha512("b") * 4, Telethon::Crypto::SRP::GOOD_PRIME),
     256
   )
   pwd_no_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
-                                        "secure_random" => "".b, "has_password" => false)
+    "secure_random" => "".b, "has_password" => false)
   pwd_with_2fa = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
-                                          "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
-                                          "srp_B" => srp_b, "srp_id" => 77)
+    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+    "srp_B" => srp_b, "srp_id" => 77)
 
   # 1. Both nil -> false, no calls.
   client0, sender0, = client_with { |_r| raise "should not call" }
@@ -272,7 +268,10 @@ A.test("edit_2fa sets, removes, and confirms email via SRP") do
   end
   asked_len = nil
   ok = client.edit_2fa(new_password: "secret", hint: "hint1", email: "a@b.com",
-                       email_code_callback: lambda { |len| asked_len = len; "123456" })
+    email_code_callback: lambda { |len|
+      asked_len = len
+      "123456"
+    })
   A.assert_equal true, ok
   A.assert_equal 6, asked_len
   A.assert_equal %w[account.getPassword account.updatePasswordSettings account.confirmPasswordEmail], sender.requests.map(&:name)
@@ -300,14 +299,14 @@ A.test("start connects and signs in with phone/code/2FA or bot_token, or skips i
   me = make("user", "id" => 10, "self" => true, "access_hash" => 1, "first_name" => "Me")
   bot = make("user", "id" => 20, "bot" => true, "access_hash" => 2, "first_name" => "Bot")
   algo = make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
-              "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+    "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
   srp_b = Telethon::Num.pad(
-    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), Telethon::Crypto.sha512("b") * 4, Telethon::Crypto::SRP::GOOD_PRIME),
     256
   )
   pwd_info = make("account.password", "new_algo" => algo, "new_secure_algo" => make("securePasswordKdfAlgoUnknown"),
-                                      "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
-                                      "srp_B" => srp_b, "srp_id" => 5)
+    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+    "srp_B" => srp_b, "srp_id" => 5)
 
   # 1. Already authorized: returns self without sending code.
   c0, s0, = client_with { |r| r.name == "updates.getState" ? make("updates.state", "pts" => 1, "qts" => 0, "date" => 0, "seq" => 1, "unread_count" => 0) : raise("unexpected #{r.name}") }
@@ -323,12 +322,12 @@ A.test("start connects and signs in with phone/code/2FA or bot_token, or skips i
     when "auth.sendCode" then make("auth.sentCode", "type" => make("auth.sentCodeTypeApp", "length" => 5), "phone_code_hash" => "pch")
     when "auth.signIn"
       raise Telethon::RPCError.from_rpc(400, "PHONE_CODE_INVALID", r.name) if r["phone_code"] == "bad"
+
       raise Telethon::RPCError.from_rpc(401, "SESSION_PASSWORD_NEEDED", r.name)
     when "account.getPassword" then pwd_info
     when "auth.checkPassword"
-      if passwords.size == 1
-        raise Telethon::RPCError.from_rpc(400, "PASSWORD_HASH_INVALID", r.name)
-      end
+      raise Telethon::RPCError.from_rpc(400, "PASSWORD_HASH_INVALID", r.name) if passwords.size == 1
+
       make("auth.authorization", "user" => me)
     end
   end
@@ -411,7 +410,7 @@ end
 A.test("iter_messages supports global search with from_user (where Telethon raises TypeError)") do
   client, sender, = client_with do |_request|
     make("messages.messages", "messages" => [message(7, from: 11, text: "found")], "topics" => [],
-                              "chats" => [CHANNEL], "users" => [ALICE])
+      "chats" => [CHANNEL], "users" => [ALICE])
   end
   client.remember(ALICE)
   found = client.get_messages(nil, from_user: ALICE, limit: 2)
@@ -449,16 +448,16 @@ A.test("send_message, edit_message, forward_messages support schedule/send_as/co
       msg = message(101, from: 11, text: r["message"])
       make("updates", "updates" => [make("updateMessageID", "id" => 101, "random_id" => r["random_id"]),
                                     make("updateNewScheduledMessage", "message" => msg)],
-                      "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
+        "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
     when "messages.editMessage"
       msg = message(r["id"], from: 11, text: r["message"])
       make("updates", "updates" => [make("updateEditChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
-                      "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
+        "users" => [ALICE], "chats" => [CHANNEL], "date" => 0, "seq" => 0)
     when "messages.forwardMessages"
       msg = message(202, from: 11, text: "")
       make("updates", "updates" => [make("updateMessageID", "id" => 202, "random_id" => r["random_id"][0]),
                                     make("updateNewChannelMessage", "message" => msg, "pts" => 1, "pts_count" => 1)],
-                      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+        "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     when "channels.leaveChannel"
       make("updates", "updates" => [], "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     when "auth.exportLoginToken"
@@ -490,9 +489,9 @@ A.test("send_message, edit_message, forward_messages support schedule/send_as/co
 
   # Dialog#delete delegates to delete_dialog
   raw_dialog = make("dialog", "peer" => make("peerChannel", "channel_id" => CHANNEL["id"]), "top_message" => 1,
-                              "read_inbox_max_id" => 0, "read_outbox_max_id" => 0, "unread_count" => 0,
-                              "unread_mentions_count" => 0, "unread_reactions_count" => 0,
-                              "notify_settings" => make("peerNotifySettings"))
+    "read_inbox_max_id" => 0, "read_outbox_max_id" => 0, "unread_count" => 0,
+    "unread_mentions_count" => 0, "unread_reactions_count" => 0,
+    "notify_settings" => make("peerNotifySettings"))
   dlg = Telethon::Dialog.new(client, raw_dialog, { Telethon::Client.peer_id(CHANNEL) => CHANNEL }, nil)
   dlg.delete
   A.assert sender.requests.any? { |r| r.name == "channels.leaveChannel" }

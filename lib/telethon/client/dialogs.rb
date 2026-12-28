@@ -45,8 +45,8 @@ module Telethon
       folder = archived ? 1 : 0 unless archived.nil?
       offset_date = offset_date.to_i if offset_date.is_a?(Time)
       request = TL.make("messages.getDialogs", "offset_date" => offset_date || 0, "offset_id" => offset_id,
-                                               "offset_peer" => offset_peer || TL.make("inputPeerEmpty"), "limit" => 1,
-                                               "hash" => 0, "exclude_pinned" => ignore_pinned, "folder_id" => folder)
+        "offset_peer" => offset_peer || TL.make("inputPeerEmpty"), "limit" => 1,
+        "hash" => 0, "exclude_pinned" => ignore_pinned, "folder_id" => folder)
       left = limit.nil? ? nil : [limit, 0].max
       if left&.zero?
         dialogs = call(request)
@@ -113,16 +113,14 @@ module Telethon
     def get_dialogs(limit: nil, offset_date: nil, offset_id: 0, offset_peer: nil, ignore_pinned: false,
                     ignore_migrated: false, folder: nil, archived: nil)
       list = TotalList.new
-      list.total = iter_dialogs(limit: limit, offset_date: offset_date, offset_id: offset_id, offset_peer: offset_peer,
-                                ignore_pinned: ignore_pinned, ignore_migrated: ignore_migrated, folder: folder,
-                                archived: archived) { |d| list << d }
+      list.total = iter_dialogs(limit:, offset_date:, offset_id:, offset_peer:,
+        ignore_pinned:, ignore_migrated:, folder:,
+        archived:) { |d| list << d }
       list
     end
 
     # A dialog's top message is found by (channel id or nil, message id), as Telethon keys it.
-    def self.dialog_message_key(peer, id)
-      peer.is?("peerChannel") ? "#{peer['channel_id']}:#{id}" : ":#{id}"
-    end
+    def self.dialog_message_key(peer, id) = peer.is?("peerChannel") ? "#{peer["channel_id"]}:#{id}" : ":#{id}"
 
     # Yields the Drafts of the given chats (one, or a list), or of every chat with one.
     def iter_drafts(entity = nil)
@@ -179,7 +177,7 @@ module Telethon
       if type == :chat && !deactivated
         begin
           result = call(TL.make("messages.deleteChatUser", "chat_id" => peer["chat_id"], "user_id" => TL.make("inputUserSelf"),
-                                                           "revoke_history" => revoke))
+            "revoke_history" => revoke))
         rescue RPCError => e
           raise unless e.name == "PEER_ID_INVALID"
         end
@@ -197,8 +195,8 @@ module Telethon
     #   end
     def conversation(entity, timeout: 60, total_timeout: nil, max_messages: 100, exclusive: true,
                      replies_are_responses: true)
-      conv = Conversation.new(self, entity, timeout: timeout, total_timeout: total_timeout, max_messages: max_messages,
-                                            exclusive: exclusive, replies_are_responses: replies_are_responses)
+      conv = Conversation.new(self, entity, timeout:, total_timeout:, max_messages:,
+        exclusive:, replies_are_responses:)
       return conv unless block_given?
 
       conv.open

@@ -21,17 +21,17 @@ A.test("encodes a call with flags, vectors and strings") do
   A.assert_equal "ec77be7aefcdab8967452301", hex(bytes)
   peer = TL.make("inputPeerChannel", "channel_id" => 1_874_396_477, "access_hash" => -42)
   call = TL.make("messages.sendMessage", "peer" => peer, "message" => "привіт", "random_id" => 7,
-                                         "silent" => true,
-                                         "reply_to" => TL.make("inputReplyToMessage", "reply_to_msg_id" => 5))
+    "silent" => true,
+    "reply_to" => TL.make("inputReplyToMessage", "reply_to_msg_id" => 5))
   puts "sendMessage #{hex(TL.encode(call))}"
 end
 
 A.test("decodes what it encodes, flags and optional fields included") do
   message = TL.make("message", "out" => true, "id" => 99, "peer_id" => TL.make("peerChannel", "channel_id" => 5),
-                               "date" => 1_700_000_000, "message" => "hi",
-                               "reply_to" => TL.make("messageReplyHeader", "forum_topic" => true,
-                                                                           "reply_to_msg_id" => 3, "reply_to_top_id" => 2),
-                               "entities" => [TL.make("messageEntityBold", "offset" => 0, "length" => 2)])
+    "date" => 1_700_000_000, "message" => "hi",
+    "reply_to" => TL.make("messageReplyHeader", "forum_topic" => true,
+      "reply_to_msg_id" => 3, "reply_to_top_id" => 2),
+    "entities" => [TL.make("messageEntityBold", "offset" => 0, "length" => 2)])
   back = TL.decode(TL.encode(message))
   A.assert_equal "message", back.name
   A.assert_equal 99, back["id"]
@@ -59,7 +59,7 @@ end
 
 A.test("bare vectors of bare constructors (future_salts)") do
   salts = TL.make("future_salts", "req_msg_id" => 1, "now" => 2,
-                                  "salts" => [TL.make("future_salt", "valid_since" => 3, "valid_until" => 4, "salt" => 5)])
+    "salts" => [TL.make("future_salt", "valid_since" => 3, "valid_until" => 4, "salt" => 5)])
   bytes = TL.encode(salts)
   A.assert_equal 4 + 8 + 4 + 4 + (4 + 4 + 8), bytes.bytesize
   A.assert_equal 5, TL.decode(bytes)["salts"][0]["salt"]

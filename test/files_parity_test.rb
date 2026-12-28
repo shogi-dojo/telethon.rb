@@ -18,7 +18,7 @@ def fd_unhex(text) = TL.decode([text].pack("H*"))
 def fd_logged(tag, data)
   return "#{tag} sha256:#{Digest::SHA256.hexdigest(data)} len:#{data.bytesize}" if data.bytesize > 2048
 
-  "#{tag} #{data.unpack1('H*')}"
+  "#{tag} #{data.unpack1("H*")}"
 end
 
 # os.urandom as the oracle fixed it: 0, 1, 2... modulo 256, from the start of each case.
@@ -50,9 +50,7 @@ class FdSource
     part
   end
 
-  def size
-    @data.bytesize
-  end
+  def size = @data.bytesize
 end
 
 # Telegram, as the oracle scripted it: each request takes the next answer.
@@ -78,9 +76,7 @@ class FilesSender
     fd_unhex(answer)
   end
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
@@ -117,7 +113,7 @@ def fd_argument(value, client, dir, progress)
   elsif value == "BYTES"
     :bytes
   elsif value == "PROGRESS"
-    ->(done, total) { progress << "progress #{done}/#{total.nil? ? 'None' : total}" }
+    ->(done, total) { progress << "progress #{done}/#{total.nil? ? "None" : total}" }
   else
     value
   end
@@ -129,26 +125,26 @@ def fd_call(client, method, args, kw)
     client.download_media(args[0], args[1], thumb: kw["thumb"], progress_callback: kw["progress_callback"])
   when "download_file"
     client.download_file(args[0], args[1], part_size_kb: kw["part_size_kb"], file_size: kw["file_size"],
-                                           progress_callback: kw["progress_callback"], dc_id: kw["dc_id"])
+      progress_callback: kw["progress_callback"], dc_id: kw["dc_id"])
   when "iter_download"
     client.iter_download(args[0], offset: kw["offset"] || 0, stride: kw["stride"], limit: kw["limit"],
-                                  chunk_size: kw["chunk_size"],
-                                  request_size: kw["request_size"] || Telethon::Client::MAX_CHUNK_SIZE)
+      chunk_size: kw["chunk_size"],
+      request_size: kw["request_size"] || Telethon::Client::MAX_CHUNK_SIZE)
   when "upload_file"
     client.upload_file(args[0], part_size_kb: kw["part_size_kb"], file_size: kw["file_size"], file_name: kw["file_name"],
-                                progress_callback: kw["progress_callback"], key: kw["key"], iv: kw["iv"],
-                                streamed: kw["streamed"] || false)
+      progress_callback: kw["progress_callback"], key: kw["key"], iv: kw["iv"],
+      streamed: kw["streamed"] || false)
   when "send_file"
     client.send_file(args[0], args[1], caption: kw["caption"], force_document: kw["force_document"] || false,
-                                       mime_type: kw["mime_type"], file_size: kw["file_size"],
-                                       clear_draft: kw["clear_draft"] || false, progress_callback: kw["progress_callback"],
-                                       reply_to: kw["reply_to"], attributes: kw["attributes"], thumb: kw["thumb"],
-                                       parse_mode: kw.key?("parse_mode") ? kw["parse_mode"] : :default,
-                                       formatting_entities: kw["formatting_entities"],
-                                       voice_note: kw["voice_note"] || false, video_note: kw["video_note"] || false,
-                                       silent: kw["silent"], background: kw["background"],
-                                       supports_streaming: kw["supports_streaming"] || false, schedule: kw["schedule"],
-                                       ttl: kw["ttl"], nosound_video: kw["nosound_video"])
+      mime_type: kw["mime_type"], file_size: kw["file_size"],
+      clear_draft: kw["clear_draft"] || false, progress_callback: kw["progress_callback"],
+      reply_to: kw["reply_to"], attributes: kw["attributes"], thumb: kw["thumb"],
+      parse_mode: kw.key?("parse_mode") ? kw["parse_mode"] : :default,
+      formatting_entities: kw["formatting_entities"],
+      voice_note: kw["voice_note"] || false, video_note: kw["video_note"] || false,
+      silent: kw["silent"], background: kw["background"],
+      supports_streaming: kw["supports_streaming"] || false, schedule: kw["schedule"],
+      ttl: kw["ttl"], nosound_video: kw["nosound_video"])
   when "download_profile_photo"
     client.download_profile_photo(args[0], args[1], download_big: kw.key?("download_big") ? kw["download_big"] : true)
   else raise "unknown method #{method}"
@@ -165,11 +161,12 @@ end
 def fd_describe(value, bytes, dir)
   return ["None"] if value.nil?
   return value.flat_map { |v| fd_describe(v, bytes, dir) } if value.is_a?(Array)
+
   if value.is_a?(Telethon::Message)
     media = value.media
-    return ["message id=#{value.id} text=#{value.raw_text} media=#{media ? fd_class(media.name) : 'None'}"]
+    return ["message id=#{value.id} text=#{value.raw_text} media=#{media ? fd_class(media.name) : "None"}"]
   end
-  return ["tl #{TL.encode(value).unpack1('H*')}"] if value.is_a?(TL::Object)
+  return ["tl #{TL.encode(value).unpack1("H*")}"] if value.is_a?(TL::Object)
   return [fd_bytes(value)] if bytes
 
   data = File.binread(value)
@@ -207,7 +204,7 @@ def fd_as_port_gives(name, lines)
   return [] if name == "iter download empty"
 
   lines.map { |l| l.sub(/\Araised (TypeError|ValueError)\z/, "raised ArgumentError") }
-       .reject { |l| name == "profile photo user invalid" && l.start_with?("file ") }
+    .reject { |l| name == "profile photo user invalid" && l.start_with?("file ") }
 end
 
 FDF::CALLS.each do |name, method, args, kw, answers, requests, want|

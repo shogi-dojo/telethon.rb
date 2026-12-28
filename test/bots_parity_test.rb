@@ -17,27 +17,27 @@ BUILT_MARKUPS = {
   "inline_default_data" => Telethon::Client.build_reply_markup(B.inline("Click")),
   "inline_styled" => Telethon::Client.build_reply_markup(B.inline("Go", "go".b, style: "primary", icon: 42)),
   "inline_rows" => Telethon::Client.build_reply_markup([
-    [B.inline("A", "a".b), B.url("Site", "https://example.com")],
-    [B.switch_inline("Search", "q", same_peer: true), B.buy("Pay"), B.game("Play")]
-  ]),
+                                                         [B.inline("A", "a".b), B.url("Site", "https://example.com")],
+                                                         [B.switch_inline("Search", "q", same_peer: true), B.buy("Pay"), B.game("Play")]
+                                                       ]),
   "inline_auth" => Telethon::Client.build_reply_markup(
     B.auth("Login", "https://example.com/auth", bot: BOT_PEER, write_access: true, fwd_text: "Fwd")
   ),
   "inline_new_helpers" => Telethon::Client.build_reply_markup([
-    [B.copy("Copy", "secret"), B.copy("SelfCopy"), B.web_view("App", "https://example.com/app")],
-    [B.user_profile("ByID", 42), B.user_profile("ByPeer", BOT_PEER, style: "success", icon: 7)],
-    [B.switch_inline("Pick", "q", peer_types: [TL.make("inlineQueryPeerTypePM"), TL.make("inlineQueryPeerTypeBroadcast")])]
-  ]),
+                                                                [B.copy("Copy", "secret"), B.copy("SelfCopy"), B.web_view("App", "https://example.com/app")],
+                                                                [B.user_profile("ByID", 42), B.user_profile("ByPeer", BOT_PEER, style: "success", icon: 7)],
+                                                                [B.switch_inline("Pick", "q", peer_types: [TL.make("inlineQueryPeerTypePM"), TL.make("inlineQueryPeerTypeBroadcast")])]
+                                                              ]),
   "keyboard_rows" => Telethon::Client.build_reply_markup([
-    [B.text("Hi", resize: true, single_use: true, selective: true, persistent: true, placeholder: "Type...")],
-    [B.request_phone("Phone"), B.request_location("Loc"), B.request_poll("Quiz", force_quiz: true)]
-  ]),
+                                                           [B.text("Hi", resize: true, single_use: true, selective: true, persistent: true, placeholder: "Type...")],
+                                                           [B.request_phone("Phone"), B.request_location("Loc"), B.request_poll("Quiz", force_quiz: true)]
+                                                         ]),
   "keyboard_new_helpers" => Telethon::Client.build_reply_markup([
-    [B.request_peer("PickUser", TL.make("requestPeerTypeUser", "bot" => false, "premium" => true), 7, 2,
-                    name_requested: true, username_requested: true, photo_requested: false,
-                    resize: true, style: "primary")],
-    [B.simple_web_view("MiniApp", "https://example.com/mini"), B.simple_web_view("https://example.com/same")]
-  ]),
+                                                                  [B.request_peer("PickUser", TL.make("requestPeerTypeUser", "bot" => false, "premium" => true), 7, 2,
+                                                                    name_requested: true, username_requested: true, photo_requested: false,
+                                                                    resize: true, style: "primary")],
+                                                                  [B.simple_web_view("MiniApp", "https://example.com/mini"), B.simple_web_view("https://example.com/same")]
+                                                                ]),
   "clear" => Telethon::Client.build_reply_markup(B.clear(selective: true)),
   "force_reply" => Telethon::Client.build_reply_markup(B.force_reply(single_use: true, selective: false, placeholder: "Reply"))
 }.freeze
@@ -96,12 +96,12 @@ class BotsSender
   def close; end
 end
 
-def bots_client(&answer)
+def bots_client(&)
   dir = Dir.mktmpdir
   sess = Telethon::Session.new(File.join(dir, "s"))
   sess.user_id = 1
   client = Telethon::Client.new(sess, api_id: 1, api_hash: "h", auto_reconnect: false)
-  sender = BotsSender.new(&answer)
+  sender = BotsSender.new(&)
   client.use_sender(sender)
   [client, sender]
 end
@@ -109,11 +109,11 @@ end
 A.test("Message#buttons, button_count, and click match Telethon wire requests") do
   group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
   markup = Telethon::Client.build_reply_markup([
-    [B.inline("Yes", "yes".b), B.url("Docs", "https://example.com")],
-    [B.game("Play")]
-  ])
+                                                 [B.inline("Yes", "yes".b), B.url("Docs", "https://example.com")],
+                                                 [B.game("Play")]
+                                               ])
   raw = TL.make("message", "id" => 42, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                           "date" => 0, "message" => "Choose", "reply_markup" => markup)
+    "date" => 0, "message" => "Choose", "reply_markup" => markup)
 
   client, sender = bots_client do |req|
     case req.name
@@ -149,8 +149,8 @@ A.test("Message#buttons, button_count, and click match Telethon wire requests") 
 
   # Reply-keyboard button click sends the button's text.
   kb_raw = TL.make("message", "id" => 43, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                              "date" => 0, "message" => "Menu",
-                              "reply_markup" => Telethon::Client.build_reply_markup([B.text("Help")]))
+    "date" => 0, "message" => "Menu",
+    "reply_markup" => Telethon::Client.build_reply_markup([B.text("Help")]))
   kb_msg = Telethon::Message.new(kb_raw, client, {}, group_peer)
   sent = kb_msg.click(filter: ->(b) { b.text == "Help" })
   A.assert_equal 99, sent.id
@@ -159,14 +159,14 @@ end
 
 A.test("Message#click with password: computes SRP check for protected callback buttons") do
   algo = TL.make("passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow",
-                 "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
+    "salt1" => ("s1" * 16).b, "salt2" => ("s2" * 16).b, "g" => 3, "p" => Telethon::Crypto::SRP::GOOD_PRIME)
   srp_b = Telethon::Num.pad(
-    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), (Telethon::Crypto.sha512("b") * 4), Telethon::Crypto::SRP::GOOD_PRIME),
+    Telethon::Num.modpow(Telethon::Num.from_int(3, 1), Telethon::Crypto.sha512("b") * 4, Telethon::Crypto::SRP::GOOD_PRIME),
     256
   )
   pwd = TL.make("account.password", "new_algo" => algo, "new_secure_algo" => TL.make("securePasswordKdfAlgoUnknown"),
-                                    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
-                                    "srp_B" => srp_b, "srp_id" => 55)
+    "secure_random" => "".b, "has_password" => true, "current_algo" => algo,
+    "srp_B" => srp_b, "srp_id" => 55)
   client, sender = bots_client do |req|
     case req.name
     when "account.getPassword" then pwd
@@ -175,8 +175,8 @@ A.test("Message#click with password: computes SRP check for protected callback b
   end
   group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
   raw = TL.make("message", "id" => 44, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                           "date" => 0, "message" => "Confirm",
-                           "reply_markup" => Telethon::Client.build_reply_markup(B.inline("Confirm", "ok".b)))
+    "date" => 0, "message" => "Confirm",
+    "reply_markup" => Telethon::Client.build_reply_markup(B.inline("Confirm", "ok".b)))
   msg = Telethon::Message.new(raw, client, {}, group_peer)
   msg.click(0, password: "secret")
   cb_req = sender.requests.find { |r| r.name == "messages.getBotCallbackAnswer" }
@@ -190,7 +190,7 @@ A.test("CallbackQuery builds, filters, answers, edits, deletes and matches Telet
     raw_hex, expected_trace = BF::EVENT_TRACES.fetch(key)
     upd = TL.decode([raw_hex].pack("H*"))
     ev = Telethon::Events::CallbackQuery.new.build(upd, 1)
-    got_trace = "#{ev.id}|#{ev.sender_id}|#{ev.chat_id}|#{ev.message_id}|#{ev.data}|#{ev.via_inline ? 'True' : 'False'}"
+    got_trace = "#{ev.id}|#{ev.sender_id}|#{ev.chat_id}|#{ev.message_id}|#{ev.data}|#{ev.via_inline ? "True" : "False"}"
     A.assert_equal expected_trace, got_trace
   end
 
@@ -200,9 +200,9 @@ A.test("CallbackQuery builds, filters, answers, edits, deletes and matches Telet
     when "channels.deleteMessages" then TL.make("messages.affectedMessages", "pts" => 1, "pts_count" => 1)
     when "channels.getMessages"
       TL.make("messages.channelMessages", "pts" => 1, "count" => 1, "topics" => [], "chats" => [], "users" => [],
-                                          "messages" => [TL.make("message", "id" => 42,
-                                                                            "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                                                                            "date" => 0, "message" => "orig")])
+        "messages" => [TL.make("message", "id" => 42,
+          "peer_id" => TL.make("peerChannel", "channel_id" => 600),
+          "date" => 0, "message" => "orig")])
     end
   end
   client.session.remember(-1_000_000_000_600, 88, nil, "Group")
@@ -225,8 +225,8 @@ A.test("CallbackQuery builds, filters, answers, edits, deletes and matches Telet
   # Answer wire bytes match Telethon!
   ev_ans = Telethon::Events::CallbackQuery::Event.new(
     TL.make("updateBotCallbackQuery", "query_id" => 12_345, "user_id" => 11,
-                                      "peer" => TL.make("peerChannel", "channel_id" => 600),
-                                      "msg_id" => 42, "chat_instance" => 555, "data" => "x".b),
+      "peer" => TL.make("peerChannel", "channel_id" => 600),
+      "msg_id" => 42, "chat_instance" => 555, "data" => "x".b),
     TL.make("peerChannel", "channel_id" => 600), 42
   ).attach(client, upd1, {})
   ev_ans.answer("Saved!", cache_time: 5, alert: true, url: "https://t.me/bot?start=x")
@@ -253,19 +253,19 @@ A.test("InlineQuery, InlineBuilder, inline_query and InlineResult#click match Te
     when "messages.setInlineBotResults" then true
     when "messages.getInlineBotResults"
       TL.make("messages.botResults", "query_id" => 7007, "cache_time" => 60, "users" => [],
-                                     "gallery" => false, "next_offset" => nil,
-                                     "results" => [
-                                       TL.make("botInlineResult", "id" => "r1", "type" => "article",
-                                                                  "title" => "Hello", "description" => "World",
-                                                                  "url" => "https://example.com",
-                                                                  "send_message" => TL.make("botInlineMessageText", "message" => "hi"))
-                                     ])
+        "gallery" => false, "next_offset" => nil,
+        "results" => [
+          TL.make("botInlineResult", "id" => "r1", "type" => "article",
+            "title" => "Hello", "description" => "World",
+            "url" => "https://example.com",
+            "send_message" => TL.make("botInlineMessageText", "message" => "hi"))
+        ])
     when "messages.sendInlineBotResult"
       sent = TL.make("message", "id" => 808, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                                "date" => 0, "message" => "hi")
+        "date" => 0, "message" => "hi")
       TL.make("updates", "updates" => [TL.make("updateMessageID", "id" => 808, "random_id" => req["random_id"]),
                                        TL.make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
-                         "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+        "users" => [], "chats" => [], "date" => 0, "seq" => 0)
     end
   end
   iq_builder.resolve(client)
@@ -277,7 +277,7 @@ A.test("InlineQuery, InlineBuilder, inline_query and InlineResult#click match Te
   art = b.article("Title", "Desc", text: "**bold**", buttons: B.inline("Go", "go".b))
   ph = b.photo(TL.make("inputPhoto", "id" => 10, "access_hash" => 20, "file_reference" => "r".b), text: "pic")
   doc = b.document(TL.make("inputDocument", "id" => 30, "access_hash" => 40, "file_reference" => "d".b),
-                   "File", mime_type: "application/pdf", text: "doc")
+    "File", mime_type: "application/pdf", text: "doc")
   gm = b.game("chess", game: true)
 
   A.assert_equal BF::REQUESTS.fetch("inline_article"), TL.encode(art).unpack1("H*")
@@ -286,7 +286,7 @@ A.test("InlineQuery, InlineBuilder, inline_query and InlineResult#click match Te
   A.assert_equal BF::REQUESTS.fetch("inline_game"), TL.encode(gm).unpack1("H*")
 
   ev.answer([art, gm], cache_time: 60, gallery: true, next_offset: "n2", private: true,
-                       switch_pm: "Start", switch_pm_param: "go")
+    switch_pm: "Start", switch_pm_param: "go")
   A.assert_equal BF::REQUESTS.fetch("set_inline_results"), TL.encode(sender.requests[-1]).unpack1("H*")
 
   group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
@@ -324,10 +324,10 @@ A.test("Bot API file IDs pack and resolve identically to Telethon, FileInfo#id a
   group_peer = TL.make("inputPeerChannel", "channel_id" => 600, "access_hash" => 88)
   client, sender = bots_client do |req|
     sent = TL.make("message", "id" => 901, "peer_id" => TL.make("peerChannel", "channel_id" => 600),
-                              "date" => 0, "message" => "from bot id")
+      "date" => 0, "message" => "from bot id")
     TL.make("updates", "updates" => [TL.make("updateMessageID", "id" => 901, "random_id" => req["random_id"]),
                                      TL.make("updateNewChannelMessage", "message" => sent, "pts" => 1, "pts_count" => 1)],
-                       "users" => [], "chats" => [], "date" => 0, "seq" => 0)
+      "users" => [], "chats" => [], "date" => 0, "seq" => 0)
   end
   msg = client.send_file(group_peer, fid, caption: "from bot id")
   A.assert_equal 901, msg.id

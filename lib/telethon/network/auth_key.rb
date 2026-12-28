@@ -13,9 +13,7 @@ module Telethon
         @id = digest.byteslice(12, 8)
       end
 
-      def new_nonce_hash(new_nonce, number)
-        Crypto.sha1(new_nonce + [number].pack("C") + @aux_hash).byteslice(4, 16)
-      end
+      def new_nonce_hash(new_nonce, number) = Crypto.sha1(new_nonce + [number].pack("C") + @aux_hash).byteslice(4, 16)
     end
   end
 end

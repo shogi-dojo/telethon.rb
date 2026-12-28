@@ -8,13 +8,9 @@ module Telethon
   module Crypto
     module_function
 
-    def sha1(data)
-      Digest::SHA1.digest(data).b
-    end
+    def sha1(data) = Digest::SHA1.digest(data).b
 
-    def sha256(data)
-      Digest::SHA256.digest(data).b
-    end
+    def sha256(data) = Digest::SHA256.digest(data).b
 
     def sha512(data)
       if RUBY_ENGINE == "spinel"
@@ -30,16 +26,14 @@ module Telethon
       if RUBY_ENGINE == "spinel"
         out = Buffers.blank(length)
         TelethonNative.tn_pbkdf2_sha512(out, length, Buffers.of(password), password.bytesize,
-                                        Buffers.of(salt), salt.bytesize, iterations)
+          Buffers.of(salt), salt.bytesize, iterations)
         Buffers.read(out, length)
       else
-        OpenSSL::KDF.pbkdf2_hmac(password, salt: salt, iterations: iterations, length: length,
-                                           hash: "SHA512").b
+        OpenSSL::KDF.pbkdf2_hmac(password, salt:, iterations:, length:,
+          hash: "SHA512").b
       end
     end
 
-    def random_bytes(count)
-      SecureRandom.random_bytes(count).b
-    end
+    def random_bytes(count) = SecureRandom.random_bytes(count).b
   end
 end

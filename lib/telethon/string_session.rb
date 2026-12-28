@@ -29,9 +29,7 @@ module Telethon
       @auth_key = key.bytes.any? { |b| !b.zero? } ? key : nil
     end
 
-    def self.encode(bytes)
-      [bytes].pack("m0").tr("+/", "-_")
-    end
+    def self.encode(bytes) = [bytes].pack("m0").tr("+/", "-_")
 
     def self.decode(str)
       raise ArgumentError, "Not a valid StringSession" unless str.match?(/\A[A-Za-z0-9_-]+={0,2}\z/)
@@ -55,8 +53,6 @@ module Telethon
       CURRENT_VERSION + encode(packed)
     end
 
-    def save
-      StringSession.save(self)
-    end
+    def save = StringSession.save(self)
   end
 end

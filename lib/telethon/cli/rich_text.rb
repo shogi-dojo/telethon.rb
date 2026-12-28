@@ -44,10 +44,10 @@ module Telethon
       # Validates --entities JSON syntax and top-level array shape before connecting.
       def parse_entities_json(json_text)
         parsed = begin
-                   JSON.parse(json_text.to_s)
-                 rescue JSON::ParserError => e
-                   raise UsageError, "invalid --entities JSON: #{e.message}"
-                 end
+          JSON.parse(json_text.to_s)
+        rescue JSON::ParserError => e
+          raise UsageError, "invalid --entities JSON: #{e.message}"
+        end
         raise UsageError, "--entities must be a JSON array" unless parsed.is_a?(Array)
 
         parsed
@@ -86,11 +86,9 @@ module Telethon
             kept << clone_entity(entity, s + delta, len)
           elsif s < start_unit && e > end_unit
             new_len = len + delta
-            if new_len.positive? && !(has_new_link && LINK_ENTITIES.include?(entity.name))
-              kept << clone_entity(entity, s, new_len)
-            end
+            kept << clone_entity(entity, s, new_len) if new_len.positive? && !(has_new_link && LINK_ENTITIES.include?(entity.name))
           elsif s <= start_unit && e >= end_unit
-            exact = (s == start_unit && e == end_unit)
+            exact = s == start_unit && e == end_unit
             if STYLE_ENTITIES.include?(entity.name)
               new_len = len + delta
               kept << clone_entity(entity, s, new_len) if new_len.positive?
@@ -224,9 +222,7 @@ module Telethon
         out = []
         list.each do |e|
           k = out.size
-          while k.positive? && entity_before?(e, out[k - 1])
-            k -= 1
-          end
+          k -= 1 while k.positive? && entity_before?(e, out[k - 1])
           out.insert(k, e)
         end
         out
@@ -251,7 +247,7 @@ module Telethon
         return entity unless input_user
 
         TL.make("inputMessageEntityMentionName", "offset" => entity["offset"], "length" => entity["length"],
-                                                 "user_id" => input_user)
+          "user_id" => input_user)
       rescue Error
         entity
       end
@@ -284,9 +280,7 @@ module Telethon
 
         old_lines = split_lines(old_text)
         new_lines = split_lines(new_text)
-        if old_lines.size * new_lines.size > MAX_LCS_CELLS
-          return trimmed_hunk(old_units, 0, old_units.size, new_units, 0, new_units.size)
-        end
+        return trimmed_hunk(old_units, 0, old_units.size, new_units, 0, new_units.size) if old_lines.size * new_lines.size > MAX_LCS_CELLS
 
         old_offsets = line_unit_offsets(old_lines)
         new_offsets = line_unit_offsets(new_lines)
@@ -300,14 +294,14 @@ module Telethon
           mn = m[1]
           if oi < mo || ni < mn
             hunks.concat(trimmed_hunk(old_units, old_offsets[oi], old_offsets[mo],
-                                      new_units, new_offsets[ni], new_offsets[mn]))
+              new_units, new_offsets[ni], new_offsets[mn]))
           end
           oi = mo + 1
           ni = mn + 1
         end
         if oi < old_lines.size || ni < new_lines.size
           hunks.concat(trimmed_hunk(old_units, old_offsets[oi], old_offsets[old_lines.size],
-                                    new_units, new_offsets[ni], new_offsets[new_lines.size]))
+            new_units, new_offsets[ni], new_offsets[new_lines.size]))
         end
         hunks
       end
@@ -386,13 +380,9 @@ module Telethon
         [[os, oe, ns, ne]]
       end
 
-      def high_surrogate?(unit)
-        unit && unit >= 0xD800 && unit <= 0xDBFF
-      end
+      def high_surrogate?(unit) = unit && unit >= 0xD800 && unit <= 0xDBFF
 
-      def low_surrogate?(unit)
-        unit && unit >= 0xDC00 && unit <= 0xDFFF
-      end
+      def low_surrogate?(unit) = unit && unit >= 0xDC00 && unit <= 0xDFFF
     end
   end
 end

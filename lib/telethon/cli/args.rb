@@ -39,20 +39,18 @@ module Telethon
 
                 value = args[i]
               end
-              if kind == :list
-                options[name] = (options[name] || []) + [value]
-              else
-                options[name] = value
-              end
+              options[name] = if kind == :list
+                                (options[name] || []) + [value]
+                              else
+                                value
+                              end
             end
           else
             rest << arg
           end
           i += 1
         end
-        if rest.size < positional.size
-          raise UsageError, "missing #{positional[rest.size..].join(' ')}\nusage: tg #{usage}"
-        end
+        raise UsageError, "missing #{positional[rest.size..].join(" ")}\nusage: tg #{usage}" if rest.size < positional.size
 
         [rest, options]
       end

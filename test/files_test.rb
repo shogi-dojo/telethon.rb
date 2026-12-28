@@ -25,9 +25,7 @@ class FtTelegram
     @answer.call(request)
   end
 
-  def transport
-    self
-  end
+  def transport = self
 
   def close; end
 end
@@ -36,26 +34,22 @@ end
 class FtSink
   attr_reader :data
 
-  def initialize
-    @data = +"".b
-  end
+  def initialize = @data = +"".b
 
   def write(bytes)
     @data << bytes
     bytes.bytesize
   end
 
-  def pos
-    @data.bytesize
-  end
+  def pos = @data.bytesize
 end
 
-def ft_client(&answer)
+def ft_client(&)
   session = Telethon::Session.new(File.join(Dir.mktmpdir, "s"))
   session.user_id = 1
   session.set_dc(2, "149.154.167.51", 443)
   client = Telethon::Client.new(session, api_id: 1, api_hash: "h")
-  telegram = FtTelegram.new(&answer)
+  telegram = FtTelegram.new(&)
   client.use_sender(telegram)
   [client, telegram]
 end
@@ -64,8 +58,8 @@ def ft_part(bytes) = ft_make("upload.file", "type" => ft_make("storage.fileParti
 
 def ft_document(name, size)
   ft_make("document", "id" => 1, "access_hash" => 2, "file_reference" => "r".b, "date" => FT_DATE,
-                      "mime_type" => "text/plain", "size" => size, "dc_id" => 2,
-                      "attributes" => [ft_make("documentAttributeFilename", "file_name" => name)])
+    "mime_type" => "text/plain", "size" => size, "dc_id" => 2,
+    "attributes" => [ft_make("documentAttributeFilename", "file_name" => name)])
 end
 
 A.test("a download is written owner-only, and the directories made for it too") do
@@ -92,9 +86,9 @@ A.test("an IO gets the bytes, and progress follows its position") do
   sink = FtSink.new
   seen = []
   location = ft_make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
-                                                  "thumb_size" => "")
+    "thumb_size" => "")
   answer = client.download_file(location, sink, part_size_kb: 4, file_size: 4098,
-                                                progress_callback: ->(done, total) { seen << [done, total] })
+    progress_callback: ->(done, total) { seen << [done, total] })
   A.assert_equal nil, answer
   A.assert_equal 4098, sink.data.bytesize
   A.assert_equal [[4096, 4098], [4098, 4098]], seen
@@ -106,8 +100,8 @@ A.test("key and iv decrypt each part with AES-IGE, as Telethon does") do
   plain = ("secret-16-bytes!" * 2).b
   client, = ft_client { |_r| ft_part(Telethon::Crypto.ige_encrypt(plain, key, iv)) }
   location = ft_make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
-                                                  "thumb_size" => "")
-  A.assert_equal plain, client.download_file(location, key: key, iv: iv)
+    "thumb_size" => "")
+  A.assert_equal plain, client.download_file(location, key:, iv:)
 end
 
 A.test("a failed download leaves no file behind") do
@@ -125,7 +119,7 @@ end
 A.test("message.download_media downloads through its client") do
   client, telegram = ft_client { |_r| ft_part("msg".b) }
   raw = ft_make("message", "id" => 3, "peer_id" => ft_make("peerUser", "user_id" => 1), "date" => FT_DATE,
-                           "message" => "", "media" => ft_make("messageMediaDocument", "document" => ft_document("m.txt", 3)))
+    "message" => "", "media" => ft_make("messageMediaDocument", "document" => ft_document("m.txt", 3)))
   A.assert_equal "msg", Telethon::Message.new(raw, client).download_media(:bytes)
   A.assert_equal ["upload.getFile"], telegram.requests.map(&:name)
 end
@@ -157,9 +151,7 @@ class FtCountingIO
     part
   end
 
-  def size
-    @sized ? @data.bytesize : nil
-  end
+  def size = @sized ? @data.bytesize : nil
 end
 
 A.test("an IO uploads a part at a time: each part is read only when it is sent") do
@@ -194,12 +186,12 @@ A.test("upload_file(streamed: true) streams parts via saveBigFilePart with -1 un
   seen = []
   client, telegram = ft_client { |_r| true }
   uploaded = client.upload_file(io, part_size_kb: 4, file_name: "stream.bin", streamed: true,
-                                    progress_callback: ->(sent, total) { seen << [sent, total] })
+    progress_callback: ->(sent, total) { seen << [sent, total] })
   A.assert_equal "inputFileBig", uploaded.name
   A.assert_equal 3, uploaded["parts"]
   A.assert_equal "stream.bin", uploaded["name"]
   A.assert_equal %w[upload.saveBigFilePart upload.saveBigFilePart upload.saveBigFilePart],
-                 telegram.requests.map(&:name)
+    telegram.requests.map(&:name)
   A.assert_equal [0, 1, 2], telegram.requests.map { |r| r["file_part"] }
   A.assert_equal [-1, -1, 3], telegram.requests.map { |r| r["file_total_parts"] }
   A.assert_equal [uploaded["id"]], telegram.requests.map { |r| r["file_id"] }.uniq
@@ -224,7 +216,7 @@ A.test("upload_file(streamed: true) accepts path, binary String, and AES key/iv"
   iv = ("i" * 32).b
   plain = ("a" * 1024 + "tail").b
   client2, telegram2 = ft_client { |_r| true }
-  uploaded2 = client2.upload_file(plain, part_size_kb: 1, streamed: true, key: key, iv: iv)
+  uploaded2 = client2.upload_file(plain, part_size_kb: 1, streamed: true, key:, iv:)
   A.assert_equal ["inputFileBig", 2], [uploaded2.name, uploaded2["parts"]]
   A.assert_equal [-1, 2], telegram2.requests.map { |r| r["file_total_parts"] }
   p0 = Telethon::Crypto.ige_decrypt(telegram2.requests[0]["bytes"], key, iv)
@@ -285,7 +277,7 @@ def cdn_client(hashes: [cdn_hash(0)], reupload: false, tampered: false)
     case r.name
     when "upload.getFile"
       ft_make("upload.fileCdnRedirect", "dc_id" => 203, "file_token" => "tok".b, "encryption_key" => CDN_KEY,
-                                        "encryption_iv" => CDN_IV, "file_hashes" => hashes)
+        "encryption_iv" => CDN_IV, "file_hashes" => hashes)
     when "upload.getCdnFileHashes" then r["offset"] == CDN_PART ? [cdn_hash(CDN_PART)] : []
     when "upload.reuploadCdnFile" then [cdn_hash(0)]
     end
@@ -305,7 +297,7 @@ def cdn_client(hashes: [cdn_hash(0)], reupload: false, tampered: false)
 end
 
 CDN_LOCATION = TL.make("inputDocumentFileLocation", "id" => 1, "access_hash" => 2, "file_reference" => "r".b,
-                                                    "thumb_size" => "")
+  "thumb_size" => "")
 
 A.test("a CDN download decrypts each part and checks it against the file's hashes") do
   client, home, cdn = cdn_client

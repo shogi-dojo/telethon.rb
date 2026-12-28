@@ -6,27 +6,17 @@ module Telethon
   class FileInfo
     attr_reader :media
 
-    def initialize(media)
-      @media = media
-    end
+    def initialize(media) = @media = media
 
     # The Bot API-style file_id for this photo or document (Telethon's File.id).
-    def id
-      Utils.pack_bot_file_id(@media)
-    end
+    def id = Utils.pack_bot_file_id(@media)
 
-    def photo?
-      @media.is?("photo")
-    end
+    def photo? = @media.is?("photo")
 
-    def document?
-      @media.is?("document")
-    end
+    def document? = @media.is?("document")
 
     # The documentAttributeFilename's name.
-    def name
-      from_attr(%w[documentAttributeFilename], "file_name")
-    end
+    def name = from_attr(%w[documentAttributeFilename], "file_name")
 
     # The extension for the mime type, else the name's (with its dot), else nil.
     def ext
@@ -58,26 +48,16 @@ module Telethon
     end
 
     # In seconds, for audio or video.
-    def duration
-      from_attr(%w[documentAttributeAudio documentAttributeVideo], "duration")
-    end
+    def duration = from_attr(%w[documentAttributeAudio documentAttributeVideo], "duration")
 
-    def title
-      from_attr(%w[documentAttributeAudio], "title")
-    end
+    def title = from_attr(%w[documentAttributeAudio], "title")
 
-    def performer
-      from_attr(%w[documentAttributeAudio], "performer")
-    end
+    def performer = from_attr(%w[documentAttributeAudio], "performer")
 
     # A sticker's emoji.
-    def emoji
-      from_attr(%w[documentAttributeSticker], "alt")
-    end
+    def emoji = from_attr(%w[documentAttributeSticker], "alt")
 
-    def sticker_set
-      from_attr(%w[documentAttributeSticker], "stickerset")
-    end
+    def sticker_set = from_attr(%w[documentAttributeSticker], "stickerset")
 
     # In bytes: a document's size, or a photo's heaviest size.
     def size
@@ -104,13 +84,9 @@ module Telethon
       end
     end
 
-    def to_s
-      "#<Telethon::FileInfo #{mime_type} #{name.inspect} #{size.inspect}>"
-    end
+    def to_s = "#<Telethon::FileInfo #{mime_type} #{name.inspect} #{size.inspect}>"
 
-    def inspect
-      to_s
-    end
+    def inspect = to_s
 
     private
 

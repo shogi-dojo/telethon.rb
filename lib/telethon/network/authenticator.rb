@@ -25,14 +25,14 @@ module Telethon
         q_bytes = Num.strip(Num.from_int(q_int, 8))
         new_nonce = Crypto.random_bytes(32)
         inner = TL.encode(TL.make("p_q_inner_data", "pq" => pq_bytes, "p" => p_bytes, "q" => q_bytes,
-                                                    "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
-                                                    "new_nonce" => new_nonce))
+          "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
+          "new_nonce" => new_nonce))
         fingerprint, cipher = encrypt_inner(res_pq["server_public_key_fingerprints"], inner, keys)
 
         params = plain.call(TL.make("req_DH_params", "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
-                                                     "p" => p_bytes, "q" => q_bytes,
-                                                     "public_key_fingerprint" => fingerprint,
-                                                     "encrypted_data" => cipher))
+          "p" => p_bytes, "q" => q_bytes,
+          "public_key_fingerprint" => fingerprint,
+          "encrypted_data" => cipher))
         check(params["nonce"] == nonce, "step 2 invalid nonce")
         check(params["server_nonce"] == res_pq["server_nonce"], "step 2 invalid server nonce")
         check(params.is?("server_DH_params_ok"), "step 2 answer was #{params.name}")
@@ -59,12 +59,12 @@ module Telethon
         check(in_safe_range?(g_b, prime), "g_b is outside the safe range")
 
         client_inner = TL.encode(TL.make("client_DH_inner_data", "nonce" => nonce,
-                                                                 "server_nonce" => res_pq["server_nonce"],
-                                                                 "retry_id" => 0, "g_b" => Num.strip(g_b)))
+          "server_nonce" => res_pq["server_nonce"],
+          "retry_id" => 0, "g_b" => Num.strip(g_b)))
         hashed = Crypto.sha1(client_inner) + client_inner
         hashed += Crypto.random_bytes((16 - (hashed.bytesize % 16)) % 16)
         gen = plain.call(TL.make("set_client_DH_params", "nonce" => nonce, "server_nonce" => res_pq["server_nonce"],
-                                                         "encrypted_data" => Crypto.ige_encrypt(hashed, key, iv)))
+          "encrypted_data" => Crypto.ige_encrypt(hashed, key, iv)))
         check(gen["nonce"] == nonce, "step 3 invalid #{gen.name} nonce")
         check(gen["server_nonce"] == res_pq["server_nonce"], "step 3 invalid #{gen.name} server nonce")
 
@@ -79,7 +79,7 @@ module Telethon
       def encrypt_inner(fingerprints, inner, keys = Crypto::RSA::KEYS)
         [false, true].each do |use_old|
           fingerprints.each do |fingerprint|
-            cipher = Crypto::RSA.encrypt(fingerprint, inner, use_old: use_old, keys: keys)
+            cipher = Crypto::RSA.encrypt(fingerprint, inner, use_old:, keys:)
             return [fingerprint, cipher] if cipher
           end
         end
@@ -95,9 +95,7 @@ module Telethon
         [key, iv]
       end
 
-      def in_safe_range?(value, prime)
-        Num.cmp(value, SAFETY) >= 0 && Num.cmp(value, Num.sub(prime, SAFETY)) <= 0
-      end
+      def in_safe_range?(value, prime) = Num.cmp(value, SAFETY) >= 0 && Num.cmp(value, Num.sub(prime, SAFETY)) <= 0
 
       def check(condition, message)
         raise SecurityError, message unless condition
