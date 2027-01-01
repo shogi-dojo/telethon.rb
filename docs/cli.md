@@ -78,7 +78,7 @@ renames one. A new account reuses the default account's API id and hash.
 | [`tg draft`](#draft) | list, inspect, set, send, or clear message drafts |
 | [`tg typing`](#typing) | send a chat action (typing, photo, record-voice, cancel, ...) |
 | [`tg edit`](#edit) | replace the text (or caption) of a message you sent |
-| [`tg forward`](#forward) | forward without the "Forwarded from" header (default from: me) |
+| [`tg forward`](#forward) | forward messages (without the "Forwarded from" header by default; from: me) |
 
 ### Chats
 
@@ -110,6 +110,7 @@ renames one. A new account reuses the default account's API id and hash.
 
 | Command | Summary |
 |---|---|
+| [`tg emoji`](#emoji) | list installed custom emoji sets, inspect a pack, or search custom emojis and download previews |
 | [`tg call`](#call) | call any raw TL layer function with JSON arguments and print JSON |
 | [`tg completion`](#completion) | print shell completion script for bash, zsh, or fish |
 
@@ -910,10 +911,10 @@ tg edit me 42 --replace "old" --with "<b>new</b>" --parse-mode html
 
 #### `forward`
 
-forward without the "Forwarded from" header (default from: me).
+forward messages (without the "Forwarded from" header by default; from: me).
 
 ```sh
-tg forward CHAT ID... [--from CHAT] [--delete-source] [--json]
+tg forward CHAT ID... [--from CHAT] [--topic ID] [--keep-author] [--delete-source] [--json]
 ```
 
 **Options**
@@ -921,6 +922,8 @@ tg forward CHAT ID... [--from CHAT] [--delete-source] [--json]
 | Flag | Description |
 |---|---|
 | `--from` | source chat (default me) |
+| `--topic` | forum topic ID to forward into |
+| `--keep-author` | keep the original "Forwarded from" header |
 | `--delete-source` | delete source messages after forwarding |
 | `--json` | print forwarded message IDs as JSON |
 
@@ -933,7 +936,7 @@ tg forward CHAT ID... [--from CHAT] [--delete-source] [--json]
 **Example**
 
 ```sh
-tg forward @example_group 42 --from me
+tg forward @example_group 42 --from @example_channel --topic 2599 --keep-author
 ```
 
 ### Chats
@@ -1381,6 +1384,35 @@ tg click @example_bot 42 0
 ```
 
 ### Other
+
+#### `emoji`
+
+list installed custom emoji sets, inspect a pack, or search custom emojis and download previews.
+
+```sh
+tg emoji sets | emoji list PACK [--filter EMOJI] [--limit N] [--download DIR] | emoji search EMOJI [--limit N] [--download DIR] [--json]
+```
+
+**Options**
+
+| Flag | Description |
+|---|---|
+| `--filter` | filter pack emojis by fallback emoji (for list, e.g. 🀄) |
+| `--limit` | maximum number of emojis to show (default 20 for search) |
+| `--download` | download matching emoji files into DIR in one session |
+| `--json` | print result as JSON |
+
+**JSON output**
+
+```json
+{"set": {"id": 1, "short_name": "...", "title": "...", "count": 10}, "emojis": [{"id": 1, "alt": "🀄", "mime_type": "image/webp", "size": 880, "tag": "<tg-emoji emoji-id=\"1\">🀄</tg-emoji>"}]}
+```
+
+**Example**
+
+```sh
+tg emoji list MyEmojiPack --filter 🀄 --download ./previews
+```
 
 #### `call`
 

@@ -136,6 +136,10 @@ module Telethon
 
     def pinned? = @raw["pinned"] ? true : false
 
+    def transcribed? = @raw["transcribed"] ? true : false
+
+    def transcription_timestamps = @raw["transcription_timestamps"]
+
     def service? = @raw.is?("messageService")
 
     def action = @raw["action"]

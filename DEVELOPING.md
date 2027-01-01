@@ -68,7 +68,7 @@ Bump `lib/telethon/version.rb`, `spin.toml` and `CHANGELOG.md` in a PR. Once it 
 
 ## Why TL is data and not classes
 
-A class per constructor would be about 2,000 classes at layer 237. Spinel's compile time grows
+A class per constructor would be about 2,000 classes at layer 239. Spinel's compile time grows
 faster than linearly with that: 200 such classes took 11 s, 500 took 48 s, 2,000 ran four minutes and
 failed. So the schema is embedded as data and one `TL::Object` holds a constructor's name and fields.
 

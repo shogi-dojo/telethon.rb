@@ -480,17 +480,20 @@ module Telethon
         {
           name: "forward",
           group: "Writing",
-          usage: "forward CHAT ID... [--from CHAT] [--delete-source] [--json]",
-          summary: "forward without the \"Forwarded from\" header (default from: me)",
+          usage: "forward CHAT ID... [--from CHAT] [--topic ID] [--keep-author] [--delete-source] [--json]",
+          summary: "forward messages (without the \"Forwarded from\" header by default; from: me)",
           positionals: %w[CHAT ID],
-          spec: { "--from" => :value, "--delete-source" => :flag, "--json" => :flag },
+          spec: { "--from" => :value, "--topic" => :value, "--keep-author" => :flag,
+                  "--delete-source" => :flag, "--json" => :flag },
           json: true,
           options: {
             "--from" => "source chat (default me)",
+            "--topic" => "forum topic ID to forward into",
+            "--keep-author" => "keep the original \"Forwarded from\" header",
             "--delete-source" => "delete source messages after forwarding",
             "--json" => "print forwarded message IDs as JSON"
           },
-          example: "tg forward @example_group 42 --from me",
+          example: "tg forward @example_group 42 --from @example_channel --topic 2599 --keep-author",
           json_shape: '{"ok": true, "ids": [900], "deleted_source": []}'
         },
         {
@@ -743,6 +746,24 @@ module Telethon
           },
           example: "tg click @example_bot 42 0",
           json_shape: '{"ok": true, "message": "...", "url": null, "alert": false}'
+        },
+        {
+          name: "emoji",
+          group: "Other",
+          usage: "emoji sets | emoji list PACK [--filter EMOJI] [--limit N] [--download DIR] | " \
+                 "emoji search EMOJI [--limit N] [--download DIR] [--json]",
+          summary: "list installed custom emoji sets, inspect a pack, or search custom emojis and download previews",
+          positionals: ["ACTION"],
+          spec: { "--filter" => :value, "--limit" => :value, "--download" => :value, "--json" => :flag },
+          json: true,
+          options: {
+            "--filter" => "filter pack emojis by fallback emoji (for list, e.g. 🀄)",
+            "--limit" => "maximum number of emojis to show (default 20 for search)",
+            "--download" => "download matching emoji files into DIR in one session",
+            "--json" => "print result as JSON"
+          },
+          example: "tg emoji list MyEmojiPack --filter 🀄 --download ./previews",
+          json_shape: '{"set": {"id": 1, "short_name": "...", "title": "...", "count": 10}, "emojis": [{"id": 1, "alt": "🀄", "mime_type": "image/webp", "size": 880, "tag": "<tg-emoji emoji-id=\"1\">🀄</tg-emoji>"}]}'
         },
         {
           name: "call",

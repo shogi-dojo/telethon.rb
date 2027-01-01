@@ -154,5 +154,44 @@ module Telethon
         encode_telegram_base64(rle_encode(packed))
       end
     end
+
+    # Returns the documentAttributeCustomEmoji TL object for a document, or nil.
+    def custom_emoji_attribute(document)
+      return nil unless document.is_a?(TL::Object)
+
+      document = document["document"] if document.is?("messageMediaDocument")
+      return nil unless document.is_a?(TL::Object) && document.is?("document")
+
+      (document["attributes"] || []).each do |attr|
+        return attr if attr.is?("documentAttributeCustomEmoji")
+      end
+      nil
+    end
+
+    # Returns the fallback emoji string (alt) for a custom emoji or sticker document, or "".
+    def custom_emoji_alt(document)
+      attr = custom_emoji_attribute(document)
+      return attr["alt"] || "" if attr
+
+      return "" unless document.is_a?(TL::Object)
+
+      document = document["document"] if document.is?("messageMediaDocument")
+      return "" unless document.is_a?(TL::Object) && document.is?("document")
+
+      (document["attributes"] || []).each do |item|
+        return item["alt"] || "" if item.is?("documentAttributeSticker")
+      end
+      ""
+    end
+
+    # Builds an HTML <tg-emoji> tag for use with parse_mode: "html" / `tg send --parse-mode html`.
+    def custom_emoji_tag(document_id, alt = "⭐")
+      fallback = alt.nil? || alt.empty? ? "⭐" : alt.to_s
+      escaped = fallback.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
+      "<tg-emoji emoji-id=\"#{document_id.to_i}\">#{escaped}</tg-emoji>"
+    end
+
+    # Strips emoji presentation variation selector (U+FE0F) so "🀄" and "🀄️" compare equal.
+    def normalize_emoji(str) = str.to_s.delete("\uFE0F")
   end
 end

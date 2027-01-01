@@ -412,7 +412,8 @@ module Telethon
           buttons:, silent:, background:,
           supports_streaming:, schedule:,
           nosound_video:, send_as:,
-          message_effect_id:, comment_to:)
+          message_effect_id:, comment_to:,
+          quick_reply_shortcut:)
       end
 
       peer = input_peer_for(entity)

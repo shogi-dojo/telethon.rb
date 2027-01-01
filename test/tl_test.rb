@@ -8,10 +8,10 @@ def hex(bytes) = bytes.unpack1("H*")
 
 A.test("schema parses the embedded layer") do
   schema = TL.schema
-  A.assert_equal 237, TL::LAYER
+  A.assert_equal 239, TL::LAYER
   A.assert schema.size > 2000, "expected the whole layer, got #{schema.size}"
   A.assert_equal 0xfef48f62, schema.named("messages.sendMessage").id
-  A.assert_equal "message", schema.with_id(0x7600b9d3).name
+  A.assert_equal "message", schema.with_id(0xf901a47e).name
   A.assert schema.named("messages.getHistory").function
   puts "constructors #{schema.size}"
 end

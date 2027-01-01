@@ -3,5 +3,5 @@
 # Verified with rubyspins/spinel 7783a8c658 on macOS arm64.
 [package]
 name = "telethon"
-version = "1.3.2"
+version = "1.4.0"
 sources = ["native/*.c"]
