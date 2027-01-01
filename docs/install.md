@@ -26,7 +26,7 @@ Pass options either as script arguments (`sh -s -- ...`) or as environment varia
 
 | Flag | Environment variable | Default | Purpose |
 |---|---|---|---|
-| `--version V` | `TG_VERSION` | latest | Install a specific release (e.g. `1.2.1` or `1.3.2`) |
+| `--version V` | `TG_VERSION` | latest | Install a specific release (e.g. `1.3.2` or `1.4.0`) |
 | `--dir DIR` | `TG_INSTALL_DIR` | `~/.local/bin` | Directory where `tg` is installed |
 | — | `TG_BASE_URL` | GitHub Releases | Download archives and `SHA256SUMS` from a custom mirror |
 
@@ -37,7 +37,7 @@ Examples:
 curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --dir /usr/local/bin
 
 # Pin a specific version
-curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 1.3.2
+curl -fsSL https://raw.githubusercontent.com/shogi-dojo/telethon.rb/main/install.sh | sh -s -- --version 1.4.0
 ```
 
 ### Adding `tg` to your `PATH`
@@ -95,7 +95,7 @@ rm -f ~/.local/bin/tg
 If you prefer to download and verify an archive yourself:
 
 ```sh
-VERSION=1.3.2
+VERSION=1.4.0
 PLATFORM=linux-amd64   # or macos-arm64, linux-arm64
 BASE="https://github.com/shogi-dojo/telethon.rb/releases/download/v${VERSION}"
 
@@ -115,7 +115,7 @@ mv tg ~/.local/bin/tg
 
 ## Installing the Ruby gem
 
-To use `telethon.rb` from Ruby (CRuby 3.2+):
+To use `telethon.rb` from Ruby (CRuby 4.0+):
 
 ```sh
 gem install telethon

@@ -13,6 +13,7 @@ module Telethon
       include WritingCommands
       include ChatsCommands
       include BotsCommands
+      include EmojisCommands
 
       CODE_PROMPT = "Code (or empty to resend): "
 
@@ -73,6 +74,7 @@ module Telethon
         when "profile-photos" then profile_photos_command(args)
         when "inline" then inline_command(args)
         when "click" then click_command(args)
+        when "emoji" then emoji_command(args)
         when "call" then call_command(args)
         when "completion" then completion_command(args)
         else raise Failure, "tg: unknown command #{command} (see tg --help)"

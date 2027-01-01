@@ -37,7 +37,7 @@ module Telethon
       end
 
       def parse_url(url)
-        str = url.strip
+        str = url.to_s.strip
         return nil if str.empty?
 
         m = str.match(%r{\A(socks5|socks5h|http|mtproxy|mtproto)://(?:([^/@]+)@)?(\[[^\]]+\]|[^:/]+):(\d+)/?\z}i)

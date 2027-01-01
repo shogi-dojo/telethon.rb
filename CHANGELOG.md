@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] — 2027-01-01
+
+Syncs `telethon.rb` with upstream Telethon v1 (`1cad91b`, layer 239), adds custom/premium emoji
+helpers to both the library and `tg`, and adds `--topic` and `--keep-author` to `tg forward`.
+
+### Added
+
+- Telegram API **layer 239** (synced to Telethon v1 commit `1cad91b`), including `Message#transcribed?`
+  and `Message#transcription_timestamps`.
+- `quick_reply_shortcut:` on `Client#send_file` (and forwarded from `send_message(..., file:)` and
+  album sends), matching Telethon commit `8af8a28`.
+- Custom/premium emoji library helpers: `Client#get_emoji_sets`, `Client#get_emoji_set`,
+  `Client#get_custom_emoji_documents` (auto-batched at 100), `Client#search_custom_emoji`, plus
+  `Utils.custom_emoji_attribute`, `Utils.custom_emoji_alt`, `Utils.custom_emoji_tag`, and
+  `Utils.normalize_emoji`.
+- `tg emoji` CLI command (`tg emoji sets`, `tg emoji list PACK [--filter EMOJI] [--limit N] [--download DIR]`,
+  `tg emoji search EMOJI [--limit N] [--download DIR]`) to discover installed custom emoji packs,
+  generate `<tg-emoji>` HTML tags, and download `.webp`/`.tgs`/`.webm` previews in a single session.
+- `tg forward --topic ID` (forward into a forum topic) and `--keep-author` (preserve the "Forwarded
+  from" header; dropping the author remains the default).
+
 ## [1.3.2] — 2026-12-28
 
 - The code is formatted with [spin-lint](https://github.com/rubyspins/spin-lint). The gem's behavior does not change.

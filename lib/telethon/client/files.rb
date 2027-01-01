@@ -238,7 +238,7 @@ module Telethon
                   allow_cache: true, parse_mode: :default, formatting_entities: nil, voice_note: false,
                   video_note: false, buttons: nil, silent: nil, background: nil, supports_streaming: false,
                   schedule: nil, comment_to: nil, ttl: nil, nosound_video: nil, send_as: nil,
-                  message_effect_id: nil)
+                  message_effect_id: nil, quick_reply_shortcut: nil)
       _ = allow_cache
       raise ArgumentError, "Cannot use #{file.inspect} as file" if file.nil? || (file.is_a?(Array) && file.empty?)
 
@@ -252,7 +252,7 @@ module Telethon
       if file.is_a?(Array)
         return send_albums(peer, file, caption, formatting_entities, progress_callback, reply_to, parse_mode, silent,
           schedule, supports_streaming, clear_draft, force_document, background, sender,
-          message_effect_id)
+          message_effect_id, quick_reply_shortcut)
       end
 
       if formatting_entities.empty?
@@ -266,8 +266,8 @@ module Telethon
 
       fields = { "peer" => peer, "media" => media, "message" => caption, "entities" => entities, "silent" => silent,
                  "schedule_date" => schedule, "clear_draft" => clear_draft, "background" => background,
-                 "send_as" => sender, "effect" => message_effect_id, "random_id" => random_id,
-                 "reply_markup" => build_reply_markup(buttons) }
+                 "send_as" => sender, "effect" => message_effect_id, "quick_reply_shortcut" => quick_reply_shortcut,
+                 "random_id" => random_id, "reply_markup" => build_reply_markup(buttons) }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
       request = TL.make("messages.sendMedia", fields)
       response_message(request, call(request), peer)
@@ -447,7 +447,8 @@ module Telethon
     # send_file for a list: albums of ten. progress_callback hears files done (a fraction for the one
     # uploading) out of the files left.
     def send_albums(peer, files, caption, formatting_entities, progress_callback, reply_to, parse_mode, silent,
-                    schedule, supports_streaming, clear_draft, force_document, background, sender, effect)
+                    schedule, supports_streaming, clear_draft, force_document, background, sender, effect,
+                    quick_reply_shortcut = nil)
       captions = caption.is_a?(Array) ? caption : [caption]
       entity_lists = if formatting_entities.all? { |e| e.is_a?(Array) }
                        formatting_entities
@@ -461,7 +462,7 @@ module Telethon
       until files.empty?
         sent.concat(send_album(peer, files[0, ALBUM_MAX], captions[0, ALBUM_MAX] || [],
           entity_lists[0, ALBUM_MAX] || [], used, reply_to, parse_mode, silent, schedule,
-          supports_streaming, clear_draft, force_document, background, sender, effect))
+          supports_streaming, clear_draft, force_document, background, sender, effect, quick_reply_shortcut))
         files = files[ALBUM_MAX..] || []
         captions = captions[ALBUM_MAX..] || []
         entity_lists = entity_lists[ALBUM_MAX..] || []
@@ -472,7 +473,8 @@ module Telethon
 
     # Telethon's _send_album: each file uploaded as media first, then one sendMultiMedia.
     def send_album(peer, files, captions, entity_lists, progress_callback, reply_to, parse_mode, silent, schedule,
-                   supports_streaming, clear_draft, force_document, background, sender, effect)
+                   supports_streaming, clear_draft, force_document, background, sender, effect,
+                   quick_reply_shortcut = nil)
       pending = []
       if entity_lists.empty?
         captions.reverse_each { |c| pending << parse_message_text(c || "", parse_mode) }
@@ -507,7 +509,8 @@ module Telethon
           "random_id" => random_id)
       end
       fields = { "peer" => peer, "multi_media" => singles, "silent" => silent, "schedule_date" => schedule,
-                 "clear_draft" => clear_draft, "background" => background, "send_as" => sender, "effect" => effect }
+                 "clear_draft" => clear_draft, "background" => background, "send_as" => sender, "effect" => effect,
+                 "quick_reply_shortcut" => quick_reply_shortcut }
       fields["reply_to"] = TL.make("inputReplyToMessage", "reply_to_msg_id" => reply_to) if reply_to
       request = TL.make("messages.sendMultiMedia", fields)
       found = response_parts(request, call(request), peer)

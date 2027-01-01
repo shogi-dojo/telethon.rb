@@ -462,12 +462,18 @@ module Telethon
 
       def forward(args)
         rest, opts = parse_for("forward", args)
-        options = { from: opts["--from"] || "me", delete_source: opts["--delete-source"] }
+        options = {
+          from: opts["--from"] || "me",
+          topic: opts["--topic"] && Args.positive_int(opts["--topic"], "--topic"),
+          drop_author: !opts["--keep-author"],
+          delete_source: opts["--delete-source"]
+        }
         ids = message_ids(rest[1..])
         with_client do |client|
           source = client.get_entity(options[:from])
           target = client.get_entity(rest[0])
-          sent = client.forward_messages(target, ids, source, drop_author: true)
+          sent = client.forward_messages(target, ids, source, drop_author: options[:drop_author],
+            top_msg_id: options[:topic])
           client.delete_messages(source, ids) if options[:delete_source]
           if opts["--json"]
             @out.puts JSON.generate("ok" => true, "ids" => sent.map { |m| m&.id },
